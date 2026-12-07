@@ -112,22 +112,27 @@ class SaveStorage(context: Context) {
         put("shieldPct", s.shieldPct.toDouble())
         put("healPct", s.healPct.toDouble())
         put("armorPenPct", s.armorPenPct.toDouble())
+        put("baseName", s.baseName)
     }
 
-    private fun decodeSkill(j: JSONObject): SpiritSkill = SpiritSkill(
-        id = j.optString("id", "sk"),
-        name = j.optString("name", "魂技"),
-        description = j.optString("description", ""),
-        element = runCatching { ElementType.valueOf(j.getString("element")) }.getOrDefault(ElementType.GRASS),
-        multiplier = j.optDouble("multiplier", 1.4).toFloat(),
-        mpCost = j.optInt("mpCost", 16),
-        effectType = runCatching { SkillEffectType.valueOf(j.getString("effectType")) }.getOrDefault(SkillEffectType.DAMAGE),
-        hitCount = j.optInt("hitCount", 1),
-        statusChance = j.optDouble("statusChance", 0.0).toFloat(),
-        shieldPct = j.optDouble("shieldPct", 0.0).toFloat(),
-        healPct = j.optDouble("healPct", 0.0).toFloat(),
-        armorPenPct = j.optDouble("armorPenPct", 0.0).toFloat()
-    )
+    private fun decodeSkill(j: JSONObject): SpiritSkill {
+        val nm = j.optString("name", "魂技")
+        return SpiritSkill(
+            id = j.optString("id", "sk"),
+            name = nm,
+            description = j.optString("description", ""),
+            element = runCatching { ElementType.valueOf(j.getString("element")) }.getOrDefault(ElementType.GRASS),
+            multiplier = j.optDouble("multiplier", 1.4).toFloat(),
+            mpCost = j.optInt("mpCost", 16),
+            effectType = runCatching { SkillEffectType.valueOf(j.getString("effectType")) }.getOrDefault(SkillEffectType.DAMAGE),
+            hitCount = j.optInt("hitCount", 1),
+            statusChance = j.optDouble("statusChance", 0.0).toFloat(),
+            shieldPct = j.optDouble("shieldPct", 0.0).toFloat(),
+            healPct = j.optDouble("healPct", 0.0).toFloat(),
+            armorPenPct = j.optDouble("armorPenPct", 0.0).toFloat(),
+            baseName = j.optString("baseName", nm)
+        )
+    }
 
     private fun encodeRing(r: SpiritRing): JSONObject = JSONObject().apply {
         put("id", r.id)
@@ -183,6 +188,7 @@ class SaveStorage(context: Context) {
 
     private fun encodePlayer(p: PlayerState): JSONObject = JSONObject().apply {
         put("martialSoulId", p.martialSoulId)
+        put("difficulty", p.difficulty.name)
         put("isEvolved", p.isEvolved)
         p.twinSoulId?.let { put("twinSoulId", it) }
         put("usingTwinSoul", p.usingTwinSoul)
@@ -255,6 +261,7 @@ class SaveStorage(context: Context) {
 
         return PlayerState(
             martialSoulId = j.optString("martialSoulId", "blue_silver_grass"),
+            difficulty = runCatching { GameDifficulty.valueOf(j.optString("difficulty", "NORMAL")) }.getOrDefault(GameDifficulty.NORMAL),
             isEvolved = j.optBoolean("isEvolved", false),
             twinSoulId = if (j.has("twinSoulId")) j.getString("twinSoulId") else null,
             usingTwinSoul = j.optBoolean("usingTwinSoul", false),

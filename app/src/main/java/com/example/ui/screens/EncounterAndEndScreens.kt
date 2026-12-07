@@ -167,10 +167,18 @@ fun RingAbsorbScreen(
                 fontSize = 11.sp,
                 fontFamily = PixelMonoFont
             )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = "✦ 等级体魄加成：Lv.${player.level} (×${String.format("%.2f", player.levelLimitMultiplier)}) · 魂师每升一级自动提升安全吸收上限",
+                color = HpGreen.copy(alpha = 0.92f),
+                fontSize = 10.sp,
+                fontFamily = PixelMonoFont
+            )
             if (drop.years > safeLimit && !drop.isSacrifice) {
+                val backlashPct = (10f * player.difficulty.backlashMult).toInt()
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "⚠ 越级吸收警示：若吸收失败，魂环将碎裂消散并暂时扣除10%最大生命（可在营地疗伤恢复）！",
+                    text = "⚠ 越级吸收警示：若吸收失败，魂环将碎裂消散并暂时扣除${backlashPct}%最大生命（可在营地疗伤恢复）！",
                     color = DangerRed,
                     fontSize = 11.sp,
                     fontFamily = PixelMonoFont
@@ -256,24 +264,76 @@ fun RingAbsorbScreen(
 fun EventScreen(
     event: DungeonEvent,
     outcomeText: String?,
+    outcomeIsNegative: Boolean = false,
     onChoose: (String) -> Unit,
     onContinue: () -> Unit
 ) {
+    val toneColor = when (event.tone) {
+        EventTone.FORTUNE -> DungeonGoldBright
+        EventTone.MYSTERY -> ElemPoison
+        EventTone.CALAMITY -> ElemFire
+        EventTone.AMBUSH -> DangerRed
+    }
+    val toneIcon = when (event.tone) {
+        EventTone.FORTUNE -> Icons.Default.AutoAwesome
+        EventTone.MYSTERY -> Icons.Default.HelpOutline
+        EventTone.CALAMITY -> Icons.Default.Warning
+        EventTone.AMBUSH -> Icons.Default.Whatshot
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        PixelPanel(borderColor = ElemThunder, backgroundColor = DungeonStoneMid, modifier = Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = DungeonGoldBright, modifier = Modifier.size(16.dp))
-                Text("[${event.badge}]", color = DungeonGold, fontSize = 11.sp, fontFamily = PixelDisplayFont)
+        PixelPanel(borderColor = toneColor, backgroundColor = DungeonStoneMid, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(toneIcon, contentDescription = null, tint = toneColor, modifier = Modifier.size(17.dp))
+                    Text("[${event.badge}]", color = toneColor, fontSize = 11.sp, fontFamily = PixelDisplayFont)
+                }
+                if (event.isForcedFate) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(DangerRed.copy(alpha = 0.22f))
+                            .border(1.dp, DangerRed.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text("突发随机遭遇", color = DangerRed, fontSize = 9.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
             Text(event.title, style = MaterialTheme.typography.headlineMedium, color = ParchmentWhite)
+
+            if (event.flavorQuote.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF0E1428))
+                        .border(1.dp, toneColor.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = event.flavorQuote,
+                        color = toneColor.copy(alpha = 0.92f),
+                        fontSize = 11.sp,
+                        fontFamily = PixelMonoFont
+                    )
+                }
+            }
+
             Spacer(Modifier.height(10.dp))
             Text(event.description, style = MaterialTheme.typography.bodyLarge, color = ParchmentMuted)
             Spacer(Modifier.height(16.dp))
@@ -282,32 +342,34 @@ fun EventScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     event.options.forEach { opt ->
                         PixelButton(
-                            text = opt.label,
+                            text = if (opt.isRisky) "⚠ ${opt.label}" else opt.label,
                             subtitle = opt.previewEffect,
                             onClick = { onChoose(opt.id) },
                             modifier = Modifier.fillMaxWidth(),
-                            containerColor = DungeonStoneLight,
-                            borderColor = DungeonGold,
+                            containerColor = if (opt.isRisky) Color(0xFF3E1929) else DungeonStoneLight,
+                            borderColor = if (opt.isRisky) DangerRed else toneColor,
                             testTag = "event_opt_${opt.id}"
                         )
                     }
                 }
             } else {
+                val resColor = if (outcomeIsNegative) DangerRed else HpGreen
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0E1728))
-                        .border(1.dp, HpGreen, RoundedCornerShape(10.dp))
+                        .background(if (outcomeIsNegative) Color(0xFF28101A) else Color(0xFF0E1728))
+                        .border(1.2.dp, resColor, RoundedCornerShape(10.dp))
                         .padding(12.dp)
                 ) {
-                    Text(outcomeText, color = HpGreen, style = MaterialTheme.typography.bodyLarge)
+                    Text(outcomeText, color = resColor, style = MaterialTheme.typography.bodyLarge)
                 }
                 Spacer(Modifier.height(14.dp))
                 PixelButton(
                     text = "继续探索地牢",
                     onClick = onContinue,
                     modifier = Modifier.fillMaxWidth(),
+                    borderColor = toneColor,
                     testTag = "event_continue_btn"
                 )
             }
@@ -550,9 +612,9 @@ fun EndRunScreen(
             )
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatMetricChip("难度", "${player.difficulty.badge}(×${player.difficulty.divinityMult})", player.difficulty.accentColor, Modifier.weight(0.9f))
                 StatMetricChip("境界", "${player.realmTitle} Lv.${player.level}", DungeonGoldBright, Modifier.weight(1.2f))
-                StatMetricChip("魂环", "${player.activeRings.size}环", ElemThunder, Modifier.weight(0.75f))
-                StatMetricChip("Boss", "${player.bossesSlain}", ElemFire, Modifier.weight(0.75f))
+                StatMetricChip("魂环/Boss", "${player.activeRings.size}环/${player.bossesSlain}", ElemFire, Modifier.weight(0.95f))
             }
             Spacer(Modifier.height(18.dp))
             PixelButton(

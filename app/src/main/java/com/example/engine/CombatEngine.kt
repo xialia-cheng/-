@@ -155,16 +155,21 @@ object CombatEngine {
         return raw.roundToInt().coerceIn(10, 98)
     }
 
-    fun spawnEnemy(template: EnemyTemplate, playerLevel: Int, stageIndex: Int): CombatEnemy {
+    fun spawnEnemy(
+        template: EnemyTemplate,
+        playerLevel: Int,
+        stageIndex: Int,
+        difficulty: GameDifficulty = GameDifficulty.NORMAL
+    ): CombatEnemy {
         val levelBase = when {
-            template.isBoss -> max(playerLevel + 1, (stageIndex + 1) * 10)
-            template.isElite -> max(playerLevel, stageIndex * 16 + 6)
-            else -> max(playerLevel - 1, stageIndex * 15 + 2)
-        }.coerceIn(1, 105)
+            template.isBoss -> max(playerLevel + 1, (stageIndex + 1) * 13)
+            template.isElite -> max(playerLevel, stageIndex * 13 + 5)
+            else -> max(playerLevel - 1, stageIndex * 12 + 2)
+        }.coerceIn(1, 108)
 
         val growth = 1f + levelBase * 0.16f + (levelBase * levelBase) * 0.0045f
-        val maxHp = (115f * growth * template.hpScale).roundToInt()
-        val atk = (14f * growth * 0.62f * template.atkScale).roundToInt().coerceAtLeast(8)
+        val maxHp = (115f * growth * template.hpScale * difficulty.enemyHpMult).roundToInt()
+        val atk = (14f * growth * 0.62f * template.atkScale * difficulty.enemyAtkMult).roundToInt().coerceAtLeast(8)
         val def = (8f * growth * 0.55f * template.defScale).roundToInt().coerceAtLeast(4)
 
         val jitter = Random.nextFloat() * 0.25f + 0.90f
@@ -178,18 +183,35 @@ object CombatEngine {
             hp = maxHp,
             atk = atk,
             def = def,
-            spd = template.spdBase + stageIndex * 3,
+            spd = template.spdBase + stageIndex * 2,
             intentText = if (template.isBoss) "蓄力：${template.specialSkillName}" else "凶猛扑击"
         )
     }
 
-    fun createRingDropFromEnemy(enemy: CombatEnemy, slotHint: Int, isSacrifice: Boolean = false): PendingRingDrop {
+    fun createRingDropFromEnemy(
+        enemy: CombatEnemy,
+        slotHint: Int,
+        ownedSkillBaseNames: Set<String> = emptySet(),
+        isSacrifice: Boolean = false
+    ): PendingRingDrop {
         val primary = enemy.template.element
         val secondary = enemy.template.secondaryElement
         val years = if (isSacrifice) 100_000 else enemy.ringYears
-        val skill = GameData.generateSkillForElement(primary, years, slotHint, isBonus = false)
+        val skill = GameData.generateSkillForElement(
+            element = primary,
+            years = years,
+            slotIndex = slotHint,
+            isBonus = false,
+            excludeBaseNames = ownedSkillBaseNames
+        )
         val bonusSkill = if (years >= 100_000) {
-            GameData.generateSkillForElement(secondary ?: primary, years, slotHint, isBonus = true)
+            GameData.generateSkillForElement(
+                element = secondary ?: primary,
+                years = years,
+                slotIndex = slotHint,
+                isBonus = true,
+                excludeBaseNames = ownedSkillBaseNames + skill.baseName
+            )
         } else null
         return PendingRingDrop(
             years = years,

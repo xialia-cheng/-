@@ -55,7 +55,7 @@ fun DungeonHubScreen(
     val player = state.player
     val soul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
     val stats = remember(player, state.talents) { CombatEngine.computeDerivedStats(player, state.talents) }
-    val stage = GameData.dungeonStages[player.currentStageIndex.coerceIn(0, 4)]
+    val stage = GameData.dungeonStages[player.currentStageIndex.coerceIn(0, GameData.dungeonStages.lastIndex)]
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -95,8 +95,23 @@ fun DungeonHubScreen(
                         Spacer(Modifier.height(4.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(player.difficulty.accentColor.copy(alpha = 0.20f))
+                                    .border(1.dp, player.difficulty.accentColor.copy(alpha = 0.75f), RoundedCornerShape(5.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = player.difficulty.badge,
+                                    color = player.difficulty.accentColor,
+                                    fontSize = 9.sp,
+                                    fontFamily = PixelMonoFont,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Text(
                                 text = "Lv.${player.level}${if (player.isLevelLocked) " [待猎环!]" else ""}",
                                 color = if (player.isLevelLocked) DangerRed else ParchmentWhite,
@@ -309,7 +324,7 @@ private fun DungeonMapTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "第${stage.index + 1}阶段 · ${stage.name}",
+                    text = "第${stage.index + 1}/${GameData.dungeonStages.size}章 · ${stage.name}",
                     style = MaterialTheme.typography.titleMedium,
                     color = DungeonGoldBright
                 )
@@ -329,13 +344,22 @@ private fun DungeonMapTab(
                     )
                 }
             }
+            if (stage.chapterPrologue.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stage.chapterPrologue,
+                    color = DungeonGold.copy(alpha = 0.92f),
+                    fontSize = 11.sp,
+                    fontFamily = PixelMonoFont
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(stage.ambientDesc, style = MaterialTheme.typography.bodyMedium, color = ParchmentMuted)
             Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Icon(Icons.Default.Whatshot, contentDescription = null, tint = ElemFire, modifier = Modifier.size(14.dp))
                 Text(
-                    text = "守关Boss：${stage.bossName}  |  点击金色高亮节点推进探索",
+                    text = "守关Boss：${stage.bossName}  |  沿途暗藏突发随机事件与迷雾险境",
                     color = ElemFire,
                     fontSize = 11.sp,
                     fontFamily = PixelMonoFont,
@@ -344,8 +368,8 @@ private fun DungeonMapTab(
             }
         }
 
-        // God Trial shortcut when reached Stage 5 or Level 90+
-        if (player.currentStageIndex >= 4 || player.level >= 90 || player.godTrialPath != null) {
+        // God Trial shortcut when reached Chapter 7 (Sea God Island) or Level 90+
+        if (player.currentStageIndex >= GameData.dungeonStages.lastIndex || player.level >= 90 || player.godTrialPath != null) {
             PixelButton(
                 text = if (player.godTrialPath != null) {
                     "继续【${player.godTrialPath.displayName}】(${player.godTrialStage}/9关)"
@@ -361,8 +385,8 @@ private fun DungeonMapTab(
             )
         }
 
-        // Branching 5-row Celestial Spire Dungeon Map
-        val rows = (4 downTo 0).toList()
+        // Branching 8-row Celestial Spire Dungeon Map (Rows 0..7)
+        val rows = (7 downTo 0).toList()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -409,6 +433,7 @@ private fun DungeonMapTab(
                                 NodeType.BOSS -> DangerRed
                                 NodeType.ELITE_BEAST -> ElemFire
                                 NodeType.EVENT -> ElemThunder
+                                NodeType.MYSTERY_FOG -> ElemPoison
                                 NodeType.CAMPFIRE -> HpGreen
                                 NodeType.MERCHANT -> DungeonGold
                                 else -> MpAzure
@@ -417,6 +442,7 @@ private fun DungeonMapTab(
                                 NodeType.BOSS -> Icons.Default.Whatshot
                                 NodeType.ELITE_BEAST -> Icons.Default.Star
                                 NodeType.EVENT -> Icons.Default.AutoAwesome
+                                NodeType.MYSTERY_FOG -> Icons.Default.HelpOutline
                                 NodeType.CAMPFIRE -> Icons.Default.LocalFireDepartment
                                 NodeType.MERCHANT -> Icons.Default.Storefront
                                 else -> Icons.Default.Pets
@@ -737,7 +763,12 @@ private fun SynergyCodexTab(
                 Spacer(Modifier.height(5.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StatMetricChip("魂技增伤", "+${(stats.skillDmgBonus * 100).toInt()}%", ExpViolet, Modifier.weight(1f))
-                    StatMetricChip("安全年限", formatYears(player.safeAbsorptionLimit(player.activeRings.size)), HpGreen, Modifier.weight(1f))
+                    StatMetricChip(
+                        "安全年限(Lv.${player.level})",
+                        "${formatYears(player.safeAbsorptionLimit(player.activeRings.size))} (x${String.format("%.2f", player.levelLimitMultiplier)})",
+                        HpGreen,
+                        Modifier.weight(1.25f)
+                    )
                 }
             }
         }

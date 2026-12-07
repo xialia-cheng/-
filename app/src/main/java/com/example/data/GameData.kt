@@ -13,7 +13,7 @@ object GameData {
             form = SoulForm.PLANT,
             element = ElementType.GRASS,
             title = "缠绕寄生 · 皇者血脉",
-            description = "韧性极强的植物武魂，擅长缠绕控制与生命吸取，奇遇觉醒蓝银皇血脉后属性暴涨。",
+            description = "世人皆嘲废武魂，却不知其根系潜藏太古皇者血脉。藤蔓缠杀、生机不绝，觉醒蓝银皇后足以号令百草。",
             baseHp = 195, baseMp = 115, baseAtk = 22, baseDef = 16, baseSpd = 16, baseCrit = 0.10f,
             spriteKey = "grass"
         ),
@@ -24,7 +24,7 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.EARTH,
             title = "厚盾反伤 · 重力震慑",
-            description = "森林之王级兽武魂，超高体魄与岩盾防御，重拳震击可眩晕强敌。",
+            description = "星斗森林二明血脉显化，举手投足自带重力领域。铜皮铁骨、厚盾难撼，一拳砸下便令万兽俯首。",
             baseHp = 240, baseMp = 95, baseAtk = 25, baseDef = 22, baseSpd = 12, baseCrit = 0.10f,
             spriteKey = "earth"
         ),
@@ -35,7 +35,7 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.FIRE,
             title = "叠层灼烧 · 浴火重生",
-            description = "顶级火属性变异兽武魂，烈焰灼烧持续爆发，濒死可触发一次浴火重生。",
+            description = "草鸡血脉逆天变异而成的顶级邪火凤影。烈焰焚尽八荒，濒死更能浴火涅槃一次，越战越狂。",
             baseHp = 185, baseMp = 115, baseAtk = 29, baseDef = 13, baseSpd = 17, baseCrit = 0.16f,
             spriteKey = "fire"
         ),
@@ -46,7 +46,7 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.ICE,
             title = "极致之冰 · 冰冻破防",
-            description = "极北霸主武魂，霜冻叠加与冰封控制令魂兽寸步难行。",
+            description = "极北冰原十大凶兽之首降世，举手间霜雪封天。极致寒意贯穿护甲，令再凶悍的霸主也冻僵当场。",
             baseHp = 188, baseMp = 120, baseAtk = 27, baseDef = 16, baseSpd = 18, baseCrit = 0.15f,
             spriteKey = "ice"
         ),
@@ -57,7 +57,7 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.THUNDER,
             title = "天下第一兽武魂 · 雷霆麻痹",
-            description = "狂暴雷电连锁暴击与麻痹打断，破盾爆发力极强。",
+            description = "雷光贯体、龙化九霄，傲立上三宗之巅的天下第一兽武魂。紫电连锁麻痹，破盾爆发摧枯拉朽。",
             baseHp = 205, baseMp = 105, baseAtk = 30, baseDef = 16, baseSpd = 18, baseCrit = 0.18f,
             spriteKey = "thunder"
         ),
@@ -68,7 +68,7 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.WIND,
             title = "极速先手 · 疾风连斩",
-            description = "极致速度与高额闪避，多段风刃连击快如闪电。",
+            description = "敏之一族傲视大陆的极速之翼，身如流风影似流星。抢占先手多段连斩，敌未出招已身中数刃。",
             baseHp = 170, baseMp = 110, baseAtk = 25, baseDef = 12, baseSpd = 26, baseCrit = 0.20f,
             spriteKey = "wind"
         ),
@@ -79,7 +79,7 @@ object GameData {
             form = SoulForm.TOOL,
             element = ElementType.METAL,
             title = "天下第一器武魂 · 乱披风炸环",
-            description = "霸道绝伦的强攻器武魂，天生无视防御与炸环威力大幅强化。",
+            description = "乌光沉重如山岳，霸气凌绝九重天。天下第一强攻器武魂，天生无视防御，施展大须弥炸环时神鬼辟易！",
             baseHp = 200, baseMp = 100, baseAtk = 33, baseDef = 15, baseSpd = 15, baseCrit = 0.22f,
             spriteKey = "metal"
         ),
@@ -90,7 +90,7 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.POISON,
             title = "剧毒真伤 · 毒雾蚀骨",
-            description = "叠加致命毒素造成百分比真实伤害，持久战与高防Boss克星。",
+            description = "一念碧磷漫天，十里生机断绝。剧毒层层渗透造成无视护甲的真实伤害，乃铁壁重甲Boss的天然克星。",
             baseHp = 185, baseMp = 120, baseAtk = 24, baseDef = 15, baseSpd = 18, baseCrit = 0.13f,
             spriteKey = "poison"
         ),
@@ -101,7 +101,7 @@ object GameData {
             form = SoulForm.SPECIAL,
             element = ElementType.LIGHT,
             title = "神圣净化 · 天使领域",
-            description = "神级先天满魂力武魂，圣光净化异常并附带神圣真伤与护盾。",
+            description = "神界传承之神级武魂，降生即沐金色圣晖。圣光既可净化万般邪咒，亦能裁决黑暗、护佑不败之身。",
             baseHp = 205, baseMp = 130, baseAtk = 28, baseDef = 17, baseSpd = 20, baseCrit = 0.16f,
             spriteKey = "light"
         ),
@@ -112,7 +112,7 @@ object GameData {
             form = SoulForm.SPECIAL,
             element = ElementType.DARK,
             title = "精神震荡 · 暗影致命",
-            description = "罕见本体精神武魂，越级吸收加成最高，擅长暴击诅咒与精神混乱。",
+            description = "万中无一的本体精神武魂，双瞳可洞察弱点与命运丝线。越级吸收魂环得天独厚，精神绝杀暴击惊人。",
             baseHp = 180, baseMp = 130, baseAtk = 27, baseDef = 13, baseSpd = 22, baseCrit = 0.24f,
             spriteKey = "dark"
         )
@@ -121,117 +121,164 @@ object GameData {
     fun soulById(id: String): MartialSoul =
         martialSouls.firstOrNull { it.id == id } ?: martialSouls.first()
 
+    /** 7 Grand Douluo Chapters (0..6) for a substantially deeper, richer roguelike journey! */
     val dungeonStages: List<DungeonStage> = listOf(
         DungeonStage(
             index = 0,
             name = "诺丁猎魂森林",
-            levelRange = "1–20 级",
+            levelRange = "1–16 级",
             recommendedMinLv = 1,
-            recommendedMaxLv = 20,
+            recommendedMaxLv = 16,
             bossName = "百年人面魔蛛",
-            ambientDesc = "幽深密林雾气弥漫，潜伏着初阶百年魂兽与剧毒蛛网。"
+            ambientDesc = "铁栅林界雾岚沉沉，初阶魂兽在腐木与毒网间伺机而动。",
+            chapterPrologue = "“踏出圣魂村那一日，你握紧初醒的武魂，誓要在这片大陆刻下自己的封号。”"
         ),
         DungeonStage(
             index = 1,
-            name = "星斗大森林外围",
-            levelRange = "21–50 级",
-            recommendedMinLv = 21,
-            recommendedMaxLv = 50,
-            bossName = "千年暗金恐爪熊",
-            ambientDesc = "古木参天兽吼震谷，千年魂兽盘踞于石窟与裂谷之间。"
+            name = "索托大斗魂暗巷",
+            levelRange = "17–30 级",
+            recommendedMinLv = 17,
+            recommendedMaxLv = 30,
+            bossName = "血煞狂狮斗魂王",
+            ambientDesc = "灯火通明的斗魂场外暗流汹涌，狂徒魂师与异兽在此生死搏杀。",
+            chapterPrologue = "“猎魂森林只是启蒙；真正残酷的，是与人心和血斗场同台争锋。”"
         ),
         DungeonStage(
             index = 2,
-            name = "冰火两仪眼 · 极北",
-            levelRange = "51–70 级",
-            recommendedMinLv = 51,
-            recommendedMaxLv = 70,
-            bossName = "万年冰帝残魂",
-            ambientDesc = "寒泉炙渊交汇之境，极品仙草与万年极致元素魂兽并存。"
+            name = "星斗大森林外围",
+            levelRange = "31–46 级",
+            recommendedMinLv = 31,
+            recommendedMaxLv = 46,
+            bossName = "千年暗金恐爪熊",
+            ambientDesc = "遮天古木绵延千里，千年凶兽盘踞裂谷，每一步皆伴杀机。",
+            chapterPrologue = "“越过外围界碑，白骨与紫环并存——敢深入星斗者，非狂即强。”"
         ),
         DungeonStage(
             index = 3,
-            name = "星斗核心 · 杀戮之都",
-            levelRange = "71–90 级",
-            recommendedMinLv = 71,
-            recommendedMaxLv = 90,
-            bossName = "天青牛蟒 · 杀戮之王",
-            ambientDesc = "十万年霸主领地与猩红杀气交织，强者方能猎取十万年红环。"
+            name = "冰火两仪眼 · 极北",
+            levelRange = "47–62 级",
+            recommendedMinLv = 47,
+            recommendedMaxLv = 62,
+            bossName = "万年冰帝残魂",
+            ambientDesc = "寒泉炙渊交汇成太极奇境，绝世仙草与万年极致凶兽共生于此。",
+            chapterPrologue = "“寒极生冰帝，炙极孕火凰。唯有调和冰火，方能踏入万年之门。”"
         ),
         DungeonStage(
             index = 4,
-            name = "海神岛 · 神界之巅",
-            levelRange = "91–100+ 级",
-            recommendedMinLv = 91,
+            name = "杀戮之都 · 地狱路",
+            levelRange = "63–76 级",
+            recommendedMinLv = 63,
+            recommendedMaxLv = 76,
+            bossName = "十首烈阳蛇皇",
+            ambientDesc = "猩红杀气遮蔽苍穹，地狱窄道之下岩浆翻涌，唯有杀神能活着走出。",
+            chapterPrologue = "“这里没有魂技怜悯，只有鲜血、堕落与通往杀神领域的唯一窄桥。”"
+        ),
+        DungeonStage(
+            index = 5,
+            name = "星斗核心 · 生命之湖",
+            levelRange = "77–88 级",
+            recommendedMinLv = 77,
+            recommendedMaxLv = 88,
+            bossName = "天青牛蟒 · 星斗之主",
+            ambientDesc = "翠湖雾海深藏太古十万年霸主，踏入核心者皆需直面森罗帝威。",
+            chapterPrologue = "“生命之湖水面如镜，镜下沉睡着令封号斗罗亦闻风丧胆的十万年兽皇。”"
+        ),
+        DungeonStage(
+            index = 6,
+            name = "海神岛 · 潮汐圣殿",
+            levelRange = "89–100 级",
+            recommendedMinLv = 89,
             recommendedMaxLv = 100,
             bossName = "深海魔鲸王",
-            ambientDesc = "百万年海神波涛翻涌，通关后开启四大神考登顶神王！"
+            ambientDesc = "怒涛拍岸、神光垂落，斩杀百万年海皇即可开启四大神考登顶神王！",
+            chapterPrologue = "“九环齐亮，波涛为证。斩破沧溟魔鲸之日，便是凡躯叩响神门之时！”"
         )
     )
 
     val enemyTemplates: List<EnemyTemplate> = listOf(
         // Stage 0: Notting Forest
-        EnemyTemplate("bamboo", "孤竹灵", 0, false, false, ElementType.GRASS, null, 85, 0.92f, 0.85f, 0.9f, 12, "plant", "竹影抽击"),
-        EnemyTemplate("nether_wolf", "幽冥狼", 0, false, false, ElementType.WIND, ElementType.DARK, 160, 0.95f, 1.0f, 0.85f, 18, "wolf", "疾风爪撕"),
-        EnemyTemplate("mandala_snake", "曼陀罗蛇", 0, true, false, ElementType.POISON, ElementType.GRASS, 420, 1.35f, 1.15f, 1.05f, 16, "snake", "毒牙绞杀"),
-        EnemyTemplate("flame_wolf", "烈火苍狼", 0, false, false, ElementType.FIRE, null, 240, 1.0f, 1.1f, 0.9f, 16, "wolf", "炙焰噬咬"),
-        EnemyTemplate("spider_boss", "百年人面魔蛛", 0, true, true, ElementType.POISON, ElementType.DARK, 880, 1.95f, 1.32f, 1.15f, 19, "spider", "八蛛毒网"),
+        EnemyTemplate("bamboo", "孤竹灵", 0, false, false, ElementType.GRASS, null, 85, 0.90f, 0.84f, 0.88f, 12, "plant", "竹影抽击", "林间翠影无风自动，数道竹鞭破空袭来！"),
+        EnemyTemplate("nether_wolf", "幽冥狼", 0, false, false, ElementType.WIND, ElementType.DARK, 170, 0.94f, 1.00f, 0.85f, 18, "wolf", "疾风爪撕", "低沉狼嚎穿透密林，幽绿双瞳已锁定你的咽喉！"),
+        EnemyTemplate("flame_wolf", "烈火苍狼", 0, false, false, ElementType.FIRE, null, 260, 1.00f, 1.08f, 0.90f, 16, "wolf", "炙焰噬咬", "火星自狼吻滴落枯叶，热浪扑面而来！"),
+        EnemyTemplate("mandala_snake", "曼陀罗蛇", 0, true, false, ElementType.POISON, ElementType.GRASS, 440, 1.36f, 1.15f, 1.04f, 16, "snake", "毒牙绞杀", "墨绿巨蟒盘踞古树，吐出腥甜毒信发出嘶鸣！"),
+        EnemyTemplate("spider_boss", "百年人面魔蛛", 0, true, true, ElementType.POISON, ElementType.DARK, 920, 1.92f, 1.30f, 1.15f, 19, "spider", "八蛛毒网", "“咔哒咔哒——”诡异人面纹路在黑暗中亮起，八根毒矛骤然展开！"),
 
-        // Stage 1: Star Dou Outskirts
-        EnemyTemplate("ghost_tiger", "鬼虎", 1, false, false, ElementType.DARK, ElementType.WIND, 1400, 1.0f, 1.12f, 0.95f, 22, "tiger", "幽冥影袭"),
-        EnemyTemplate("pink_lady", "粉红娘娘", 1, false, false, ElementType.GRASS, ElementType.POISON, 2200, 1.05f, 1.05f, 1.0f, 17, "plant", "迷幻毒雾"),
-        EnemyTemplate("earth_king", "大地之王", 1, true, false, ElementType.EARTH, ElementType.FIRE, 4800, 1.48f, 1.25f, 1.35f, 14, "scorpion", "岩浆裂地"),
-        EnemyTemplate("thunder_vine", "雷鸣阎狱藤", 1, true, false, ElementType.THUNDER, ElementType.GRASS, 6200, 1.38f, 1.32f, 1.10f, 20, "plant", "狱雷鞭挞"),
-        EnemyTemplate("direclaw_bear", "千年暗金恐爪熊", 1, true, true, ElementType.METAL, ElementType.EARTH, 9500, 2.25f, 1.48f, 1.38f, 18, "bear", "暗金恐爪撕裂"),
+        // Stage 1: Soto Grand Arena Alley
+        EnemyTemplate("shadow_duelist", "暗巷鬼影魂师", 1, false, false, ElementType.DARK, ElementType.WIND, 680, 0.98f, 1.06f, 0.94f, 20, "wolf", "幽冥鬼斩", "“小鬼，大斗魂场外的规矩是——赢家通吃！”"),
+        EnemyTemplate("iron_rhino", "铁甲狂犀", 1, false, false, ElementType.EARTH, ElementType.METAL, 820, 1.12f, 1.02f, 1.20f, 13, "bear", "重甲冲撞", "蹄声震碎青石板，钢铁般的独角裹挟沙尘撞来！"),
+        EnemyTemplate("flame_dancer", "烈焰狂徒", 1, true, false, ElementType.FIRE, ElementType.WIND, 1550, 1.38f, 1.24f, 1.04f, 21, "tiger", "火环乱舞", "两黄一紫魂环骤然腾起：“拿你的命做我的连胜垫脚石吧！”"),
+        EnemyTemplate("thunder_hawk", "裂空雷隼", 1, true, false, ElementType.THUNDER, ElementType.WIND, 1850, 1.32f, 1.28f, 1.00f, 24, "angel", "雷羽俯冲", "尖啸裂空，翅羽间迸发出刺目电弧！"),
+        EnemyTemplate("blood_lion_boss", "血煞狂狮斗魂王", 1, true, true, ElementType.FIRE, ElementType.METAL, 2600, 2.08f, 1.38f, 1.22f, 20, "tiger", "血狮裂魂吼", "“三百场不败的血煞狂狮在此！亮出你的魂环，让我看看你配不配活着离开索托！”"),
 
-        // Stage 2: Ice-Fire Well & Far North
-        EnemyTemplate("ice_scorpion_mob", "极北冰碧蝎", 2, false, false, ElementType.ICE, ElementType.POISON, 16000, 1.08f, 1.18f, 1.12f, 23, "scorpion", "极寒尾针"),
-        EnemyTemplate("fire_guardian", "烈火杏卫", 2, false, false, ElementType.FIRE, ElementType.EARTH, 22000, 1.15f, 1.24f, 1.15f, 18, "golem", "炽阳爆裂"),
-        EnemyTemplate("snow_titan", "泰坦雪魔", 2, true, false, ElementType.ICE, ElementType.EARTH, 38000, 1.58f, 1.32f, 1.40f, 15, "bear", "冰河崩碎"),
-        EnemyTemplate("ice_empress", "万年冰帝残魂", 2, true, true, ElementType.ICE, ElementType.METAL, 68000, 2.45f, 1.55f, 1.35f, 25, "empress", "永冻之域"),
+        // Stage 2: Star Dou Outskirts
+        EnemyTemplate("ghost_tiger", "鬼虎", 2, false, false, ElementType.DARK, ElementType.WIND, 2400, 1.02f, 1.14f, 0.96f, 22, "tiger", "幽冥影袭", "黑雾骤聚，一头纯黑巨虎踏风无声扑出！"),
+        EnemyTemplate("pink_lady", "粉红娘娘", 2, false, false, ElementType.GRASS, ElementType.POISON, 3200, 1.06f, 1.08f, 1.02f, 17, "plant", "迷幻毒雾", "甜腻粉雾悄然弥漫，令人气血沸腾失神！"),
+        EnemyTemplate("earth_king", "大地之王", 2, true, false, ElementType.EARTH, ElementType.FIRE, 5400, 1.48f, 1.26f, 1.36f, 14, "scorpion", "岩浆裂地", "炙红巨蝎掀翻岩层，大地在熔岩巨钳下哀鸣！"),
+        EnemyTemplate("thunder_vine", "雷鸣阎狱藤", 2, true, false, ElementType.THUNDER, ElementType.GRASS, 6800, 1.40f, 1.34f, 1.12f, 20, "plant", "狱雷鞭挞", "紫雷缠绕的嗜血古藤封锁四野，电光如蛇狂舞！"),
+        EnemyTemplate("direclaw_bear", "千年暗金恐爪熊", 2, true, true, ElementType.METAL, ElementType.EARTH, 11500, 2.28f, 1.48f, 1.38f, 18, "bear", "暗金恐爪撕裂", "山谷回荡震天熊咆！一双暗金巨爪竟连空间都撕开细碎裂痕！"),
 
-        // Stage 3: Star Dou Core & Slaughter City
-        EnemyTemplate("dark_evil_tiger", "暗魔邪神虎", 3, true, false, ElementType.DARK, ElementType.THUNDER, 82000, 1.62f, 1.48f, 1.28f, 27, "tiger", "邪神雷狱"),
-        EnemyTemplate("blood_bat_king", "血红蝙蝠王", 3, false, false, ElementType.POISON, ElementType.DARK, 58000, 1.18f, 1.32f, 1.12f, 26, "dragon", "血毒风暴"),
-        EnemyTemplate("azure_python", "天青牛蟒", 3, true, true, ElementType.ICE, ElementType.THUNDER, 125000, 2.75f, 1.65f, 1.45f, 24, "dragon", "天青迟钝神爪"),
+        // Stage 3: Ice-Fire Well & Far North
+        EnemyTemplate("ice_scorpion_mob", "极北冰碧蝎", 3, false, false, ElementType.ICE, ElementType.POISON, 18000, 1.08f, 1.20f, 1.12f, 23, "scorpion", "极寒尾针", "碧绿冰尾如弯月高扬，霜雾所过之处草木皆碎！"),
+        EnemyTemplate("fire_guardian", "烈火杏卫", 3, false, false, ElementType.FIRE, ElementType.EARTH, 24000, 1.16f, 1.25f, 1.16f, 18, "golem", "炽阳爆裂", "炙泉之中站起一尊熔岩火卫，双拳燃着白炽烈焰！"),
+        EnemyTemplate("snow_titan", "泰坦雪魔", 3, true, false, ElementType.ICE, ElementType.EARTH, 42000, 1.58f, 1.34f, 1.40f, 16, "bear", "冰河崩碎", "雪山崩塌般沉重的脚步逼近，极北巨魔怒目圆睁！"),
+        EnemyTemplate("ice_empress", "万年冰帝残魂", 3, true, true, ElementType.ICE, ElementType.METAL, 72000, 2.48f, 1.56f, 1.36f, 25, "empress", "永冻之域", "“凡人也敢觊觎极致之冰？且在本帝的永冻领域里化作冰雕吧！”"),
 
-        // Stage 4: Sea God Island & God Realm
-        EnemyTemplate("holy_knight", "海神圣殿卫", 4, false, false, ElementType.LIGHT, ElementType.ICE, 140000, 1.30f, 1.40f, 1.35f, 26, "angel", "圣光潮汐"),
-        EnemyTemplate("abyss_leviathan", "深海魔龙鲨", 4, true, false, ElementType.ICE, ElementType.METAL, 260000, 1.75f, 1.58f, 1.42f, 28, "dragon", "沧溟撕裂"),
-        EnemyTemplate("whale_king", "深海魔鲸王", 4, true, true, ElementType.THUNDER, ElementType.ICE, 1000000, 3.30f, 1.82f, 1.58f, 30, "whale", "百万年雷海灭世")
+        // Stage 4: Slaughter City & Hell Road
+        EnemyTemplate("blood_bat_king", "血红蝙蝠王", 4, false, false, ElementType.POISON, ElementType.DARK, 48000, 1.15f, 1.32f, 1.12f, 26, "dragon", "血毒风暴", "千百道腥红翼影遮天蔽日，尖锐声波直刺识海！"),
+        EnemyTemplate("slaughter_knight", "堕落杀戮使者", 4, false, false, ElementType.DARK, ElementType.METAL, 56000, 1.20f, 1.36f, 1.20f, 24, "angel", "猩红断罪斩", "“地狱路不容活口——把你的杀气献祭给杀戮之王！”"),
+        EnemyTemplate("dark_evil_tiger", "暗魔邪神虎", 4, true, false, ElementType.DARK, ElementType.THUNDER, 84000, 1.64f, 1.48f, 1.28f, 27, "tiger", "邪神雷狱", "至邪黑雷缠绕虎躯，连神祇都忌惮的禁忌凶兽现身！"),
+        EnemyTemplate("sun_serpent_boss", "十首烈阳蛇皇", 4, true, true, ElementType.FIRE, ElementType.POISON, 108000, 2.66f, 1.62f, 1.40f, 25, "snake", "十首烈阳焚世", "岩浆沸腾翻涌，十颗赤金蛇首齐齐吐出毁灭内丹之炎！"),
+
+        // Stage 5: Star Dou Core & Lake of Life
+        EnemyTemplate("emerald_swan_guard", "碧姬侍卫 · 古树精", 5, false, false, ElementType.GRASS, ElementType.LIGHT, 96000, 1.24f, 1.36f, 1.32f, 22, "plant", "生命绞杀藤", "生命之湖畔古木苏醒，浩瀚森罗之力化作巨网压来！"),
+        EnemyTemplate("titan_guard", "泰坦巨猿分影", 5, true, false, ElementType.EARTH, ElementType.METAL, 145000, 1.72f, 1.54f, 1.48f, 22, "bear", "泰坦重力天崩", "“人类魂师，止步于此！核心区不是你能染指之地！”"),
+        EnemyTemplate("azure_python", "天青牛蟒 · 星斗之主", 5, true, true, ElementType.ICE, ElementType.THUNDER, 185000, 2.86f, 1.68f, 1.48f, 25, "dragon", "天青迟钝神爪", "生命之湖裂开百丈巨浪，牛首蟒身的十万年森林帝皇昂首俯视苍生！"),
+
+        // Stage 6: Sea God Island & Tide Sanctuary
+        EnemyTemplate("holy_knight", "海神圣殿卫", 6, false, false, ElementType.LIGHT, ElementType.ICE, 160000, 1.30f, 1.42f, 1.36f, 26, "angel", "圣光潮汐", "“欲登海神阶梯者，先接圣殿守卫三戟！”"),
+        EnemyTemplate("abyss_leviathan", "深海魔龙鲨", 6, true, false, ElementType.ICE, ElementType.METAL, 320000, 1.78f, 1.60f, 1.44f, 28, "dragon", "沧溟撕裂", "血色海潮翻卷而起，深海霸主携滔天巨浪狂噬而来！"),
+        EnemyTemplate("whale_king", "深海魔鲸王", 6, true, true, ElementType.THUNDER, ElementType.ICE, 1000000, 3.35f, 1.84f, 1.58f, 30, "whale", "百万年雷海灭世", "“九十九万年修为只差半步成神！渺小的封号斗罗，便用你的血肉助本王破境吧！”")
     )
 
     fun enemiesForStage(stageIndex: Int, elite: Boolean, boss: Boolean): EnemyTemplate {
+        val clamped = stageIndex.coerceIn(0, dungeonStages.lastIndex)
         val exact = enemyTemplates.filter {
-            it.stageIndex == stageIndex && it.isBoss == boss && (boss || it.isElite == elite)
+            it.stageIndex == clamped && it.isBoss == boss && (boss || it.isElite == elite)
         }
-        return if (exact.isNotEmpty()) exact.random() else enemyTemplates.first { it.stageIndex == stageIndex }
+        return if (exact.isNotEmpty()) exact.random()
+        else enemyTemplates.firstOrNull { it.stageIndex == clamped && !it.isBoss }
+            ?: enemyTemplates.first { it.stageIndex == clamped }
     }
 
     fun godTrialBoss(path: GodTrialPath, trialStage: Int): EnemyTemplate {
         val isFinal = trialStage >= 9
-        val years = if (isFinal) 1_000_000 else 100_000 + trialStage * 80_000
+        val years = if (isFinal) 1_000_000 else 120_000 + trialStage * 85_000
         val name = when (path) {
             GodTrialPath.SEA_GOD -> if (isFinal) "旧海神残影" else "海神第${trialStage}考 · 潮汐守护"
             GodTrialPath.ASURA_GOD -> if (isFinal) "修罗剑尊投影" else "修罗第${trialStage}考 · 杀神傀儡"
             GodTrialPath.ANGEL_GOD -> if (isFinal) "六翼天使古神" else "天使第${trialStage}考 · 圣域裁决"
             GodTrialPath.RAKSHASA_GOD -> if (isFinal) "罗刹魔神真身" else "罗刹第${trialStage}考 · 怨念魔镰"
         }
+        val quote = when {
+            isFinal -> "“九考已至尽头！斩破吾之神影，这尊神王宝座便归你所有！”"
+            else -> "“凡躯承神位，当经九死之劫——接下神界第${trialStage}重审判！”"
+        }
         return EnemyTemplate(
             id = "god_${path.name}_$trialStage",
             name = name,
-            stageIndex = 4,
+            stageIndex = dungeonStages.lastIndex,
             isElite = true,
             isBoss = true,
             element = path.element,
             secondaryElement = if (isFinal) ElementType.LIGHT else ElementType.DARK,
             baseYears = years,
-            hpScale = 2.6f + trialStage * 0.22f,
+            hpScale = 2.65f + trialStage * 0.22f,
             atkScale = 1.62f + trialStage * 0.08f,
-            defScale = 1.45f + trialStage * 0.06f,
+            defScale = 1.46f + trialStage * 0.06f,
             spdBase = 26 + trialStage,
             spriteKey = if (path == GodTrialPath.ANGEL_GOD) "angel" else if (path == GodTrialPath.SEA_GOD) "whale" else "empress",
-            specialSkillName = "${path.godTitle}审判"
+            specialSkillName = "${path.godTitle}审判",
+            introQuote = quote
         )
     }
 
@@ -239,107 +286,29 @@ object GameData {
         element: ElementType,
         years: Int,
         slotIndex: Int,
-        isBonus: Boolean = false
-    ): SpiritSkill {
-        val tier = RingTier.fromYears(years)
-        val tierBonus = 1f + tier.statBonusPct * 0.65f
-        val mp = (14 + slotIndex * 4 + (if (years >= 100_000) 8 else 0)).coerceAtMost(46)
-        val prefix = when (tier) {
-            RingTier.TEN_YEAR -> "初阶"
-            RingTier.HUNDRED_YEAR -> "百炼"
-            RingTier.THOUSAND_YEAR -> "千机"
-            RingTier.TEN_THOUSAND_YEAR -> "万劫"
-            RingTier.HUNDRED_THOUSAND_YEAR -> "绝世"
-            RingTier.MILLION_YEAR -> "神赐"
-        }
-        val uid = "sk_${element.name}_${slotIndex}_${years}_${if (isBonus) "b" else "a"}_${Random.nextInt(1000, 9999)}"
-        return when (element) {
-            ElementType.GRASS -> if (!isBonus) SpiritSkill(
-                uid, "${prefix}蓝银缠绕", "藤蔓束缚敌方并吸取生命(35%概率缠绕)",
-                element, 1.38f * tierBonus, mp, SkillEffectType.DRAIN_VAMP,
-                statusChance = 0.35f, healPct = 0.24f
-            ) else SpiritSkill(
-                uid, "蓝银霸王枪", "凝聚皇者木枪贯穿目标并大额回血",
-                element, 1.85f * tierBonus, mp, SkillEffectType.DRAIN_VAMP,
-                statusChance = 0.45f, healPct = 0.32f
-            )
-
-            ElementType.EARTH -> SpiritSkill(
-                uid, if (!isBonus) "${prefix}泰坦苍穹破" else "大地重力崩灭",
-                "重击并构筑最大生命18%岩盾，概率眩晕",
-                element, 1.42f * tierBonus, mp, SkillEffectType.SHIELD_SLAM,
-                statusChance = 0.30f, shieldPct = 0.18f
-            )
-
-            ElementType.FIRE -> SpiritSkill(
-                uid, if (!isBonus) "${prefix}凤凰火线" else "烈焰焚天爆",
-                "烈火冲击附加2层灼烧，持续炙烤敌方",
-                element, 1.55f * tierBonus, mp, SkillEffectType.BURN_STRIKE,
-                statusChance = 0.80f
-            )
-
-            ElementType.ICE -> SpiritSkill(
-                uid, if (!isBonus) "${prefix}冰帝之鳌" else "极北永冻斩",
-                "寒冰爆发并有42%概率冰冻跳过敌方回合",
-                element, 1.48f * tierBonus, mp, SkillEffectType.FREEZE_STRIKE,
-                statusChance = 0.42f, armorPenPct = 0.20f
-            )
-
-            ElementType.THUNDER -> SpiritSkill(
-                uid, if (!isBonus) "${prefix}雷霆万钧" else "九霄神雷链",
-                "锯齿紫电强袭，高暴击且38%概率麻痹眩晕",
-                element, 1.62f * tierBonus, mp, SkillEffectType.STUN_THUNDER,
-                statusChance = 0.38f, armorPenPct = 0.25f
-            )
-
-            ElementType.WIND -> SpiritSkill(
-                uid, if (!isBonus) "${prefix}疾风三连刃" else "飓风千羽斩",
-                "极速风刃3段连斩，每次皆可独立触发暴击",
-                element, 0.62f * tierBonus, mp, SkillEffectType.MULTI_HIT,
-                hitCount = 3
-            )
-
-            ElementType.METAL -> SpiritSkill(
-                uid, if (!isBonus) "${prefix}乱披风重锤" else "大须弥破甲斩",
-                "无视45%防御的金锐重斩并施加破甲",
-                element, 1.78f * tierBonus, mp, SkillEffectType.ARMOR_SHRED,
-                statusChance = 0.70f, armorPenPct = 0.45f
-            )
-
-            ElementType.POISON -> SpiritSkill(
-                uid, if (!isBonus) "${prefix}碧磷紫毒阵" else "万毒蚀心爆",
-                "附加3层剧毒(回合初百分比真伤)并腐蚀敌防",
-                element, 1.32f * tierBonus, mp, SkillEffectType.POISON_BLAST,
-                statusChance = 0.90f
-            )
-
-            ElementType.LIGHT -> SpiritSkill(
-                uid, if (!isBonus) "${prefix}天使圣光斩" else "太阳神圣裁决",
-                "净化自身负面状态、回复护盾并造成神圣伤害",
-                element, 1.56f * tierBonus, mp, SkillEffectType.HOLY_PURIFY_STRIKE,
-                statusChance = 0.40f, shieldPct = 0.14f, healPct = 0.12f
-            )
-
-            ElementType.DARK -> SpiritSkill(
-                uid, if (!isBonus) "${prefix}灵魂冲击" else "幽冥百爪斩",
-                "暗影精神穿刺，施加诅咒降攻并窃取魂力",
-                element, 1.60f * tierBonus, mp, SkillEffectType.CURSE_SIPHON,
-                statusChance = 0.55f, armorPenPct = 0.30f
-            )
-        }
-    }
+        isBonus: Boolean = false,
+        excludeBaseNames: Set<String> = emptySet()
+    ): SpiritSkill = GameEventsAndSkills.generateUniqueSkillForElement(
+        element = element,
+        years = years,
+        slotIndex = slotIndex,
+        isBonus = isBonus,
+        excludeBaseNames = excludeBaseNames
+    )
 
     fun generateSpiritBone(stageIndex: Int, preferredElement: ElementType? = null): SpiritBone {
         val slot = BoneSlot.entries.random()
         val elem = preferredElement ?: ElementType.entries.random()
         val years = when (stageIndex) {
             0 -> Random.nextInt(400, 1200)
-            1 -> Random.nextInt(3000, 12000)
-            2 -> Random.nextInt(18000, 55000)
-            3 -> Random.nextInt(60000, 110000)
-            else -> Random.nextInt(100000, 300000)
+            1 -> Random.nextInt(1500, 5500)
+            2 -> Random.nextInt(5500, 18000)
+            3 -> Random.nextInt(18000, 55000)
+            4 -> Random.nextInt(45000, 95000)
+            5 -> Random.nextInt(80000, 160000)
+            else -> Random.nextInt(120000, 340000)
         }
-        val scale = (years / 10000f).coerceIn(0.3f, 8.0f)
+        val scale = (years / 10000f).coerceIn(0.32f, 8.5f)
         val prefix = when {
             years >= 100_000 -> "十万年"
             years >= 10_000 -> "万年"
@@ -352,13 +321,13 @@ object GameData {
             slot = slot,
             years = years,
             element = elem,
-            hpBonus = if (slot == BoneSlot.TORSO) (65 * scale).toInt() else (20 * scale).toInt(),
-            atkBonus = if (slot == BoneSlot.LEFT_ARM) (14 * scale).toInt() else (4 * scale).toInt(),
-            defBonus = if (slot == BoneSlot.TORSO) (10 * scale).toInt() else (3 * scale).toInt(),
+            hpBonus = if (slot == BoneSlot.TORSO) (68 * scale).toInt() else (22 * scale).toInt(),
+            atkBonus = if (slot == BoneSlot.LEFT_ARM) (15 * scale).toInt() else (4 * scale).toInt(),
+            defBonus = if (slot == BoneSlot.TORSO) (11 * scale).toInt() else (3 * scale).toInt(),
             spdBonus = if (slot == BoneSlot.LEFT_LEG) (6 + (scale * 3).toInt()) else 0,
-            critBonus = if (slot == BoneSlot.HEAD) (0.06f + scale * 0.015f).coerceAtMost(0.22f) else 0f,
-            dodgeBonus = if (slot == BoneSlot.RIGHT_LEG) (0.07f + scale * 0.015f).coerceAtMost(0.24f) else 0f,
-            skillDmgBonus = if (slot == BoneSlot.RIGHT_ARM) (0.10f + scale * 0.03f).coerceAtMost(0.40f) else 0f
+            critBonus = if (slot == BoneSlot.HEAD) (0.06f + scale * 0.015f).coerceAtMost(0.24f) else 0f,
+            dodgeBonus = if (slot == BoneSlot.RIGHT_LEG) (0.07f + scale * 0.015f).coerceAtMost(0.26f) else 0f,
+            skillDmgBonus = if (slot == BoneSlot.RIGHT_ARM) (0.10f + scale * 0.03f).coerceAtMost(0.42f) else 0f
         )
     }
 
@@ -384,119 +353,65 @@ object GameData {
         passiveDesc = "闪避+15%、全技能火伤+16%；每击杀1只精英/Boss自动成长500年！"
     )
 
+    /**
+     * Expanded 8-row branching dungeon spire (Rows 0..7) with Mystery Fog tiles,
+     * dynamic node randomization, and rich chapter-themed node titles!
+     */
     fun generateDungeonFloor(stageIndex: Int): List<DungeonNode> {
         val stage = dungeonStages[stageIndex.coerceIn(0, dungeonStages.lastIndex)]
-        // 5 rows (0..4):
-        // Row 0: 2 starter encounters
-        // Row 1: 3 branching nodes (normal / event / campfire or merchant)
-        // Row 2: 3 branching nodes (elite / event / merchant)
-        // Row 3: 2 pre-boss nodes (campfire / elite)
-        // Row 4: 1 Floor Boss
-        val n00 = DungeonNode("r0_0", 0, 0, NodeType.NORMAL_BEAST, "外林巡猎", false, listOf("r1_0", "r1_1"))
-        val n01 = DungeonNode("r0_1", 0, 2, NodeType.NORMAL_BEAST, "密径伏兽", false, listOf("r1_1", "r1_2"))
+        val midRow2Center = if (Random.nextFloat() < 0.55f) NodeType.MYSTERY_FOG else NodeType.EVENT
+        val midRow4Left = if (Random.nextFloat() < 0.60f) NodeType.MYSTERY_FOG else NodeType.NORMAL_BEAST
+        val midRow5Center = if (Random.nextFloat() < 0.50f) NodeType.MYSTERY_FOG else NodeType.ELITE_BEAST
 
-        val n10 = DungeonNode("r1_0", 1, 0, NodeType.EVENT, "林间奇遇", false, listOf("r2_0", "r2_1"))
-        val n11 = DungeonNode("r1_1", 1, 1, NodeType.ELITE_BEAST, "精英兽穴", false, listOf("r2_0", "r2_1", "r2_2"))
-        val n12 = DungeonNode("r1_2", 1, 2, NodeType.MERCHANT, "黑市行商", false, listOf("r2_1", "r2_2"))
+        return listOf(
+            // Row 0: Entry frontier
+            DungeonNode("r0_0", 0, 0, NodeType.NORMAL_BEAST, "外林巡猎", false, listOf("r1_0", "r1_1")),
+            DungeonNode("r0_1", 0, 2, NodeType.MYSTERY_FOG, "未知密径", false, listOf("r1_1", "r1_2")),
 
-        val n20 = DungeonNode("r2_0", 2, 0, NodeType.NORMAL_BEAST, "深谷猎环", false, listOf("r3_0"))
-        val n21 = DungeonNode("r2_1", 2, 1, NodeType.EVENT, "仙草秘境", false, listOf("r3_0", "r3_1"))
-        val n22 = DungeonNode("r2_2", 2, 2, NodeType.ELITE_BEAST, "霸主哨岗", false, listOf("r3_1"))
+            // Row 1: Early divergence
+            DungeonNode("r1_0", 1, 0, NodeType.MYSTERY_FOG, "迷雾异兆", false, listOf("r2_0", "r2_1")),
+            DungeonNode("r1_1", 1, 1, NodeType.NORMAL_BEAST, "兽群游哨", false, listOf("r2_0", "r2_1", "r2_2")),
+            DungeonNode("r1_2", 1, 2, NodeType.EVENT, "古道奇遇", false, listOf("r2_1", "r2_2")),
 
-        val n30 = DungeonNode("r3_0", 3, 0, NodeType.CAMPFIRE, "休整营地", false, listOf("r4_1"))
-        val n31 = DungeonNode("r3_1", 3, 2, NodeType.MERCHANT, "秘宝黑市", false, listOf("r4_1"))
+            // Row 2: First test & economy
+            DungeonNode("r2_0", 2, 0, NodeType.ELITE_BEAST, "精英兽穴", false, listOf("r3_0", "r3_1")),
+            DungeonNode("r2_1", 2, 1, midRow2Center, if (midRow2Center == NodeType.MYSTERY_FOG) "深林迷雾" else "秘境残迹", false, listOf("r3_0", "r3_1", "r3_2")),
+            DungeonNode("r2_2", 2, 2, NodeType.MERCHANT, "黑市行商", false, listOf("r3_1", "r3_2")),
 
-        val boss = DungeonNode("r4_1", 4, 1, NodeType.BOSS, stage.bossName, false, emptyList())
-        return listOf(n00, n01, n10, n11, n12, n20, n21, n22, n30, n31, boss)
-    }
+            // Row 3: Mid-chapter respite / ambush
+            DungeonNode("r3_0", 3, 0, NodeType.CAMPFIRE, "篝火驿站", false, listOf("r4_0", "r4_1")),
+            DungeonNode("r3_1", 3, 1, NodeType.NORMAL_BEAST, "幽谷猎环", false, listOf("r4_0", "r4_1", "r4_2")),
+            DungeonNode("r3_2", 3, 2, NodeType.MYSTERY_FOG, "暗影迷阵", false, listOf("r4_1", "r4_2")),
 
-    fun generateEventForStage(stageIndex: Int, player: PlayerState): DungeonEvent {
-        val pool = mutableListOf<DungeonEvent>()
+            // Row 4: Escalation
+            DungeonNode("r4_0", 4, 0, midRow4Left, if (midRow4Left == NodeType.MYSTERY_FOG) "诡谲瘴谷" else "荒野强敌", false, listOf("r5_0", "r5_1")),
+            DungeonNode("r4_1", 4, 1, NodeType.EVENT, "灵脉秘境", false, listOf("r5_0", "r5_1", "r5_2")),
+            DungeonNode("r4_2", 4, 2, NodeType.ELITE_BEAST, "霸主哨岗", false, listOf("r5_1", "r5_2")),
 
-        // Always available classic Douluo events
-        pool += DungeonEvent(
-            id = "grandmaster_theory",
-            title = "大师理论指点",
-            description = "玉小刚正在古树下整理《武魂十大核心竞争力》。他看穿了你体内魂环的共鸣脉络，愿指点你突破魂环吸收年限上限。",
-            badge = "理论传承",
-            options = listOf(
-                DungeonEventOption("limit_up", "请教越级吸收法门", "魂环安全吸收上限 +22%"),
-                DungeonEventOption("exp_up", "演练魂力冥想法", "立即获得大量经验并回复35%魂力")
-            )
+            // Row 5: Deep gauntlet
+            DungeonNode("r5_0", 5, 0, NodeType.NORMAL_BEAST, "核心血路", false, listOf("r6_0")),
+            DungeonNode("r5_1", 5, 1, midRow5Center, if (midRow5Center == NodeType.MYSTERY_FOG) "命运迷雾" else "凶兽巢窟", false, listOf("r6_0", "r6_1")),
+            DungeonNode("r5_2", 5, 2, NodeType.ELITE_BEAST, "护殿强敌", false, listOf("r6_1")),
+
+            // Row 6: Pre-Boss preparation
+            DungeonNode("r6_0", 6, 0, NodeType.CAMPFIRE, "决战营地", false, listOf("r7_1")),
+            DungeonNode("r6_1", 6, 2, NodeType.MERCHANT, "秘宝黑市", false, listOf("r7_1")),
+
+            // Row 7: Chapter Boss
+            DungeonNode("r7_1", 7, 1, NodeType.BOSS, stage.bossName, false, emptyList())
         )
-
-        if (!player.iceFireHarmonized && stageIndex >= 1) {
-            pool += DungeonEvent(
-                id = "ice_fire_well",
-                title = "冰火两仪眼 · 仙草现世",
-                description = "乳白寒泉与赤红炙泉交融之处，生长着传说中的【八角玄冰草】与【烈火杏娇疏】！服下双草可彻底化解冰火排斥，淬炼百毒不侵之躯。",
-                badge = "绝世仙草",
-                options = listOf(
-                    DungeonEventOption("take_ice_fire", "同时服下冰火双仙草", "解除冰火排斥，解锁【冰火双极】真伤 + 吸收上限+25%"),
-                    DungeonEventOption("take_vital", "采摘绮罗郁金香", "全属性大幅成长，生命上限+25%并回满状态")
-                )
-            )
-        }
-
-        if (!player.isEvolved) {
-            pool += DungeonEvent(
-                id = "soul_evolution",
-                title = "武魂血脉觉醒祭坛",
-                description = "地牢深处遗留着上古神王的血脉晶石，靠近时你的武魂发出剧烈共鸣，似乎正要发生本质蜕变！",
-                badge = "武魂进化",
-                options = listOf(
-                    DungeonEventOption("evolve_now", "引动血脉共鸣（消耗80金魂币）", "武魂进化为终极形态，攻击/生命/魂力永久+22%"),
-                    DungeonEventOption("absorb_shard", "只吸收外围微光", "获得120金魂币并恢复40%生命")
-                )
-            )
-        }
-
-        if (player.twinSoulId == null && stageIndex >= 1) {
-            pool += DungeonEvent(
-                id = "twin_awakening",
-                title = "双生武魂秘境",
-                description = "你在星斗秘泉中照见了左手潜藏的第二道神圣虚影——百年难遇的【双生武魂】正在苏醒！",
-                badge = "隐藏觉醒",
-                options = listOf(
-                    DungeonEventOption("awaken_twin", "觉醒第二武魂（昊天锤/六翼天使）", "解锁双生武魂切换与独立魂环槽，攻击+12%"),
-                    DungeonEventOption("refine_main", "反哺主武魂底蕴", "底蕴年限+8000年，暴击率+6%")
-                )
-            )
-        }
-
-        if (player.externalBone == null) {
-            pool += DungeonEvent(
-                id = "external_bone_shrine",
-                title = "外附魂骨秘窟",
-                description = "残破的魂兽遗骸中闪烁着两团可随宿主共同成长的稀世外附魂骨光芒！",
-                badge = "可成长外附",
-                options = listOf(
-                    DungeonEventOption("pick_spider", "融合【八蛛矛】（草+毒）", "获得12%吸血与叠毒，每杀精英/Boss成长500年"),
-                    DungeonEventOption("pick_wings", "融合【火龙翼】（火+风）", "获得15%闪避与16%火伤，每杀精英/Boss成长500年")
-                )
-            )
-        }
-
-        if (stageIndex >= 2) {
-            pool += DungeonEvent(
-                id = "beast_sacrifice",
-                title = "十万年魂兽献祭",
-                description = "一只身负重伤的十万年柔骨灵兽感念你的仁义，愿将灵魂化作无痛十万年猩红锯齿魂环献祭于你！",
-                badge = "十万年献祭",
-                options = listOf(
-                    DungeonEventOption("accept_sacrifice", "含泪接受十万年献祭", "100%无痛必成获得十万年双魂技红环！"),
-                    DungeonEventOption("save_beast", "以魂力为它疗伤放行", "获得十万年魂骨1件 + 240金魂币")
-                )
-            )
-        }
-
-        return pool.random()
     }
+
+    fun generateEventForStage(
+        stageIndex: Int,
+        player: PlayerState,
+        forceSudden: Boolean = false
+    ): DungeonEvent = GameEventsAndSkills.generateRandomEvent(stageIndex, player, forceSudden)
 
     fun generateMerchantStock(stageIndex: Int): List<MerchantItem> = listOf(
-        MerchantItem("pot", "香肠大叔恢复香肠 x2", "战斗中立即回复45%生命与35%魂力", 75, "POTION"),
-        MerchantItem("herb_limit", "鲸胶淬体膏", "永久提升魂环安全吸收上限 +18%", 110 + stageIndex * 30, "HERB_LIMIT"),
-        MerchantItem("bone_box", "神秘万年魂骨匣", "随机开出一件高年份常规魂骨", 150 + stageIndex * 45, "BONE"),
-        MerchantItem("polish", "锯齿魂环锻造石", "当前所有已装备魂环年限暴涨 +25%", 140 + stageIndex * 50, "RING_POLISH")
+        MerchantItem("pot", "香肠大叔恢复香肠 x2", "战斗中立即回复45%生命与35%魂力（受难度影响）", 75 + stageIndex * 8, "POTION"),
+        MerchantItem("herb_limit", "鲸胶淬体膏", "永久提升魂环安全吸收上限 +18%", 110 + stageIndex * 28, "HERB_LIMIT"),
+        MerchantItem("bone_box", "神秘万年魂骨匣", "随机开出一件符合当前章节的高年份常规魂骨", 145 + stageIndex * 42, "BONE"),
+        MerchantItem("polish", "锯齿魂环锻造石", "当前所有已装备魂环年限暴涨 +25%", 135 + stageIndex * 46, "RING_POLISH")
     )
 }

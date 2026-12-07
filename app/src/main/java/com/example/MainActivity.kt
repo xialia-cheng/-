@@ -54,6 +54,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             talents = state.talents,
             onBack = { viewModel.goToScreen(GameScreen.TITLE) },
             onPreviewSoul = viewModel::playSoulPreviewSound,
+            onPreviewDifficulty = viewModel::playDifficultyPreviewSound,
             onConfirmSoul = viewModel::startNewRun
         )
 
@@ -108,6 +109,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
                 EventScreen(
                     event = evt,
                     outcomeText = state.eventOutcomeText,
+                    outcomeIsNegative = state.eventOutcomeIsNegative,
                     onChoose = viewModel::chooseEventOption,
                     onContinue = viewModel::closeEventToHub
                 )

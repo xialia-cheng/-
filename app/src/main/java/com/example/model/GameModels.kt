@@ -3,6 +3,60 @@ package com.example.model
 import androidx.compose.ui.graphics.Color
 import com.example.ui.theme.*
 
+enum class GameDifficulty(
+    val displayName: String,
+    val badge: String,
+    val description: String,
+    val enemyHpMult: Float,
+    val enemyAtkMult: Float,
+    val negEventWeight: Float,
+    val suddenEncounterChance: Float,
+    val backlashMult: Float,
+    val healMult: Float,
+    val divinityMult: Float,
+    val accentColor: Color
+) {
+    NORMAL(
+        displayName = "历练 · 普通",
+        badge = "普通",
+        description = "标准斗罗历练节奏，机缘与险境均衡，适合完整体验成神之路。",
+        enemyHpMult = 1.0f,
+        enemyAtkMult = 1.0f,
+        negEventWeight = 0.34f,
+        suddenEncounterChance = 0.24f,
+        backlashMult = 1.0f,
+        healMult = 1.0f,
+        divinityMult = 1.0f,
+        accentColor = HpGreen
+    ),
+    HARD(
+        displayName = "血斗 · 困难",
+        badge = "困难",
+        description = "魂兽体魄+32%、攻击+24%，突发灾厄与伏击更频繁，神格点 ×1.5。",
+        enemyHpMult = 1.32f,
+        enemyAtkMult = 1.24f,
+        negEventWeight = 0.48f,
+        suddenEncounterChance = 0.34f,
+        backlashMult = 1.25f,
+        healMult = 0.88f,
+        divinityMult = 1.5f,
+        accentColor = ElemFire
+    ),
+    SHURA(
+        displayName = "修罗 · 炼狱",
+        badge = "修罗",
+        description = "杀气滔天：魂兽体魄+68%、攻击+48%，灾厄横行且反噬剧烈，神格点 ×2.2！",
+        enemyHpMult = 1.68f,
+        enemyAtkMult = 1.48f,
+        negEventWeight = 0.62f,
+        suddenEncounterChance = 0.44f,
+        backlashMult = 1.50f,
+        healMult = 0.78f,
+        divinityMult = 2.2f,
+        accentColor = RingCrimson
+    )
+}
+
 enum class SoulForm(val displayName: String, val badge: String, val perkDesc: String) {
     BEAST("兽武魂", "兽", "体魄与普攻成长+15%，释放魂技浮现像素兽影"),
     TOOL("器武魂", "器", "暴击率+8%、破甲成长高，悬浮像素神兵"),
@@ -104,7 +158,8 @@ data class SpiritSkill(
     val statusChance: Float = 0f,
     val shieldPct: Float = 0f,
     val healPct: Float = 0f,
-    val armorPenPct: Float = 0f
+    val armorPenPct: Float = 0f,
+    val baseName: String = name
 )
 
 data class SpiritRing(
@@ -184,6 +239,7 @@ enum class NodeType(val label: String) {
     NORMAL_BEAST("魂兽"),
     ELITE_BEAST("精英"),
     EVENT("奇遇"),
+    MYSTERY_FOG("迷雾"),
     CAMPFIRE("营地"),
     MERCHANT("黑市"),
     BOSS("守关Boss"),
@@ -201,13 +257,14 @@ data class DungeonNode(
 )
 
 data class DungeonStage(
-    val index: Int, // 0..4
+    val index: Int, // 0..6 (7 Grand Chapters!)
     val name: String,
     val levelRange: String,
     val recommendedMinLv: Int,
     val recommendedMaxLv: Int,
     val bossName: String,
-    val ambientDesc: String
+    val ambientDesc: String,
+    val chapterPrologue: String = ""
 )
 
 enum class GodTrialPath(val displayName: String, val godTitle: String, val element: ElementType) {
@@ -231,7 +288,8 @@ data class EnemyTemplate(
     val defScale: Float,
     val spdBase: Int,
     val spriteKey: String,
-    val specialSkillName: String
+    val specialSkillName: String,
+    val introQuote: String = ""
 )
 
 data class StatusState(
@@ -271,10 +329,18 @@ data class PendingRingDrop(
     val isSacrifice: Boolean = false
 )
 
+enum class EventTone(val label: String) {
+    FORTUNE("奇缘天降"),
+    MYSTERY("命运迷雾"),
+    CALAMITY("突发灾厄"),
+    AMBUSH("致命伏击")
+}
+
 data class DungeonEventOption(
     val id: String,
     val label: String,
-    val previewEffect: String
+    val previewEffect: String,
+    val isRisky: Boolean = false
 )
 
 data class DungeonEvent(
@@ -282,7 +348,10 @@ data class DungeonEvent(
     val title: String,
     val description: String,
     val badge: String,
-    val options: List<DungeonEventOption>
+    val options: List<DungeonEventOption>,
+    val tone: EventTone = EventTone.FORTUNE,
+    val flavorQuote: String = "",
+    val isForcedFate: Boolean = false
 )
 
 data class MerchantItem(
@@ -306,6 +375,7 @@ data class ReincarnationTalents(
 
 data class PlayerState(
     val martialSoulId: String = "blue_silver_grass",
+    val difficulty: GameDifficulty = GameDifficulty.NORMAL,
     val isEvolved: Boolean = false,
     val twinSoulId: String? = null,
     val usingTwinSoul: Boolean = false,
@@ -331,7 +401,7 @@ data class PlayerState(
     val absorbLimitBonusPct: Float = 0f,   // From Grandmaster / Herbs / Reincarnation
     val iceFireHarmonized: Boolean = false,// Unlocked at Ice-Fire Yin Yang Well
     val backlashPenaltyPct: Float = 0f,    // Recoverable at campfire
-    val currentStageIndex: Int = 0,        // 0..4
+    val currentStageIndex: Int = 0,        // 0..6 (7 Grand Chapters)
     val elitesSlain: Int = 0,
     val bossesSlain: Int = 0,
     val godTrialPath: GodTrialPath? = null,
@@ -345,8 +415,13 @@ data class PlayerState(
     val activeSoulId: String
         get() = if (usingTwinSoul && twinSoulId != null) twinSoulId else martialSoulId
 
+    val ownedSkillBaseNames: Set<String>
+        get() = activeRings.flatMap { r ->
+            listOfNotNull(r.skill.baseName, r.bonusSkill?.baseName)
+        }.toSet()
+
     val expToNextLevel: Int
-        get() = 40 + level * 22 + (level / 10) * 35
+        get() = 46 + level * 24 + (level / 10) * 40
 
     /** Every 10 levels (10, 20, ..., 90) experience locks until that ring slot is filled. */
     val isLevelLocked: Boolean
@@ -373,6 +448,10 @@ data class PlayerState(
             else -> "魂士"
         }
 
+    /** Automatic body-fortitude multiplier that scales continuously with every single level! */
+    val levelLimitMultiplier: Float
+        get() = 1f + (level - 1).coerceAtLeast(0) * 0.042f + (level / 10) * 0.14f
+
     fun safeAbsorptionLimit(ringSlotIndex: Int): Int {
         val baseCurve = when (ringSlotIndex) {
             0 -> 423
@@ -385,10 +464,12 @@ data class PlayerState(
             7 -> 85_000
             else -> 120_000
         }
+        // Automatic per-level body capacity + continuous level multiplier!
+        val levelFlatBonus = (level * level * 12) + (level * 28)
         val innateMult = 1f + (innatePower - 7).coerceAtLeast(0) * 0.12f
         val heritageMult = 1f + (heritageYears / 50_000f)
-        val totalMult = innateMult * heritageMult * (1f + absorbLimitBonusPct)
-        return (baseCurve * totalMult).toInt().coerceAtLeast(100)
+        val totalMult = levelLimitMultiplier * innateMult * heritageMult * (1f + absorbLimitBonusPct)
+        return ((baseCurve + levelFlatBonus) * totalMult).toInt().coerceAtLeast(150)
     }
 }
 

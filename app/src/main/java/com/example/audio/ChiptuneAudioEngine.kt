@@ -4,7 +4,9 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import com.example.model.ElementType
+import com.example.model.GameDifficulty
 import com.example.model.RingTier
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,6 +52,7 @@ class ChiptuneAudioEngine {
     private var bgmJob: Job? = null
     private val sampleRate = 44100
     private val twoPi = 2.0 * PI
+    private val lastCueTimes = ConcurrentHashMap<String, Long>()
 
     // =========================================================================
     // 1. UI & NAVIGATION AUDIO
@@ -99,9 +102,45 @@ class ChiptuneAudioEngine {
         )
     }
 
+    fun playDifficultySelect(difficulty: GameDifficulty) {
+        when (difficulty) {
+            GameDifficulty.NORMAL -> playLayered(
+                durationSec = 0.24f,
+                echoMix = 0.22f,
+                cueKey = "diff_select",
+                voices = listOf(
+                    Voice(0.00f, 0.18f, 523.25f, 659.25f, Wave.FM_BELL, 0.20f, fmRatio = 2.0f, fmDepth = 0.9f),
+                    Voice(0.05f, 0.16f, 783.99f, 783.99f, Wave.SINE, 0.14f)
+                )
+            )
+            GameDifficulty.HARD -> playLayered(
+                durationSec = 0.34f,
+                echoMix = 0.26f,
+                cueKey = "diff_select",
+                voices = listOf(
+                    Voice(0.00f, 0.22f, 293.66f, 293.66f, Wave.FM_BELL, 0.22f, fmRatio = 2.4f, fmDepth = 1.6f),
+                    Voice(0.05f, 0.26f, 440.00f, 415.30f, Wave.SAW, 0.13f),
+                    Voice(0.00f, 0.20f, 110.00f, 82.00f, Wave.SINE, 0.24f)
+                )
+            )
+            GameDifficulty.SHURA -> playLayered(
+                durationSec = 0.48f,
+                echoMix = 0.32f,
+                cueKey = "diff_select",
+                voices = listOf(
+                    Voice(0.00f, 0.40f, 78.0f, 46.0f, Wave.SINE, 0.36f, attack = 0.006f),
+                    Voice(0.00f, 0.28f, 233.08f, 220.0f, Wave.FM_BELL, 0.24f, fmRatio = 3.41f, fmDepth = 2.6f),
+                    Voice(0.04f, 0.24f, 311.13f, 293.66f, Wave.SAW, 0.14f),
+                    Voice(0.00f, 0.20f, 900f, 220f, Wave.LP_NOISE, 0.16f, cutoff = 0.24f)
+                )
+            )
+        }
+    }
+
     fun playAwakeningFanfare() = playLayered(
         durationSec = 0.95f,
         echoMix = 0.34f,
+        cueKey = "awakening",
         voices = listOf(
             Voice(0.00f, 0.45f, 146.83f, 146.83f, Wave.SINE, 0.22f, attack = 0.03f),
             Voice(0.00f, 0.24f, 293.66f, 293.66f, Wave.FM_BELL, 0.20f, fmRatio = 2.0f, fmDepth = 1.2f),
@@ -481,6 +520,7 @@ class ChiptuneAudioEngine {
     fun playEventDiscover() = playLayered(
         durationSec = 0.52f,
         echoMix = 0.34f,
+        cueKey = "event_discover",
         voices = listOf(
             Voice(0.00f, 0.26f, 587.33f, 587.33f, Wave.FM_BELL, 0.18f, fmRatio = 2.0f, fmDepth = 1.0f),
             Voice(0.10f, 0.28f, 739.99f, 739.99f, Wave.FM_BELL, 0.18f, fmRatio = 2.0f, fmDepth = 1.0f),
@@ -488,9 +528,89 @@ class ChiptuneAudioEngine {
         )
     )
 
+    /** Warm crackling campfire arrival sound (distinct from playHeal!). */
+    fun playCampfireOpen() = playLayered(
+        durationSec = 0.58f,
+        echoMix = 0.30f,
+        cueKey = "campfire_open",
+        voices = listOf(
+            Voice(0.00f, 0.48f, 220.0f, 220.0f, Wave.SINE, 0.16f, attack = 0.06f),
+            Voice(0.04f, 0.44f, 329.63f, 329.63f, Wave.TRIANGLE, 0.12f, attack = 0.06f),
+            Voice(0.00f, 0.12f, 1800f, 2600f, Wave.LP_NOISE, 0.10f, cutoff = 0.34f),
+            Voice(0.18f, 0.10f, 2200f, 1400f, Wave.LP_NOISE, 0.09f, cutoff = 0.36f),
+            Voice(0.32f, 0.14f, 1600f, 2400f, Wave.LP_NOISE, 0.07f, cutoff = 0.30f)
+        )
+    )
+
+    /** Wooden lantern & curtain chime when stepping into the Black Market (distinct from playCoinBuy!). */
+    fun playMerchantOpen() = playLayered(
+        durationSec = 0.44f,
+        echoMix = 0.28f,
+        cueKey = "merchant_open",
+        voices = listOf(
+            Voice(0.00f, 0.16f, 440.0f, 438.0f, Wave.TRIANGLE, 0.18f, attack = 0.006f),
+            Voice(0.09f, 0.22f, 659.25f, 656.0f, Wave.FM_BELL, 0.18f, fmRatio = 2.0f, fmDepth = 0.9f),
+            Voice(0.18f, 0.22f, 587.33f, 585.0f, Wave.FM_BELL, 0.15f, fmRatio = 2.0f, fmDepth = 0.8f),
+            Voice(0.00f, 0.14f, 800f, 1500f, Wave.LP_NOISE, 0.05f, cutoff = 0.20f)
+        )
+    )
+
+    /** Ominous dissonant minor bell & dark rumble for Calamity / Negative Event triggers & bad outcomes. */
+    fun playNegativeEvent() = playLayered(
+        durationSec = 0.72f,
+        echoMix = 0.34f,
+        cueKey = "negative_event",
+        voices = listOf(
+            Voice(0.00f, 0.58f, 92.5f, 55.0f, Wave.SINE, 0.32f, attack = 0.015f),
+            Voice(0.00f, 0.44f, 311.13f, 293.66f, Wave.FM_BELL, 0.22f, fmRatio = 1.414f, fmDepth = 2.2f),
+            Voice(0.14f, 0.48f, 220.00f, 207.65f, Wave.FM_BELL, 0.20f, fmRatio = 1.414f, fmDepth = 2.0f),
+            Voice(0.02f, 0.36f, 500f, 140f, Wave.LP_NOISE, 0.13f, cutoff = 0.16f)
+        )
+    )
+
+    /** Urgent double war-horn danger sting for sudden Ambushes & Beast Tides! */
+    fun playAmbushAlarm() = playLayered(
+        durationSec = 0.68f,
+        echoMix = 0.28f,
+        cueKey = "ambush_alarm",
+        voices = listOf(
+            Voice(0.00f, 0.18f, 196.0f, 185.0f, Wave.SAW, 0.20f, attack = 0.006f),
+            Voice(0.00f, 0.20f, 98.0f, 62.0f, Wave.SINE, 0.34f, attack = 0.005f),
+            Voice(0.22f, 0.36f, 233.08f, 174.61f, Wave.SAW, 0.22f, attack = 0.006f),
+            Voice(0.22f, 0.40f, 88.0f, 44.0f, Wave.SINE, 0.36f, attack = 0.005f),
+            Voice(0.22f, 0.28f, 466.16f, 311.13f, Wave.FM_BELL, 0.19f, fmRatio = 2.75f, fmDepth = 2.2f)
+        )
+    )
+
+    /** Crisp crystalline lock-down sound when an enemy skips a turn due to Freeze / Stun / Root. */
+    fun playControlLocked() = playLayered(
+        durationSec = 0.28f,
+        echoMix = 0.22f,
+        cueKey = "control_locked",
+        voices = listOf(
+            Voice(0.00f, 0.16f, 1480f, 1175f, Wave.FM_BELL, 0.18f, fmRatio = 3.5f, fmDepth = 1.8f),
+            Voice(0.05f, 0.18f, 880f, 659f, Wave.TRIANGLE, 0.15f)
+        )
+    )
+
+    /** Single cohesive majestic gong & celestial brass chord when launching a God Trial battle! */
+    fun playGodTrialStart() = playLayered(
+        durationSec = 1.05f,
+        echoMix = 0.44f,
+        cueKey = "god_trial_start",
+        voices = listOf(
+            Voice(0.00f, 0.90f, 73.42f, 55.0f, Wave.SINE, 0.36f, attack = 0.01f),
+            Voice(0.00f, 0.72f, 293.66f, 294.5f, Wave.FM_BELL, 0.24f, fmRatio = 2.41f, fmDepth = 2.2f),
+            Voice(0.10f, 0.70f, 440.00f, 441.5f, Wave.FM_BELL, 0.21f, fmRatio = 2.0f, fmDepth = 1.4f),
+            Voice(0.20f, 0.72f, 587.33f, 589.0f, Wave.FM_BELL, 0.22f, fmRatio = 2.5f, fmDepth = 1.3f),
+            Voice(0.32f, 0.65f, 880.00f, 884.0f, Wave.SINE, 0.17f, attack = 0.02f)
+        )
+    )
+
     fun playCoinBuy() = playLayered(
         durationSec = 0.34f,
         echoMix = 0.26f,
+        cueKey = "coin_buy",
         voices = listOf(
             Voice(0.00f, 0.16f, 1318.51f, 1318.51f, Wave.FM_BELL, 0.20f, fmRatio = 3.0f, fmDepth = 1.2f),
             Voice(0.08f, 0.24f, 1760.00f, 1764f, Wave.FM_BELL, 0.22f, fmRatio = 3.0f, fmDepth = 1.0f)
@@ -688,9 +808,17 @@ class ChiptuneAudioEngine {
     private fun playLayered(
         durationSec: Float,
         echoMix: Float = 0.20f,
+        cueKey: String? = null,
+        minGapMs: Long = 55L,
         voices: List<Voice>
     ) {
         if (isMuted) return
+        if (cueKey != null) {
+            val now = System.currentTimeMillis()
+            val prev = lastCueTimes[cueKey] ?: 0L
+            if (now - prev < minGapMs) return
+            lastCueTimes[cueKey] = now
+        }
         scope.launch {
             try {
                 val tailSec = if (echoMix > 0.01f) 0.24f else 0.02f

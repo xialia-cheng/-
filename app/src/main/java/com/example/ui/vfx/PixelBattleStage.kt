@@ -108,22 +108,26 @@ fun PixelBattleStage(
         engine.triggerEvent(evt, heroCenter, enemyCenter)
     }
 
-    // Refined twilight atmospheric palettes — cleanly lifted so BOTH neon rings & matte-ink Black 10k rings pop!
+    // Refined twilight atmospheric palettes across all 7 chapters — cleanly lifted for high contrast!
     val stageTop = remember(stageIndex) {
         when (stageIndex) {
-            0 -> Color(0xFF172736) // Notting Forest twilight slate-teal
-            1 -> Color(0xFF1D264B) // Star Dou twilight indigo
-            2 -> Color(0xFF162A4C) // Ice-Fire glacial indigo
-            3 -> Color(0xFF2B1C3A) // Slaughter City dusk plum-indigo
-            else -> Color(0xFF192754) // Sea God / God Realm celestial twilight
+            0 -> Color(0xFF172736) // Ch1: Notting Forest twilight slate-teal
+            1 -> Color(0xFF232242) // Ch2: Soto Grand Arena midnight indigo-violet
+            2 -> Color(0xFF1A2A48) // Ch3: Star Dou Outskirts twilight slate-blue
+            3 -> Color(0xFF162C50) // Ch4: Ice-Fire Well glacial indigo
+            4 -> Color(0xFF301B36) // Ch5: Slaughter City dusk crimson-plum
+            5 -> Color(0xFF152E42) // Ch6: Lake of Life emerald-twilight
+            else -> Color(0xFF192754) // Ch7: Sea God Island / God Realm celestial twilight
         }
     }
     val stageMid = remember(stageIndex) {
         when (stageIndex) {
             0 -> Color(0xFF21374B)
-            1 -> Color(0xFF273466)
-            2 -> Color(0xFF203C6B)
-            3 -> Color(0xFF39234B)
+            1 -> Color(0xFF302E5C)
+            2 -> Color(0xFF253A63)
+            3 -> Color(0xFF203F6E)
+            4 -> Color(0xFF42234B)
+            5 -> Color(0xFF1F445E)
             else -> Color(0xFF243975)
         }
     }
@@ -400,6 +404,13 @@ fun PixelBattleStage(
             Text(
                 text = "${player.activeRings.size}环",
                 color = DungeonGoldBright,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = PixelMonoFont
+            )
+            Text(
+                text = "· ${player.difficulty.badge}",
+                color = player.difficulty.accentColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = PixelMonoFont

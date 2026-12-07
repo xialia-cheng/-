@@ -279,10 +279,12 @@ fun AwakeningScreen(
     talents: ReincarnationTalents,
     onBack: () -> Unit,
     onPreviewSoul: (ElementType) -> Unit,
-    onConfirmSoul: (String) -> Unit
+    onPreviewDifficulty: (GameDifficulty) -> Unit,
+    onConfirmSoul: (String, GameDifficulty) -> Unit
 ) {
     BackHandler(onBack = onBack)
     var selectedSoulId by remember { mutableStateOf(GameData.martialSouls.first().id) }
+    var selectedDifficulty by remember { mutableStateOf(GameDifficulty.NORMAL) }
     val selectedSoul = remember(selectedSoulId) { GameData.soulById(selectedSoulId) }
 
     Column(
@@ -378,7 +380,66 @@ fun AwakeningScreen(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+
+        // Game Difficulty Selector (Normal / Hard / Shura)
+        PixelPanel(
+            borderColor = selectedDifficulty.accentColor,
+            backgroundColor = DungeonStoneDark,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GameDifficulty.entries.forEach { diff ->
+                    val isSel = diff == selectedDifficulty
+                    val chipShape = RoundedCornerShape(9.dp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("difficulty_opt_${diff.name}")
+                            .clip(chipShape)
+                            .background(if (isSel) diff.accentColor.copy(alpha = 0.22f) else DungeonStoneMid.copy(alpha = 0.7f))
+                            .border(
+                                width = if (isSel) 1.5.dp else 1.dp,
+                                color = if (isSel) diff.accentColor else DungeonBorderDim.copy(alpha = 0.6f),
+                                shape = chipShape
+                            )
+                            .clickable {
+                                selectedDifficulty = diff
+                                onPreviewDifficulty(diff)
+                            }
+                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = diff.displayName,
+                            color = if (isSel) diff.accentColor else ParchmentWhite,
+                            fontSize = 11.sp,
+                            fontFamily = PixelMonoFont,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "神格×${diff.divinityMult}",
+                            color = if (isSel) DungeonGoldBright else ParchmentMuted,
+                            fontSize = 9.sp,
+                            fontFamily = PixelMonoFont
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = selectedDifficulty.description,
+                color = ParchmentMuted,
+                fontSize = 10.sp,
+                fontFamily = PixelMonoFont
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         // List of all 10 Martial Souls (tapping plays each element's unique chime!)
         LazyColumn(
@@ -442,12 +503,12 @@ fun AwakeningScreen(
         Spacer(Modifier.height(10.dp))
 
         PixelButton(
-            text = "确认觉醒【${selectedSoul.name}】· 踏入猎魂森林",
+            text = "确认觉醒【${selectedSoul.name}】· ${selectedDifficulty.badge}启程",
             leadingIcon = Icons.Default.AutoAwesome,
-            onClick = { onConfirmSoul(selectedSoul.id) },
+            onClick = { onConfirmSoul(selectedSoul.id, selectedDifficulty) },
             modifier = Modifier.fillMaxWidth(),
             containerColor = DungeonGoldDeep,
-            borderColor = DungeonGold,
+            borderColor = selectedDifficulty.accentColor,
             testTag = "confirm_awakening_btn"
         )
     }
