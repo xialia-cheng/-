@@ -1226,7 +1226,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 shield = enemy.shield + rageShield,
                 maxShield = max(enemy.maxShield, enemy.shield + rageShield)
             )
-            audio.playBossDrums()
+            audio.playEncounterStart(isBoss = true)
             emitPopup("兽皇狂怒!", isOnEnemy = true, isCrit = true, colorHex = 0xFFFF4D6A)
             appendLog("【兽皇狂怒】${enemy.template.name} 陷入狂暴！攻击永久+25%，并凝聚 $rageShield 点护体兽盾！")
         }
