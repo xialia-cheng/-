@@ -172,9 +172,9 @@ class DouluoBalanceAndCanonTest {
         assertTrue(GameDifficulty.SHURA.goldMult > GameDifficulty.HARD.goldMult)
         assertTrue("Sudden encounter chance should stay <= 0.16", GameDifficulty.SHURA.suddenEncounterChance <= 0.16f)
 
-        val tpl = GameData.enemiesForStage(0).first()
-        val normalStage0 = CombatEngine.createCombatEnemy(tpl, 0, GameDifficulty.NORMAL, playerLevel = 8)
-        val shuraStage0 = CombatEngine.createCombatEnemy(tpl, 0, GameDifficulty.SHURA, playerLevel = 8)
+        val tpl = GameData.enemiesForStage(0, elite = false, boss = false)
+        val normalStage0 = CombatEngine.spawnEnemy(tpl, playerLevel = 8, stageIndex = 0, difficulty = GameDifficulty.NORMAL)
+        val shuraStage0 = CombatEngine.spawnEnemy(tpl, playerLevel = 8, stageIndex = 0, difficulty = GameDifficulty.SHURA)
         val ratio = shuraStage0.maxHp.toFloat() / normalStage0.maxHp.toFloat()
         assertTrue(
             "Stage 0 SHURA HP should be softened (~1.19x, not full 1.38x), was $ratio",
