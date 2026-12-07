@@ -22,6 +22,7 @@ data class UiState(
     val screen: GameScreen = GameScreen.TITLE,
     val hubTab: HubTab = HubTab.DUNGEON,
     val isMuted: Boolean = false,
+    val isBgmEnabled: Boolean = true,
     val hasSavedRun: Boolean = false,
     val talents: ReincarnationTalents = ReincarnationTalents(),
     val player: PlayerState = PlayerState(),
@@ -65,28 +66,50 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 player = loadedPlayer ?: PlayerState()
             )
         }
+        audio.startBgm()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        audio.release()
     }
 
     fun toggleMute() {
         val next = !_uiState.value.isMuted
         audio.isMuted = next
         _uiState.update { it.copy(isMuted = next) }
-        if (!next) audio.playBlip()
+        if (!next) audio.playUiTap()
+    }
+
+    fun toggleBgm() {
+        val next = !_uiState.value.isBgmEnabled
+        audio.isBgmEnabled = next
+        _uiState.update { it.copy(isBgmEnabled = next) }
+        audio.playUiTap()
+    }
+
+    fun playRingPreviewSound(tier: RingTier) {
+        audio.playSpiritRingResonance(tier)
+    }
+
+    fun playSoulPreviewSound(element: ElementType) {
+        audio.playSoulSelect(element)
     }
 
     fun goToScreen(screen: GameScreen) {
-        audio.playBlip()
+        audio.playUiTap()
         _uiState.update { it.copy(screen = screen, lastBannerNotice = null) }
     }
 
     fun selectHubTab(tab: HubTab) {
-        audio.playBlip()
+        audio.playTabSwitch()
         _uiState.update { it.copy(hubTab = tab) }
     }
 
     fun continueSavedRun() {
         val saved = storage.loadPlayer() ?: return
-        audio.playRingRise()
+        val topTier = saved.activeRings.maxByOrNull { it.years }?.tier ?: RingTier.HUNDRED_YEAR
+        audio.playSpiritRingResonance(topTier)
         val floorNodes = GameData.generateDungeonFloor(saved.currentStageIndex)
         _uiState.update {
             it.copy(
@@ -140,7 +163,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val floor = GameData.generateDungeonFloor(0)
 
         storage.saveAll(readyPlayer, talents)
-        audio.playLevelUp()
+        audio.playAwakeningFanfare()
 
         _uiState.update {
             it.copy(
@@ -177,6 +200,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             NodeType.ELITE_BEAST -> startCombat(node, elite = true, boss = false)
             NodeType.BOSS -> startCombat(node, elite = true, boss = true)
             NodeType.EVENT -> {
+                audio.playEventDiscover()
                 val evt = GameData.generateEventForStage(state.player.currentStageIndex, state.player)
                 _uiState.update {
                     it.copy(
@@ -189,6 +213,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             NodeType.CAMPFIRE -> {
+                audio.playHeal()
                 _uiState.update {
                     it.copy(
                         currentNodeId = node.id,
@@ -198,6 +223,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             NodeType.MERCHANT -> {
+                audio.playCoinBuy()
                 val stock = GameData.generateMerchantStock(state.player.currentStageIndex)
                 _uiState.update {
                     it.copy(
@@ -209,6 +235,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             NodeType.GOD_TRIAL -> {
+                audio.playSpiritRingResonance(RingTier.MILLION_YEAR)
                 _uiState.update { it.copy(screen = GameScreen.GOD_TRIAL_SELECT) }
             }
         }
@@ -221,6 +248,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             playerLevel = state.player.level,
             stageIndex = state.player.currentStageIndex
         )
+        audio.playEncounterStart(isBoss = boss || godTrial)
         val updatedNodes = if (node != null) markCleared(state.dungeonNodes, node.id) else state.dungeonNodes
         _uiState.update {
             it.copy(
@@ -245,7 +273,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val template = GameData.godTrialBoss(path, nextTrial)
         val enemy = CombatEngine.spawnEnemy(template, max(95, p.level), 4)
         _uiState.update { it.copy(player = p) }
-        audio.playRingRise()
+        audio.playSpiritRingResonance(RingTier.HUNDRED_THOUSAND_YEAR)
         startCombat(null, elite = true, boss = true, customEnemy = enemy, godTrial = true)
     }
 
@@ -270,7 +298,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             critMult = stats.critMultiplier
         )
 
-        if (isCrit) audio.playCrit() else audio.playHit()
+        audio.playBasicAttack(soul.element, isCrit)
 
         // Basic attack restores +14 MP
         val newMp = (player.mp + 14).coerceAtMost(stats.maxMp)
@@ -315,7 +343,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        audio.playRingRise()
         val isSameElement = skill.element == soul.element || ring.element == soul.element
         var totalDmg = 0
         var anyCrit = false
@@ -337,6 +364,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             totalDmg += hitDmg
             if (crit) anyCrit = true
         }
+        // Signature 2-Layer Spirit Ring Tier + Elemental Cast Audio!
+        audio.playRingSkillCast(ring.tier, skill.element, anyCrit)
 
         // Ice-Fire Dual Polarity true damage bonus!
         var extraLog = ""
@@ -499,7 +528,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val soul = GameData.soulById(player.activeSoulId)
         val stats = CombatEngine.computeDerivedStats(player, state.talents, shatterBuffTurns = 2)
 
-        audio.playRingShatter()
+        audio.playRingShatter(targetRing.tier)
         val blastDmg = (stats.atk * (2.1f + targetRing.tier.statBonusPct * 1.4f)).roundToInt()
         val updatedEnemy = enemy.copy(hp = (enemy.hp - blastDmg).coerceAtLeast(0))
         val updatedPlayer = player.copy(mp = (player.mp + 30).coerceAtMost(stats.maxMp))
@@ -539,7 +568,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             hp = (state.player.hp + healHp).coerceAtMost(stats.maxHp),
             mp = (state.player.mp + healMp).coerceAtMost(stats.maxMp)
         )
-        audio.playLevelUp()
+        audio.playHeal()
         emitVfx(VfxKind.HEAL_BURST, ElementType.GRASS, toEnemy = false)
         emitPopup("+$healHp HP", isOnEnemy = false, colorHex = 0xFF47D967)
         appendLog("食用奥斯卡恢复大香肠，回复 $healHp 生命与 $healMp 魂力！")
@@ -579,6 +608,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (st.poisonStacks > 0) {
             val poisonDmg = (enemy.maxHp * 0.025f * st.poisonStacks).roundToInt().coerceAtLeast(4)
             enemy = enemy.copy(hp = (enemy.hp - poisonDmg).coerceAtLeast(0))
+            audio.playStatusTick(ElementType.POISON)
             emitVfx(VfxKind.STATUS_TICK, ElementType.POISON, toEnemy = true, intensity = 0.6f)
             emitPopup("毒 -$poisonDmg", isOnEnemy = true, colorHex = 0xFFB566FF)
             appendLog("剧毒发作，${enemy.template.name} 受到 $poisonDmg 真实伤害！")
@@ -592,6 +622,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val burnCrit = SynergyId.WIND_FLAME in stats.activeSynergies && Random.nextFloat() < stats.critChance
             val burnDmg = if (burnCrit) (burnBase * stats.critMultiplier).roundToInt() else burnBase
             enemy = enemy.copy(hp = (enemy.hp - burnDmg).coerceAtLeast(0))
+            audio.playStatusTick(ElementType.FIRE)
             emitVfx(VfxKind.STATUS_TICK, ElementType.FIRE, toEnemy = true, intensity = 0.6f)
             emitPopup(if (burnCrit) "灼暴 -$burnDmg" else "灼 -$burnDmg", isOnEnemy = true, colorHex = 0xFFFF6E40)
             appendLog("烈焰灼烧造成 $burnDmg 伤害！")
@@ -625,6 +656,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val isBlindMiss = st.blindTurns > 0 && Random.nextFloat() < 0.55f
             val isDodge = Random.nextFloat() < stats.dodgeChance
             if (isBlindMiss || isDodge) {
+                audio.playDodge()
                 emitPopup("闪避!", isOnEnemy = false, colorHex = 0xFF45E6C8)
                 appendLog("身法灵动！闪避了 ${enemy.template.name} 的攻击！")
             } else {
@@ -635,7 +667,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     playerDef = stats.def,
                     enemyCursed = st.curseTurns > 0
                 )
-                audio.playHit()
                 emitVfx(VfxKind.ENEMY_ATTACK, enemy.template.element, toEnemy = false, intensity = if (isSpecial) 1.2f else 0.9f)
 
                 var remaining = rawDmg
@@ -644,6 +675,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     val absorbed = minOf(newShield, remaining)
                     newShield -= absorbed
                     remaining -= absorbed
+                    audio.playShieldBlock()
                     // Magma Crush synergy: shield broken explodes 80% shield fire dmg back!
                     if (newShield == 0 && SynergyId.MAGMA_CRUSH in stats.activeSynergies) {
                         val blast = (absorbed * 0.80f).roundToInt().coerceAtLeast(8)
@@ -651,6 +683,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         emitPopup("熔岩 -$blast", isOnEnemy = true, colorHex = 0xFFFF5729)
                         appendLog("【熔岩重压】护盾碎裂反震 $blast 火伤！")
                     }
+                } else {
+                    audio.playEnemyHit(isSpecial)
                 }
                 var newHp = (player.hp - remaining).coerceAtLeast(0)
 
@@ -750,6 +784,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     totalGodAscensions = talents.totalGodAscensions + 1
                 )
                 p = p.copy(level = 100, ascendedGodKing = true)
+                audio.playGodAscension()
                 storage.saveAll(p, newTalents)
                 _uiState.update {
                     it.copy(
@@ -814,6 +849,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         if (shouldDropRing) {
             val drop = CombatEngine.createRingDropFromEnemy(enemy, p.activeRings.size.coerceAtMost(8))
+            audio.playRingDropCondense(RingTier.fromYears(drop.years))
             _uiState.update {
                 it.copy(
                     player = p,
@@ -876,7 +912,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val succeeded = roll <= rate
 
         if (succeeded) {
-            audio.playLevelUp()
+            val absorbedTier = RingTier.fromYears(drop.years)
+            audio.playRingAbsorbSuccess(absorbedTier)
             val newRing = SpiritRing(
                 id = "ring_${System.currentTimeMillis()}_${Random.nextInt(100, 999)}",
                 slotIndex = targetSlotIndex,
@@ -925,7 +962,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         } else {
-            audio.playFail()
+            audio.playRingAbsorbFail()
             // Over-limit backlash: ring shatters and -10% max HP penalty (recoverable at Campfire)
             val newPenalty = (p.backlashPenaltyPct + 0.10f).coerceAtMost(0.35f)
             p = p.copy(backlashPenaltyPct = newPenalty)
@@ -1041,7 +1078,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     isSacrifice = true
                 )
                 storage.saveAll(p, state.talents)
-                audio.playRingRise()
+                audio.playRingDropCondense(RingTier.HUNDRED_THOUSAND_YEAR)
                 _uiState.update {
                     it.copy(
                         player = p,
@@ -1065,7 +1102,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeEventToHub() {
-        audio.playBlip()
+        audio.playUiTap()
         _uiState.update { it.copy(activeEvent = null, eventOutcomeText = null, screen = GameScreen.DUNGEON_HUB) }
     }
 
@@ -1076,22 +1113,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var notice = ""
         when (mode) {
             "HEAL" -> {
+                audio.playHeal()
                 p = p.copy(hp = stats.maxHp, mp = stats.maxMp, backlashPenaltyPct = 0f)
                 notice = "营地疗伤完毕！生命、魂力回满，越级吸收反噬暗伤已彻底痊愈！"
             }
             "MEDITATE" -> {
+                audio.playLevelUp()
                 val gain = 120 + p.currentStageIndex * 75
                 p = applyExpWithLevelLock(p, gain, state.talents)
                 p = p.copy(mp = stats.maxMp)
                 notice = "篝火冥想修炼，获得 +$gain 经验与满额魂力！"
             }
             "FORGE_RING" -> {
+                audio.playRingForge()
                 val upgraded = p.activeRings.map { r -> r.copy(years = (r.years * 1.18f).roundToInt()) }
                 p = if (p.usingTwinSoul && p.twinSoulId != null) p.copy(twinRings = upgraded) else p.copy(rings = upgraded)
                 notice = "淬炼锯齿魂环！所有已装备魂环年限提升 18%！"
             }
         }
-        audio.playLevelUp()
         storage.saveAll(p, state.talents)
         _uiState.update { it.copy(player = p, lastBannerNotice = notice, screen = GameScreen.DUNGEON_HUB) }
     }
@@ -1109,21 +1148,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         p = p.copy(gold = p.gold - item.cost)
         var notice = "购买成功：【${item.name}】！"
         when (item.type) {
-            "POTION" -> p = p.copy(potions = p.potions + 2)
-            "HERB_LIMIT" -> p = p.copy(absorbLimitBonusPct = p.absorbLimitBonusPct + 0.18f)
+            "POTION" -> {
+                audio.playCoinBuy()
+                p = p.copy(potions = p.potions + 2)
+            }
+            "HERB_LIMIT" -> {
+                audio.playCoinBuy()
+                p = p.copy(absorbLimitBonusPct = p.absorbLimitBonusPct + 0.18f)
+            }
             "BONE" -> {
+                audio.playSpiritRingResonance(RingTier.THOUSAND_YEAR)
                 val b = GameData.generateSpiritBone(p.currentStageIndex)
                 p = p.copy(bones = p.bones + (b.slot to b))
                 notice = "开启魂骨匣，装备【${b.name}】！"
             }
             "RING_POLISH" -> {
+                audio.playRingForge()
                 val polished = p.activeRings.map { it.copy(years = (it.years * 1.25f).roundToInt()) }
                 p = if (p.usingTwinSoul && p.twinSoulId != null) p.copy(twinRings = polished) else p.copy(rings = polished)
                 notice = "锯齿魂环锻造成功，全体魂环年限暴涨 25%！"
             }
         }
 
-        audio.playLevelUp()
         storage.saveAll(p, state.talents)
         val updatedStock = state.merchantItems.map { if (it.id == itemId) it.copy(purchased = true) else it }
         _uiState.update { it.copy(player = p, merchantItems = updatedStock, lastBannerNotice = notice) }
@@ -1133,7 +1179,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val p = state.player
         if (p.twinSoulId == null) return
-        audio.playRingRise()
+        audio.playTwinSoulSwap()
         val toggled = p.copy(usingTwinSoul = !p.usingTwinSoul)
         storage.saveAll(toggled, state.talents)
         _uiState.update { it.copy(player = toggled, lastBannerNotice = "已切换武魂：【${GameData.soulById(toggled.activeSoulId).name}】！") }

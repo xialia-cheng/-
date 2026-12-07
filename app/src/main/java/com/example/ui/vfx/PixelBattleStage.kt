@@ -4,10 +4,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -126,10 +128,16 @@ fun PixelBattleStage(
         }
     }
 
+    val stageShape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .border(2.dp, DungeonGold)
+            .clip(stageShape)
+            .border(
+                width = 1.4.dp,
+                brush = Brush.verticalGradient(listOf(DungeonGold.copy(alpha = 0.85f), DungeonBorderDim.copy(alpha = 0.5f))),
+                shape = stageShape
+            )
             .background(Color(0xFF18203E))
             .semantics { contentDescription = "像素战斗舞台与环绕人物的锯齿符文魂环高帧率粒子特效" }
     ) {
@@ -370,14 +378,15 @@ fun PixelBattleStage(
             )
         }
 
-        // Top-left Soul Master Banner
+        // Top-left Soul Master Pill Banner
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(8.dp)
-                .background(Color(0xCC060710))
-                .border(1.dp, DungeonBorderDim)
-                .padding(horizontal = 7.dp, vertical = 4.dp),
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xB80E142B))
+                .border(1.dp, DungeonBorderDim.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -390,21 +399,22 @@ fun PixelBattleStage(
             )
             Text(
                 text = "${player.activeRings.size}环",
-                color = DungeonGold,
+                color = DungeonGoldBright,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = PixelMonoFont
             )
         }
 
-        // Top-right Live FPS & Particle Counter Telemetry
+        // Top-right Live FPS & Particle Counter Telemetry Pill
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
-                .background(Color(0xBB060710))
-                .border(1.dp, DungeonGoldDeep)
-                .padding(horizontal = 6.dp, vertical = 3.dp),
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xB80E142B))
+                .border(1.dp, DungeonGold.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(

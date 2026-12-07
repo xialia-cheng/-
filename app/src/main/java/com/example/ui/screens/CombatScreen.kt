@@ -6,14 +6,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +40,8 @@ fun CombatScreen(
     onCastRingSkill: (SpiritRing, Boolean) -> Unit,
     onShatterRing: () -> Unit,
     onUsePotion: () -> Unit,
-    onToggleMute: () -> Unit
+    onToggleMute: () -> Unit,
+    onToggleBgm: () -> Unit
 ) {
     val enemy = state.combatEnemy ?: return
     val player = state.player
@@ -50,16 +55,16 @@ fun CombatScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DungeonAbyss)
+            .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        // 1. Enemy HUD Header
+        // 1. Sleek Enemy HUD Header
         PixelPanel(
             borderColor = if (enemy.template.isBoss) DangerRed else enemy.template.element.color,
             backgroundColor = DungeonStoneDark,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)
+            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -83,25 +88,22 @@ fun CombatScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RingTierTag(RingTier.fromYears(enemy.ringYears), enemy.ringYears)
-                    Icon(
-                        if (state.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = "音效",
-                        tint = DungeonGold,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clickable(onClick = onToggleMute)
+                    AudioControlCluster(
+                        isMuted = state.isMuted,
+                        isBgmEnabled = state.isBgmEnabled,
+                        onToggleMute = onToggleMute,
+                        onToggleBgm = onToggleBgm
                     )
                 }
             }
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(6.dp))
             PixelSegmentedBar(
                 current = enemy.hp,
                 max = enemy.maxHp,
                 fillColor = HpCrimson,
-                label = "敌方意图: ${enemy.intentText}",
-                height = 12.dp
+                label = "敌方意图 · ${enemy.intentText}",
+                height = 11.dp
             )
-            // Enemy Status Badges
             val statusPills = buildList {
                 if (enemy.status.burnStacks > 0) add("灼烧x${enemy.status.burnStacks}" to ElemFire)
                 if (enemy.status.poisonStacks > 0) add("剧毒x${enemy.status.poisonStacks}" to ElemPoison)
@@ -112,14 +114,16 @@ fun CombatScreen(
                 if (enemy.status.curseTurns > 0) add("诅咒" to ElemDark)
             }
             if (statusPills.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(5.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     statusPills.forEach { (txt, col) ->
+                        val chipShape = RoundedCornerShape(6.dp)
                         Box(
                             modifier = Modifier
-                                .background(col.copy(alpha = 0.25f))
-                                .border(1.dp, col)
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                .clip(chipShape)
+                                .background(col.copy(alpha = 0.24f))
+                                .border(1.dp, col.copy(alpha = 0.85f), chipShape)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
                         ) {
                             Text(txt, color = Color.White, fontSize = 9.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
                         }
@@ -128,7 +132,7 @@ fun CombatScreen(
             }
         }
 
-        // 2. High-FPS Pixel Battle Stage (Serrated Gear Spirit Rings + 440 Particles + Sprites!)
+        // 2. High-FPS Pixel Battle Stage (Clean Serrated Rune Rings + High-FPS Particle Engine!)
         PixelBattleStage(
             player = player,
             enemy = enemy,
@@ -141,11 +145,11 @@ fun CombatScreen(
                 .weight(0.45f)
         )
 
-        // 3. Player Status Strip + Active Synergies + Combat Log
+        // 3. Player Status Strip + Active Synergies + Recessed Combat Log
         PixelPanel(
             borderColor = if (state.shatterBuffTurns > 0) DangerRed else DungeonBorderDim,
             backgroundColor = DungeonStoneDark,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PixelSegmentedBar(
@@ -154,7 +158,7 @@ fun CombatScreen(
                     fillColor = HpGreen,
                     label = "魂师 HP",
                     shieldValue = player.shield,
-                    height = 11.dp,
+                    height = 10.dp,
                     modifier = Modifier.weight(1f)
                 )
                 PixelSegmentedBar(
@@ -162,19 +166,21 @@ fun CombatScreen(
                     max = stats.maxMp,
                     fillColor = MpAzure,
                     label = if (state.shatterBuffTurns > 0) "炸环暴走(${state.shatterBuffTurns}回合)" else "魂力 MP",
-                    height = 11.dp,
+                    height = 10.dp,
                     modifier = Modifier.weight(1f)
                 )
             }
             if (stats.activeSynergies.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(5.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     stats.activeSynergies.take(4).forEach { syn ->
+                        val chipShape = RoundedCornerShape(6.dp)
                         Box(
                             modifier = Modifier
-                                .background(if (syn.isConflict) DangerRed.copy(alpha = 0.25f) else HpGreen.copy(alpha = 0.20f))
-                                .border(1.dp, if (syn.isConflict) DangerRed else HpGreen)
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                .clip(chipShape)
+                                .background(if (syn.isConflict) DangerRed.copy(alpha = 0.22f) else HpGreen.copy(alpha = 0.18f))
+                                .border(1.dp, if (syn.isConflict) DangerRed else HpGreen, chipShape)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = syn.title,
@@ -187,18 +193,29 @@ fun CombatScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = state.combatLogs.firstOrNull() ?: "请选择魂技发起进攻！",
-                color = DungeonGoldBright,
-                fontSize = 11.sp,
-                fontFamily = PixelMonoFont,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Spacer(Modifier.height(5.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xFF0C1124))
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Default.Bolt, contentDescription = null, tint = DungeonGold, modifier = Modifier.size(14.dp))
+                Text(
+                    text = state.combatLogs.firstOrNull() ?: "请选择魂技发起进攻！",
+                    color = DungeonGoldBright,
+                    fontSize = 11.sp,
+                    fontFamily = PixelMonoFont,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
-        // 4. Serrated Gear Spirit Ring Skill Deck
+        // 4. Serrated Rune Spirit Ring Skill Deck
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -210,28 +227,30 @@ fun CombatScreen(
                 val mpCost = if (clashActive) (ring.skill.mpCost * 1.3f).toInt() else ring.skill.mpCost
                 val canCast = state.isPlayerTurn && !isShattered && player.mp >= mpCost
                 val isSameElem = ring.skill.element == soul.element || ring.element == soul.element
+                val ringBorder = if (ring.tier == RingTier.TEN_THOUSAND_YEAR) ring.tier.edgeColor else ring.tier.primaryColor
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("ring_skill_btn_${ring.slotIndex}")
                         .pixelFrame(
-                            backgroundColor = if (canCast) DungeonStoneMid else Color(0xFF12101A),
+                            backgroundColor = if (canCast) DungeonStoneMid else Color(0xFF12172D),
                             borderColor = when {
-                                isShattered -> Color(0xFF332229)
-                                canCast -> ring.tier.primaryColor
-                                else -> DungeonBorderDim
-                            }
+                                isShattered -> Color(0xFF422330)
+                                canCast -> ringBorder
+                                else -> DungeonBorderDim.copy(alpha = 0.55f)
+                            },
+                            cornerRadius = 11.dp
                         )
                         .clickable(enabled = canCast) { onCastRingSkill(ring, false) }
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                        .padding(horizontal = 9.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     MiniSerratedGearBadge(
                         tier = ring.tier,
                         element = ring.element,
-                        modifier = Modifier.size(38.dp),
+                        modifier = Modifier.size(40.dp),
                         animated = !isShattered
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -253,6 +272,7 @@ fun CombatScreen(
                                 Text("+25%", color = HpGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
                             }
                         }
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = if (isShattered) "【本场已炸环碎裂】" else ring.skill.description,
                             color = if (isShattered) DangerRed else ParchmentMuted,
@@ -262,22 +282,30 @@ fun CombatScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "${mpCost}MP",
-                            color = if (player.mp >= mpCost) MpAzure else DangerRed,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = PixelMonoFont
-                        )
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (player.mp >= mpCost) MpAzure.copy(alpha = 0.16f) else DangerRed.copy(alpha = 0.16f))
+                                .border(1.dp, if (player.mp >= mpCost) MpAzure.copy(alpha = 0.65f) else DangerRed.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${mpCost}MP",
+                                color = if (player.mp >= mpCost) MpAzure else DangerRed,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = PixelMonoFont
+                            )
+                        }
                         if (ring.bonusSkill != null && !isShattered) {
-                            Spacer(Modifier.height(2.dp))
                             Box(
                                 modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
                                     .background(RingCrimson.copy(alpha = 0.35f))
-                                    .border(1.dp, RingCrimson)
+                                    .border(1.dp, RingCrimson, RoundedCornerShape(6.dp))
                                     .clickable(enabled = canCast) { onCastRingSkill(ring, true) }
-                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text("双技", color = Color.White, fontSize = 9.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
                             }
@@ -287,35 +315,38 @@ fun CombatScreen(
             }
         }
 
-        // 5. Core Combat Bottom Controls (Basic Attack / Ring Shatter / Recovery Sausage)
+        // 5. Core Combat Bottom Action Dock
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             PixelButton(
                 text = "普攻 +14魂",
+                leadingIcon = Icons.Default.FlashOn,
                 onClick = onBasicAttack,
                 enabled = state.isPlayerTurn,
-                modifier = Modifier.weight(1.05f),
+                modifier = Modifier.weight(1.08f),
                 containerColor = DungeonStoneLight,
                 borderColor = DungeonGold,
                 testTag = "combat_basic_atk_btn"
             )
             PixelButton(
                 text = "大须弥炸环",
+                leadingIcon = Icons.Default.Whatshot,
                 onClick = onShatterRing,
                 enabled = state.isPlayerTurn && hasUnshatteredRing,
-                modifier = Modifier.weight(1.05f),
-                containerColor = Color(0xFF5C1423),
+                modifier = Modifier.weight(1.08f),
+                containerColor = Color(0xFF66182B),
                 borderColor = RingCrimson,
                 testTag = "combat_shatter_btn"
             )
             PixelButton(
                 text = "香肠(${player.potions})",
+                leadingIcon = Icons.Default.Favorite,
                 onClick = onUsePotion,
                 enabled = state.isPlayerTurn && player.potions > 0,
-                modifier = Modifier.weight(0.9f),
-                containerColor = Color(0xFF1A472C),
+                modifier = Modifier.weight(0.92f),
+                containerColor = Color(0xFF1C4F35),
                 borderColor = HpGreen,
                 testTag = "combat_potion_btn"
             )

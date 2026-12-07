@@ -40,7 +40,10 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             hasSavedRun = state.hasSavedRun,
             talents = state.talents,
             isMuted = state.isMuted,
+            isBgmEnabled = state.isBgmEnabled,
             onToggleMute = viewModel::toggleMute,
+            onToggleBgm = viewModel::toggleBgm,
+            onPreviewRingSound = viewModel::playRingPreviewSound,
             onContinue = viewModel::continueSavedRun,
             onNewAwakening = { viewModel.goToScreen(GameScreen.AWAKENING) },
             onOpenReincarnation = { viewModel.goToScreen(GameScreen.REINCARNATION) },
@@ -50,6 +53,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
         GameScreen.AWAKENING -> AwakeningScreen(
             talents = state.talents,
             onBack = { viewModel.goToScreen(GameScreen.TITLE) },
+            onPreviewSoul = viewModel::playSoulPreviewSound,
             onConfirmSoul = viewModel::startNewRun
         )
 
@@ -67,6 +71,8 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onEnterGodTrials = { viewModel.goToScreen(GameScreen.GOD_TRIAL_SELECT) },
             onToggleTwinSoul = viewModel::toggleTwinMartialSoul,
             onToggleMute = viewModel::toggleMute,
+            onToggleBgm = viewModel::toggleBgm,
+            onPreviewRingSound = viewModel::playRingPreviewSound,
             onOpenSaveDialog = { showSaveDialog = true },
             onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) }
         )
@@ -77,7 +83,8 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onCastRingSkill = viewModel::playerCastRingSkill,
             onShatterRing = viewModel::playerShatterRing,
             onUsePotion = viewModel::playerUsePotion,
-            onToggleMute = viewModel::toggleMute
+            onToggleMute = viewModel::toggleMute,
+            onToggleBgm = viewModel::toggleBgm
         )
 
         GameScreen.RING_ABSORB -> {
@@ -86,6 +93,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
                 RingAbsorbScreen(
                     player = state.player,
                     drop = drop,
+                    onPreviewRingSound = viewModel::playRingPreviewSound,
                     onAbsorbIntoSlot = viewModel::absorbPendingRing,
                     onDiscard = viewModel::discardPendingRing
                 )

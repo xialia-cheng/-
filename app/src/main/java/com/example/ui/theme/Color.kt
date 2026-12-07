@@ -1,55 +1,62 @@
 package com.example.ui.theme
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-// 16-bit Obsidian & Molten Gold Dungeon Palette
-val DungeonAbyss = Color(0xFF090810)
-val DungeonStoneDark = Color(0xFF12101D)
-val DungeonStoneMid = Color(0xFF1C192B)
-val DungeonStoneLight = Color(0xFF2A2640)
-val DungeonBorderDim = Color(0xFF423C5C)
-val DungeonGold = Color(0xFFF0BE4F)
-val DungeonGoldBright = Color(0xFFFFE082)
-val DungeonGoldDeep = Color(0xFF9C6D1E)
-val ParchmentWhite = Color(0xFFF4EFE6)
-val ParchmentMuted = Color(0xFFA7A0BA)
+// Celestial Twilight Indigo & Champagne Gold Douluo RPG Palette
+// Harmonizes seamlessly with luminous spirit rings AND matte-ink 10,000-yr Black rings!
+val DungeonAbyss = Color(0xFF0E1326)
+val DungeonStoneDark = Color(0xFF161E3A)
+val DungeonStoneMid = Color(0xFF1F2A4E)
+val DungeonStoneLight = Color(0xFF2B3969)
+val DungeonBorderDim = Color(0xFF43548A)
+val DungeonGold = Color(0xFFF2C96B)
+val DungeonGoldBright = Color(0xFFFFE69C)
+val DungeonGoldDeep = Color(0xFF8A611F)
+val ParchmentWhite = Color(0xFFF3F6FF)
+val ParchmentMuted = Color(0xFFA5B3D6)
+
+// Shared Twilight Atmospheric Screen Backdrop
+val TwilightScreenBrush = Brush.verticalGradient(
+    colors = listOf(Color(0xFF121933), Color(0xFF1B254A), Color(0xFF0F152B))
+)
 
 // Health / Spirit Power / Shield / Danger
-val HpCrimson = Color(0xFFE03E52)
-val HpGreen = Color(0xFF39C96E)
-val MpAzure = Color(0xFF35A7FF)
-val ExpViolet = Color(0xFFB366FF)
-val ShieldAmber = Color(0xFFF29D38)
-val DangerRed = Color(0xFFFF3855)
+val HpCrimson = Color(0xFFE8455C)
+val HpGreen = Color(0xFF3BD67B)
+val MpAzure = Color(0xFF3DB4FF)
+val ExpViolet = Color(0xFFB870FF)
+val ShieldAmber = Color(0xFFF5A742)
+val DangerRed = Color(0xFFFF4262)
 
 // 6 Spirit Ring Tier Colors (Primary & Highlight Core)
-val RingWhite = Color(0xFFE6ECF5)
+val RingWhite = Color(0xFFE8F0FF)
 val RingWhiteGlow = Color(0xFFFFFFFF)
 
-val RingYellow = Color(0xFFFFD53D)
-val RingYellowGlow = Color(0xFFFFF5A8)
+val RingYellow = Color(0xFFFFD84D)
+val RingYellowGlow = Color(0xFFFFF6B3)
 
-val RingPurple = Color(0xFFB34BFF)
-val RingPurpleGlow = Color(0xFFE5B3FF)
+val RingPurple = Color(0xFFE066FF)
+val RingPurpleGlow = Color(0xFFFFCCFF)
 
-val RingBlack = Color(0xFF231F36)
-val RingBlackEdge = Color(0xFF8C72D6)
-val RingBlackGlow = Color(0xFFC5A8FF)
+val RingBlack = Color(0xFF1E1A30)
+val RingBlackEdge = Color(0xFF9382D6)
+val RingBlackGlow = Color(0xFFD5C4FF)
 
-val RingCrimson = Color(0xFFFF2442)
-val RingCrimsonGlow = Color(0xFFFF96A8)
+val RingCrimson = Color(0xFFFF3855)
+val RingCrimsonGlow = Color(0xFFFFA3B5)
 
-val RingDivineGold = Color(0xFFFFC42E)
+val RingDivineGold = Color(0xFFFFCC33)
 val RingDivineGlow = Color(0xFFFFF8CC)
 
 // 10 Element Colors
-val ElemGrass = Color(0xFF47D967)
-val ElemEarth = Color(0xFFD99442)
-val ElemFire = Color(0xFFFF5729)
-val ElemIce = Color(0xFF4DD9FF)
-val ElemThunder = Color(0xFF8C70FF)
-val ElemWind = Color(0xFF45E6C8)
-val ElemMetal = Color(0xFFF5C84C)
-val ElemPoison = Color(0xFF9B4DFF)
-val ElemLight = Color(0xFFFFEC8C)
-val ElemDark = Color(0xFF9E5CE6)
+val ElemGrass = Color(0xFF4BE073)
+val ElemEarth = Color(0xFFE09E48)
+val ElemFire = Color(0xFFFF6438)
+val ElemIce = Color(0xFF5CE1FF)
+val ElemThunder = Color(0xFF9E82FF)
+val ElemWind = Color(0xFF4CEBD0)
+val ElemMetal = Color(0xFFF7CE54)
+val ElemPoison = Color(0xFFAD5CFF)
+val ElemLight = Color(0xFFFFF099)
+val ElemDark = Color(0xFFA86BF0)

@@ -8,12 +8,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -29,6 +35,7 @@ import com.example.ui.vfx.SerratedGearShowcaseCanvas
 fun RingAbsorbScreen(
     player: PlayerState,
     drop: PendingRingDrop,
+    onPreviewRingSound: (RingTier) -> Unit,
     onAbsorbIntoSlot: (Int) -> Unit,
     onDiscard: () -> Unit
 ) {
@@ -45,6 +52,7 @@ fun RingAbsorbScreen(
         successRate >= 55 -> DungeonGoldBright
         else -> DangerRed
     }
+    val tierBorder = if (tier == RingTier.TEN_THOUSAND_YEAR) tier.edgeColor else tier.primaryColor
 
     val previewRing = remember(drop) {
         SpiritRing(
@@ -62,7 +70,7 @@ fun RingAbsorbScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DungeonAbyss)
+            .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
             .padding(14.dp),
@@ -75,28 +83,43 @@ fun RingAbsorbScreen(
             color = tier.glowColor
         )
 
-        // Large spinning Serrated Rune-Gear Preview cleanly framing the ring label inside its hollow core!
+        // Large interactive spinning Serrated Rune-Gear Preview (tap to audition this ring's unique sound!)
         Box(
             modifier = Modifier
-                .size(220.dp)
-                .pixelFrame(backgroundColor = Color(0xFF0A0C1B), borderColor = tier.primaryColor),
+                .size(226.dp)
+                .pixelFrame(backgroundColor = Color(0xFF151E3C), borderColor = tierBorder, cornerRadius = 18.dp)
+                .clickable { onPreviewRingSound(tier) },
             contentAlignment = Alignment.Center
         ) {
             SerratedGearShowcaseCanvas(
                 rings = listOf(previewRing),
                 modifier = Modifier.fillMaxSize(),
-                highlightIndex = 0,
+                highlightIndex = -1,
                 concentricMode = true
             )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .background(Color(0xAA070814))
-                    .border(1.dp, tier.primaryColor.copy(alpha = 0.65f))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xC20E142B))
+                    .border(1.dp, tierBorder.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(tier.displayName, color = tier.glowColor, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PixelMonoFont)
                 Text(formatYears(drop.years), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xA80C1226))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = DungeonGoldBright, modifier = Modifier.size(12.dp))
+                Text("点击聆听环鸣", color = DungeonGoldBright, fontSize = 9.sp, fontFamily = PixelMonoFont)
             }
         }
 
@@ -112,24 +135,32 @@ fun RingAbsorbScreen(
                     Text("附带魂技：${drop.skill.name}", style = MaterialTheme.typography.titleMedium, color = ParchmentWhite)
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(5.dp))
             Text(drop.skill.description, style = MaterialTheme.typography.bodyMedium, color = ParchmentMuted)
             drop.bonusSkill?.let { b ->
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(5.dp))
                 Text("★ 十万年双魂技附赠：${b.name} (${b.description})", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont)
             }
         }
 
-        // Over-limit Absorption Calculator Panel
+        // Over-limit Absorption Calculator Panel with visual gauge
         PixelPanel(borderColor = rateColor, backgroundColor = DungeonStoneDark, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("目标槽位：第${selectedSlot + 1}魂环", style = MaterialTheme.typography.titleMedium, color = DungeonGold)
+                Text("目标槽位：第${selectedSlot + 1}魂环", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
                 Text("吸收成功率：$successRate%", style = MaterialTheme.typography.titleMedium, color = rateColor)
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
+            PixelSegmentedBar(
+                current = successRate,
+                max = 100,
+                fillColor = rateColor,
+                height = 10.dp
+            )
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = "当前槽位安全上限：${formatYears(safeLimit)}  |  本环年限：${formatYears(drop.years)}",
                 color = ParchmentWhite,
@@ -137,7 +168,7 @@ fun RingAbsorbScreen(
                 fontFamily = PixelMonoFont
             )
             if (drop.years > safeLimit && !drop.isSacrifice) {
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = "⚠ 越级吸收警示：若吸收失败，魂环将碎裂消散并暂时扣除10%最大生命（可在营地疗伤恢复）！",
                     color = DangerRed,
@@ -157,12 +188,13 @@ fun RingAbsorbScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pixelFrame(
-                            backgroundColor = if (isSel) Color(0xFF1F3D2D) else DungeonStoneDark,
-                            borderColor = if (isSel) HpGreen else DungeonBorderDim
+                            backgroundColor = if (isSel) Color(0xFF1D4433) else DungeonStoneDark,
+                            borderColor = if (isSel) HpGreen else DungeonBorderDim.copy(alpha = 0.6f)
                         )
                         .clickable { selectedSlot = newIdx }
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("+ 开启第${newIdx + 1}新魂环槽位（推荐）", color = HpGreen, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont, fontSize = 12.sp)
                     Text("新技能", color = DungeonGoldBright, fontSize = 11.sp, fontFamily = PixelMonoFont)
@@ -175,11 +207,12 @@ fun RingAbsorbScreen(
                         .fillMaxWidth()
                         .pixelFrame(
                             backgroundColor = if (isSel) DungeonStoneLight else DungeonStoneDark,
-                            borderColor = if (isSel) DungeonGold else DungeonBorderDim
+                            borderColor = if (isSel) DungeonGold else DungeonBorderDim.copy(alpha = 0.6f)
                         )
                         .clickable { selectedSlot = idx }
-                        .padding(9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         "覆盖第${idx + 1}环：${oldRing.skill.name} (${formatYears(oldRing.years)})",
@@ -208,10 +241,11 @@ fun RingAbsorbScreen(
             )
             PixelButton(
                 text = "盘膝吸收 ($successRate%)",
+                leadingIcon = Icons.Default.AutoAwesome,
                 onClick = { onAbsorbIntoSlot(selectedSlot) },
                 modifier = Modifier.weight(1.05f),
                 containerColor = DungeonGoldDeep,
-                borderColor = tier.primaryColor,
+                borderColor = tierBorder,
                 testTag = "confirm_absorb_ring_btn"
             )
         }
@@ -228,13 +262,16 @@ fun EventScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DungeonAbyss)
+            .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp),
         verticalArrangement = Arrangement.Center
     ) {
         PixelPanel(borderColor = ElemThunder, backgroundColor = DungeonStoneMid, modifier = Modifier.fillMaxWidth()) {
-            Text("[${event.badge}]", color = DungeonGold, fontSize = 11.sp, fontFamily = PixelDisplayFont)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = DungeonGoldBright, modifier = Modifier.size(16.dp))
+                Text("[${event.badge}]", color = DungeonGold, fontSize = 11.sp, fontFamily = PixelDisplayFont)
+            }
             Spacer(Modifier.height(6.dp))
             Text(event.title, style = MaterialTheme.typography.headlineMedium, color = ParchmentWhite)
             Spacer(Modifier.height(10.dp))
@@ -259,8 +296,9 @@ fun EventScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(DungeonAbyss)
-                        .border(1.dp, HpGreen)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0E1728))
+                        .border(1.dp, HpGreen, RoundedCornerShape(10.dp))
                         .padding(12.dp)
                 ) {
                     Text(outcomeText, color = HpGreen, style = MaterialTheme.typography.bodyLarge)
@@ -285,13 +323,16 @@ fun CampfireScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DungeonAbyss)
+            .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(16.dp),
         verticalArrangement = Arrangement.Center
     ) {
         PixelPanel(borderColor = HpGreen, backgroundColor = DungeonStoneMid, modifier = Modifier.fillMaxWidth()) {
-            Text("篝火营地 · 休整淬炼", style = MaterialTheme.typography.headlineMedium, color = HpGreen)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = HpGreen, modifier = Modifier.size(22.dp))
+                Text("篝火营地 · 休整淬炼", style = MaterialTheme.typography.headlineMedium, color = HpGreen)
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 "温暖的营地篝火驱散了地牢的杀气。选择一项休整行动：",
@@ -303,15 +344,17 @@ fun CampfireScreen(
                 PixelButton(
                     text = "深度疗伤与调息",
                     subtitle = if (player.backlashPenaltyPct > 0f) "回满生命魂力 + 彻底清除越级反噬暗伤！" else "回满生命与魂力",
+                    leadingIcon = Icons.Default.Favorite,
                     onClick = { onSelectAction("HEAL") },
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = Color(0xFF1D4730),
+                    containerColor = Color(0xFF1D4F37),
                     borderColor = HpGreen,
                     testTag = "camp_heal_btn"
                 )
                 PixelButton(
                     text = "淬炼锯齿魂环 (+18%年限)",
                     subtitle = "提升当前所有已装备锯齿魂环年限",
+                    leadingIcon = Icons.Default.Whatshot,
                     onClick = { onSelectAction("FORGE_RING") },
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = DungeonGoldDeep,
@@ -321,6 +364,7 @@ fun CampfireScreen(
                 PixelButton(
                     text = "盘膝冥想苦修",
                     subtitle = "获得大量经验值并回满魂力",
+                    leadingIcon = Icons.Default.AutoAwesome,
                     onClick = { onSelectAction("MEDITATE") },
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = DungeonStoneLight,
@@ -344,7 +388,7 @@ fun MerchantScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DungeonAbyss)
+            .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -354,15 +398,29 @@ fun MerchantScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("地牢黑市 · 秘宝行商", style = MaterialTheme.typography.titleLarge, color = DungeonGold)
-            Text("金魂币：$gold", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Storefront, contentDescription = null, tint = DungeonGold, modifier = Modifier.size(22.dp))
+                Text("地牢黑市 · 秘宝行商", style = MaterialTheme.typography.titleLarge, color = DungeonGoldBright)
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(DungeonStoneMid)
+                    .border(1.dp, DungeonGold.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = DungeonGoldBright, modifier = Modifier.size(14.dp))
+                Text("$gold", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
+            }
         }
         if (!notice.isNullOrBlank()) {
             Text(notice, color = HpGreen, fontSize = 12.sp, fontFamily = PixelMonoFont)
         }
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(items, key = { it.id }) { item ->
-                PixelPanel(borderColor = if (item.purchased) DungeonBorderDim else DungeonGold, modifier = Modifier.fillMaxWidth()) {
+                PixelPanel(borderColor = if (item.purchased) DungeonBorderDim.copy(alpha = 0.55f) else DungeonGold, modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -403,12 +461,15 @@ fun GodTrialSelectScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DungeonAbyss)
+            .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("神界大门 · 四大神考九关试炼", style = MaterialTheme.typography.titleLarge, color = DungeonGoldBright)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = DungeonGoldBright, modifier = Modifier.size(22.dp))
+            Text("神界大门 · 四大神考九关试炼", style = MaterialTheme.typography.titleLarge, color = DungeonGoldBright)
+        }
         Text(
             text = "当前神考进度：${player.godTrialStage} / 9 关。通关第9考击败旧神即可晋升【至高神王】并结算轮回神格点！",
             style = MaterialTheme.typography.bodyMedium,
@@ -418,7 +479,7 @@ fun GodTrialSelectScreen(
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(GodTrialPath.entries) { path ->
                 val lockedByOther = player.godTrialPath != null && player.godTrialPath != path
-                PixelPanel(borderColor = if (lockedByOther) DungeonBorderDim else path.element.color) {
+                PixelPanel(borderColor = if (lockedByOther) DungeonBorderDim.copy(alpha = 0.5f) else path.element.color) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -461,7 +522,7 @@ fun EndRunScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DungeonAbyss)
+            .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -488,17 +549,15 @@ fun EndRunScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = "最终境界：${player.realmTitle} (Lv.${player.level})\n已融锯齿魂环：${player.activeRings.size} 环 | 斩杀Boss：${player.bossesSlain}",
-                color = ParchmentMuted,
-                fontSize = 12.sp,
-                fontFamily = PixelMonoFont,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatMetricChip("境界", "${player.realmTitle} Lv.${player.level}", DungeonGoldBright, Modifier.weight(1.2f))
+                StatMetricChip("魂环", "${player.activeRings.size}环", ElemThunder, Modifier.weight(0.75f))
+                StatMetricChip("Boss", "${player.bossesSlain}", ElemFire, Modifier.weight(0.75f))
+            }
             Spacer(Modifier.height(18.dp))
             PixelButton(
                 text = "前往轮回神殿强化永久天赋",
+                leadingIcon = Icons.Default.Stars,
                 onClick = onOpenReincarnation,
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = DungeonGoldDeep,

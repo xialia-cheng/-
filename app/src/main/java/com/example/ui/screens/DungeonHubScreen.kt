@@ -8,21 +8,25 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.GameData
@@ -43,6 +47,8 @@ fun DungeonHubScreen(
     onEnterGodTrials: () -> Unit,
     onToggleTwinSoul: () -> Unit,
     onToggleMute: () -> Unit,
+    onToggleBgm: () -> Unit,
+    onPreviewRingSound: (RingTier) -> Unit,
     onOpenSaveDialog: () -> Unit,
     onReturnTitle: () -> Unit
 ) {
@@ -52,15 +58,19 @@ fun DungeonHubScreen(
     val stage = GameData.dungeonStages[player.currentStageIndex.coerceIn(0, 4)]
 
     Scaffold(
-        containerColor = DungeonAbyss,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        modifier = Modifier.background(TwilightScreenBrush),
         topBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(DungeonStoneDark)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF151D38), Color(0xEE121830))
+                        )
+                    )
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .border(1.dp, DungeonBorderDim)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Row(
@@ -77,35 +87,55 @@ fun DungeonHubScreen(
                             Text(
                                 text = "${if (player.isEvolved) soul.evolvedName else soul.name} · ${player.realmTitle}",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DungeonGoldBright
+                                color = DungeonGoldBright,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Lv.${player.level}${if (player.isLevelLocked) " [卡级待猎环!]" else ""}  |  金魂币:${player.gold}  |  香肠:${player.potions}",
-                            color = if (player.isLevelLocked) DangerRed else ParchmentMuted,
-                            fontSize = 11.sp,
-                            fontFamily = PixelMonoFont,
-                            fontWeight = FontWeight.Bold
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Lv.${player.level}${if (player.isLevelLocked) " [待猎环!]" else ""}",
+                                color = if (player.isLevelLocked) DangerRed else ParchmentWhite,
+                                fontSize = 11.sp,
+                                fontFamily = PixelMonoFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = DungeonGold, modifier = Modifier.size(13.dp))
+                                Text("${player.gold}", color = DungeonGoldBright, fontSize = 11.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Icon(Icons.Default.Favorite, contentDescription = null, tint = HpGreen, modifier = Modifier.size(13.dp))
+                                Text("香肠:${player.potions}", color = HpGreen, fontSize = 11.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AudioControlCluster(
+                            isMuted = state.isMuted,
+                            isBgmEnabled = state.isBgmEnabled,
+                            onToggleMute = onToggleMute,
+                            onToggleBgm = onToggleBgm
+                        )
+                        GlassIconButton(
+                            icon = Icons.Default.Save,
+                            contentDescription = "存档码",
+                            tint = DungeonGold,
+                            onClick = onOpenSaveDialog
+                        )
+                        GlassIconButton(
+                            icon = Icons.Default.Home,
+                            contentDescription = "返回标题",
+                            tint = ParchmentMuted,
+                            onClick = onReturnTitle
                         )
                     }
-                    Row {
-                        IconButton(onClick = onOpenSaveDialog, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Default.Save, contentDescription = "存档码", tint = DungeonGold)
-                        }
-                        IconButton(onClick = onToggleMute, modifier = Modifier.size(44.dp)) {
-                            Icon(
-                                if (state.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = "切换音效",
-                                tint = if (state.isMuted) ParchmentMuted else DungeonGold
-                            )
-                        }
-                        IconButton(onClick = onReturnTitle, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Default.Home, contentDescription = "返回标题", tint = ParchmentMuted)
-                        }
-                    }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -115,7 +145,7 @@ fun DungeonHubScreen(
                         max = stats.maxHp,
                         fillColor = HpGreen,
                         label = "HP",
-                        height = 11.dp,
+                        height = 10.dp,
                         modifier = Modifier.weight(1f)
                     )
                     PixelSegmentedBar(
@@ -123,7 +153,7 @@ fun DungeonHubScreen(
                         max = stats.maxMp,
                         fillColor = MpAzure,
                         label = "魂力",
-                        height = 11.dp,
+                        height = 10.dp,
                         modifier = Modifier.weight(1f)
                     )
                     PixelSegmentedBar(
@@ -131,26 +161,47 @@ fun DungeonHubScreen(
                         max = player.expToNextLevel,
                         fillColor = ExpViolet,
                         label = "EXP",
-                        height = 11.dp,
+                        height = 10.dp,
                         modifier = Modifier.weight(0.9f)
                     )
                 }
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, DungeonGold.copy(alpha = 0.55f), Color.Transparent)
+                            )
+                        )
+                )
             }
         },
         bottomBar = {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(DungeonStoneDark)
-                    .border(1.dp, DungeonGoldDeep)
+                    .background(Color(0xF2121830))
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(vertical = 4.dp, horizontal = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                HubNavButton("地牢", Icons.Default.Explore, state.hubTab == HubTab.DUNGEON, "tab_dungeon") { onSelectTab(HubTab.DUNGEON) }
-                HubNavButton("魂环殿(${player.activeRings.size})", Icons.Default.Settings, state.hubTab == HubTab.RINGS, "tab_rings") { onSelectTab(HubTab.RINGS) }
-                HubNavButton("魂骨(${player.bones.size})", Icons.Default.Shield, state.hubTab == HubTab.BONES, "tab_bones") { onSelectTab(HubTab.BONES) }
-                HubNavButton("共鸣(${stats.activeSynergies.size})", Icons.Default.AutoAwesome, state.hubTab == HubTab.CODEX, "tab_codex") { onSelectTab(HubTab.CODEX) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(DungeonBorderDim.copy(alpha = 0.65f))
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp, horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    HubNavButton("地牢", Icons.Default.Explore, state.hubTab == HubTab.DUNGEON, "tab_dungeon") { onSelectTab(HubTab.DUNGEON) }
+                    HubNavButton("魂环殿(${player.activeRings.size})", Icons.Default.Settings, state.hubTab == HubTab.RINGS, "tab_rings") { onSelectTab(HubTab.RINGS) }
+                    HubNavButton("魂骨(${player.bones.size})", Icons.Default.Shield, state.hubTab == HubTab.BONES, "tab_bones") { onSelectTab(HubTab.BONES) }
+                    HubNavButton("共鸣(${stats.activeSynergies.size})", Icons.Default.AutoAwesome, state.hubTab == HubTab.CODEX, "tab_codex") { onSelectTab(HubTab.CODEX) }
+                }
             }
         }
     ) { innerPadding ->
@@ -161,13 +212,15 @@ fun DungeonHubScreen(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             if (!state.lastBannerNotice.isNullOrBlank()) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(DungeonStoneMid)
-                        .border(1.dp, DungeonGold)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .pixelFrame(backgroundColor = DungeonStoneMid, borderColor = DungeonGold, cornerRadius = 10.dp)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = DungeonGoldBright, modifier = Modifier.size(16.dp))
                     Text(
                         text = state.lastBannerNotice,
                         color = DungeonGoldBright,
@@ -189,7 +242,8 @@ fun DungeonHubScreen(
                 )
                 HubTab.RINGS -> RingHallTab(
                     player = player,
-                    onToggleTwinSoul = onToggleTwinSoul
+                    onToggleTwinSoul = onToggleTwinSoul,
+                    onPreviewRingSound = onPreviewRingSound
                 )
                 HubTab.BONES -> SpiritBonesTab(player = player)
                 HubTab.CODEX -> SynergyCodexTab(player = player, stats = stats)
@@ -201,22 +255,27 @@ fun DungeonHubScreen(
 @Composable
 private fun HubNavButton(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     selected: Boolean,
     tag: String,
     onClick: () -> Unit
 ) {
+    val pillShape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
-            .defaultMinSize(minWidth = 72.dp, minHeight = 48.dp)
+            .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
             .testTag(tag)
-            .background(if (selected) DungeonGoldDeep.copy(alpha = 0.55f) else Color.Transparent)
-            .border(1.dp, if (selected) DungeonGold else Color.Transparent)
+            .clip(pillShape)
+            .background(
+                if (selected) Brush.verticalGradient(listOf(DungeonGoldDeep.copy(alpha = 0.65f), DungeonGoldDeep.copy(alpha = 0.25f)))
+                else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+            )
+            .border(1.dp, if (selected) DungeonGold.copy(alpha = 0.85f) else Color.Transparent, pillShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = label, tint = if (selected) DungeonGoldBright else ParchmentMuted, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = label, tint = if (selected) DungeonGoldBright else ParchmentMuted, modifier = Modifier.size(19.dp))
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
@@ -254,24 +313,35 @@ private fun DungeonMapTab(
                     style = MaterialTheme.typography.titleMedium,
                     color = DungeonGoldBright
                 )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MpAzure.copy(alpha = 0.16f))
+                        .border(1.dp, MpAzure.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = stage.levelRange,
+                        color = MpAzure,
+                        fontSize = 10.sp,
+                        fontFamily = PixelMonoFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(stage.ambientDesc, style = MaterialTheme.typography.bodyMedium, color = ParchmentMuted)
+            Spacer(Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(Icons.Default.Whatshot, contentDescription = null, tint = ElemFire, modifier = Modifier.size(14.dp))
                 Text(
-                    text = stage.levelRange,
-                    color = MpAzure,
+                    text = "守关Boss：${stage.bossName}  |  点击金色高亮节点推进探索",
+                    color = ElemFire,
                     fontSize = 11.sp,
                     fontFamily = PixelMonoFont,
                     fontWeight = FontWeight.Bold
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Text(stage.ambientDesc, style = MaterialTheme.typography.bodyMedium, color = ParchmentMuted)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "守关Boss：${stage.bossName}  |  点击金色高亮节点推进探索",
-                color = ElemFire,
-                fontSize = 11.sp,
-                fontFamily = PixelMonoFont,
-                fontWeight = FontWeight.Bold
-            )
         }
 
         // God Trial shortcut when reached Stage 5 or Level 90+
@@ -282,29 +352,29 @@ private fun DungeonMapTab(
                 } else {
                     "开启【四大神考九关试炼】 · 登顶神王"
                 },
+                leadingIcon = Icons.Default.EmojiEvents,
                 onClick = onEnterGodTrials,
                 modifier = Modifier.fillMaxWidth(),
-                containerColor = Color(0xFF42215C),
+                containerColor = Color(0xFF42216B),
                 borderColor = DungeonGoldBright,
                 testTag = "enter_god_trials_btn"
             )
         }
 
-        // Branching 5-row Pixel Dungeon Map (Boss at top -> Start at bottom, classic spire dungeon feel!)
+        // Branching 5-row Celestial Spire Dungeon Map
         val rows = (4 downTo 0).toList()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .pixelFrame(backgroundColor = Color(0xFF0E0C18), borderColor = DungeonBorderDim)
+                .pixelFrame(backgroundColor = Color(0xFF10162E), borderColor = DungeonBorderDim.copy(alpha = 0.7f), cornerRadius = 14.dp)
                 .padding(12.dp)
         ) {
-            // Subtle pixel connector guide lines behind rows
             Canvas(modifier = Modifier.matchParentSize()) {
                 val centerX = size.width / 2f
                 drawLine(
-                    color = DungeonBorderDim.copy(alpha = 0.55f),
-                    start = Offset(centerX, 24.dp.toPx()),
-                    end = Offset(centerX, size.height - 24.dp.toPx()),
+                    color = DungeonGold.copy(alpha = 0.30f),
+                    start = Offset(centerX, 26.dp.toPx()),
+                    end = Offset(centerX, size.height - 26.dp.toPx()),
                     strokeWidth = 2.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
                 )
@@ -312,7 +382,7 @@ private fun DungeonMapTab(
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 rows.forEach { rowIdx ->
                     val rowNodes = nodes.filter { it.row == rowIdx }.sortedBy { it.col }
@@ -324,15 +394,15 @@ private fun DungeonMapTab(
                         rowNodes.forEach { node ->
                             val isReachable = node.id in reachableIds
                             val nodeBorder = when {
-                                node.cleared -> DungeonBorderDim
+                                node.cleared -> DungeonBorderDim.copy(alpha = 0.45f)
                                 isReachable -> DungeonGoldBright
                                 node.type == NodeType.BOSS -> DangerRed
-                                else -> Color(0xFF342E4C)
+                                else -> DungeonBorderDim.copy(alpha = 0.7f)
                             }
                             val nodeBg = when {
-                                node.cleared -> Color(0xFF151320)
-                                isReachable -> Color(0xFF2E2447)
-                                node.type == NodeType.BOSS -> Color(0xFF33141E)
+                                node.cleared -> Color(0xFF131930)
+                                isReachable -> Color(0xFF2B3566)
+                                node.type == NodeType.BOSS -> Color(0xFF3A1628)
                                 else -> DungeonStoneDark
                             }
                             val typeColor = when (node.type) {
@@ -343,24 +413,43 @@ private fun DungeonMapTab(
                                 NodeType.MERCHANT -> DungeonGold
                                 else -> MpAzure
                             }
+                            val nodeIcon = when (node.type) {
+                                NodeType.BOSS -> Icons.Default.Whatshot
+                                NodeType.ELITE_BEAST -> Icons.Default.Star
+                                NodeType.EVENT -> Icons.Default.AutoAwesome
+                                NodeType.CAMPFIRE -> Icons.Default.LocalFireDepartment
+                                NodeType.MERCHANT -> Icons.Default.Storefront
+                                else -> Icons.Default.Pets
+                            }
 
                             Column(
                                 modifier = Modifier
-                                    .widthIn(min = 96.dp, max = 148.dp)
-                                    .defaultMinSize(minHeight = 58.dp)
+                                    .widthIn(min = 98.dp, max = 148.dp)
+                                    .defaultMinSize(minHeight = 62.dp)
                                     .testTag("dungeon_node_${node.id}")
-                                    .pixelFrame(backgroundColor = nodeBg, borderColor = nodeBorder)
+                                    .pixelFrame(backgroundColor = nodeBg, borderColor = nodeBorder, cornerRadius = 11.dp)
                                     .clickable(enabled = isReachable) { onEnterNode(node.id) }
                                     .padding(horizontal = 8.dp, vertical = 7.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(
-                                    text = if (node.cleared) "✓ ${node.type.label}" else node.type.label,
-                                    color = if (node.cleared) ParchmentMuted else typeColor,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = PixelMonoFont
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (node.cleared) Icons.Default.CheckCircle else nodeIcon,
+                                        contentDescription = null,
+                                        tint = if (node.cleared) ParchmentMuted else typeColor,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = node.type.label,
+                                        color = if (node.cleared) ParchmentMuted else typeColor,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = PixelMonoFont
+                                    )
+                                }
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = node.title,
@@ -368,11 +457,13 @@ private fun DungeonMapTab(
                                     fontSize = 11.sp,
                                     fontFamily = PixelMonoFont,
                                     textAlign = TextAlign.Center,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 if (isReachable) {
+                                    Spacer(Modifier.height(1.dp))
                                     Text(
-                                        text = "▶ 进入",
+                                        text = "▶ 进入探索",
                                         color = HpGreen,
                                         fontSize = 9.sp,
                                         fontFamily = PixelMonoFont,
@@ -391,7 +482,8 @@ private fun DungeonMapTab(
 @Composable
 private fun RingHallTab(
     player: PlayerState,
-    onToggleTwinSoul: () -> Unit
+    onToggleTwinSoul: () -> Unit,
+    onPreviewRingSound: (RingTier) -> Unit
 ) {
     var selectedIdx by remember { mutableIntStateOf(0) }
     var concentricView by remember { mutableStateOf(false) }
@@ -400,38 +492,51 @@ private fun RingHallTab(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // High-FPS Interactive Serrated Gear Spirit Ring Showcase!
-        PixelPanel(borderColor = DungeonGold, backgroundColor = Color(0xFF0C0A15)) {
+        // High-FPS Interactive Serrated Rune Spirit Ring Showcase!
+        PixelPanel(borderColor = DungeonGold, backgroundColor = DungeonStoneDark) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("魂环殿 · 锯齿符文环阵", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MpAzure.copy(alpha = 0.16f))
+                        .border(1.dp, MpAzure.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                        .clickable { concentricView = !concentricView }
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
                     Text(
-                        text = if (concentricView) "[切换人物环绕]" else "[切换正视图腾]",
+                        text = if (concentricView) "切换人物环绕" else "切换正视图腾",
                         color = MpAzure,
                         fontSize = 10.sp,
                         fontFamily = PixelMonoFont,
-                        modifier = Modifier
-                            .clickable { concentricView = !concentricView }
-                            .padding(4.dp)
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
 
+            Spacer(Modifier.height(6.dp))
+
             val heroSoul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
+            val safeHighlight = selectedIdx.coerceIn(-1, player.activeRings.lastIndex)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(225.dp),
+                    .height(225.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, DungeonBorderDim.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .clickable {
+                        player.activeRings.getOrNull(safeHighlight)?.let { onPreviewRingSound(it.tier) }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 SerratedGearShowcaseCanvas(
                     rings = player.activeRings,
                     modifier = Modifier.fillMaxSize(),
-                    highlightIndex = selectedIdx.coerceIn(-1, player.activeRings.lastIndex),
+                    highlightIndex = safeHighlight,
                     concentricMode = concentricView,
                     showFlankSatellites = false,
                     heroElement = heroSoul.element,
@@ -440,15 +545,17 @@ private fun RingHallTab(
                 )
             }
 
+            Spacer(Modifier.height(6.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "已装备 ${player.activeRings.size}/9 环  |  底蕴:${formatYears(player.heritageYears)}",
+                    text = "已装备 ${player.activeRings.size}/9 环  |  底蕴:${formatYears(player.heritageYears)}  ·  点击魂环试听音效",
                     color = ParchmentMuted,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontFamily = PixelMonoFont
                 )
                 if (player.twinSoulId != null) {
@@ -463,7 +570,7 @@ private fun RingHallTab(
             }
         }
 
-        // Detailed Equipped Rings List (Tap any ring to flare & highlight its serrated gear!)
+        // Detailed Equipped Rings List (Tap any ring to highlight & play its unique tier resonance sound!)
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -476,9 +583,14 @@ private fun RingHallTab(
                         .fillMaxWidth()
                         .pixelFrame(
                             backgroundColor = if (isSelected) DungeonStoneLight else DungeonStoneDark,
-                            borderColor = if (isSelected) ring.tier.primaryColor else DungeonBorderDim
+                            borderColor = if (isSelected) {
+                                if (ring.tier == RingTier.TEN_THOUSAND_YEAR) ring.tier.edgeColor else ring.tier.primaryColor
+                            } else DungeonBorderDim.copy(alpha = 0.65f)
                         )
-                        .clickable { selectedIdx = idx }
+                        .clickable {
+                            selectedIdx = idx
+                            onPreviewRingSound(ring.tier)
+                        }
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -500,8 +612,11 @@ private fun RingHallTab(
                             )
                             ElementTag(ring.element)
                         }
-                        Spacer(Modifier.height(2.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Spacer(Modifier.height(3.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             RingTierTag(ring.tier, ring.years)
                             Text("来源:${ring.sourceBeast}", color = ParchmentMuted, fontSize = 10.sp, fontFamily = PixelMonoFont)
                         }
@@ -511,6 +626,12 @@ private fun RingHallTab(
                             Text("★ 十万年双魂技：${b.name}", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
                         }
                     }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = "试听魂环音效",
+                        tint = if (isSelected) DungeonGoldBright else ParchmentMuted.copy(alpha = 0.6f),
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -525,8 +646,11 @@ private fun SpiritBonesTab(player: PlayerState) {
     ) {
         item {
             PixelPanel(borderColor = ElemPoison, backgroundColor = DungeonStoneMid) {
-                Text("可成长外附魂骨", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
-                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ElemPoison, modifier = Modifier.size(16.dp))
+                    Text("可成长外附魂骨", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
+                }
+                Spacer(Modifier.height(5.dp))
                 val eb = player.externalBone
                 if (eb == null) {
                     Text(
@@ -557,7 +681,7 @@ private fun SpiritBonesTab(player: PlayerState) {
         items(BoneSlot.entries) { slot ->
             val bone = player.bones[slot]
             PixelPanel(
-                borderColor = if (bone != null) bone.element.color else DungeonBorderDim,
+                borderColor = if (bone != null) bone.element.color else DungeonBorderDim.copy(alpha = 0.6f),
                 backgroundColor = DungeonStoneDark
             ) {
                 Row(
@@ -598,15 +722,23 @@ private fun SynergyCodexTab(
     ) {
         item {
             PixelPanel(borderColor = DungeonGold, backgroundColor = DungeonStoneMid) {
-                Text("当前魂师总属性面板", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "攻击:${stats.atk}   防御:${stats.def}   速度:${stats.spd}\n暴击:${(stats.critChance * 100).toInt()}% (x${String.format("%.2f", stats.critMultiplier)})   闪避:${(stats.dodgeChance * 100).toInt()}%\n魂技增伤:+${(stats.skillDmgBonus * 100).toInt()}%   下一环安全上限:${formatYears(player.safeAbsorptionLimit(player.activeRings.size))}",
-                    color = ParchmentWhite,
-                    fontSize = 12.sp,
-                    fontFamily = PixelMonoFont,
-                    lineHeight = 19.sp
-                )
+                Text("魂师总属性面板", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
+                Spacer(Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatMetricChip("攻击", "${stats.atk}", ElemFire, Modifier.weight(1f))
+                    StatMetricChip("防御", "${stats.def}", ShieldAmber, Modifier.weight(1f))
+                    StatMetricChip("速度", "${stats.spd}", ElemWind, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(5.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatMetricChip("暴击", "${(stats.critChance * 100).toInt()}% (x${String.format("%.1f", stats.critMultiplier)})", DungeonGoldBright, Modifier.weight(1.3f))
+                    StatMetricChip("闪避", "${(stats.dodgeChance * 100).toInt()}%", ElemIce, Modifier.weight(0.9f))
+                }
+                Spacer(Modifier.height(5.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatMetricChip("魂技增伤", "+${(stats.skillDmgBonus * 100).toInt()}%", ExpViolet, Modifier.weight(1f))
+                    StatMetricChip("安全年限", formatYears(player.safeAbsorptionLimit(player.activeRings.size)), HpGreen, Modifier.weight(1f))
+                }
             }
         }
 
@@ -616,7 +748,7 @@ private fun SynergyCodexTab(
                 borderColor = when {
                     isActive && syn.isConflict -> DangerRed
                     isActive -> HpGreen
-                    else -> DungeonBorderDim
+                    else -> DungeonBorderDim.copy(alpha = 0.6f)
                 },
                 backgroundColor = if (isActive) DungeonStoneLight else DungeonStoneDark
             ) {

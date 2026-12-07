@@ -16,3 +16,12 @@
 local.properties
 .env
 debug.keystore
+my-upload-key.jks
+*.keystore
+*.jks
+*.apk
+*.aab
+.build-outputs/
+.aistudio/
+public/assets/aistudio/
+
