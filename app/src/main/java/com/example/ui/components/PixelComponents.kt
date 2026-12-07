@@ -884,3 +884,122 @@ fun AudioSettingsDialog(
         }
     )
 }
+
+@Composable
+fun AppUpdateDialog(
+    updateState: com.example.update.AppUpdateUiState,
+    onCheckAgain: () -> Unit,
+    onStartDownload: () -> Unit,
+    onInstallNow: () -> Unit,
+    onOpenBrowser: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val release = updateState.releaseInfo
+    AlertDialog(
+        onDismissRequest = {
+            if (updateState.status != com.example.update.UpdateStatus.DOWNLOADING) onDismiss()
+        },
+        containerColor = DungeonStoneMid,
+        titleContentColor = DungeonGoldBright,
+        textContentColor = ParchmentWhite,
+        title = {
+            Text(
+                text = when (updateState.status) {
+                    com.example.update.UpdateStatus.UPDATE_AVAILABLE,
+                    com.example.update.UpdateStatus.DOWNLOADING,
+                    com.example.update.UpdateStatus.READY_TO_INSTALL ->
+                        "发现新版本 ${release?.tagName ?: ""}"
+                    com.example.update.UpdateStatus.UP_TO_DATE -> "已是最新版本"
+                    com.example.update.UpdateStatus.CHECKING -> "正在检测更新"
+                    else -> "软件更新"
+                },
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "当前版本：v${updateState.currentVersion}" +
+                        if (release != null) "   →   最新：${release.tagName}" else "",
+                    fontFamily = PixelMonoFont,
+                    fontSize = 11.sp,
+                    color = DungeonGoldBright
+                )
+                if (!updateState.message.isNullOrBlank()) {
+                    Text(
+                        text = updateState.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (updateState.status == com.example.update.UpdateStatus.ERROR) DangerRed else ParchmentWhite
+                    )
+                }
+                if (release != null && updateState.status != com.example.update.UpdateStatus.UP_TO_DATE) {
+                    val sizeMb = if (release.apkSizeBytes > 0L) {
+                        String.format(java.util.Locale.US, "%.1f MB", release.apkSizeBytes / (1024f * 1024f))
+                    } else ""
+                    if (sizeMb.isNotBlank()) {
+                        Text("安装包大小：$sizeMb（固定签名，保留存档直接覆盖）", fontSize = 10.sp, fontFamily = PixelMonoFont, color = HpGreen)
+                    }
+                    Text(
+                        text = release.releaseNotes.take(280),
+                        fontSize = 11.sp,
+                        fontFamily = PixelMonoFont,
+                        color = ParchmentMuted
+                    )
+                }
+                if (updateState.status == com.example.update.UpdateStatus.DOWNLOADING) {
+                    val pctInt = (updateState.downloadProgress * 100).toInt().coerceIn(0, 100)
+                    val doneMb = String.format(java.util.Locale.US, "%.1f", updateState.downloadedBytes / (1024f * 1024f))
+                    val totalMb = String.format(java.util.Locale.US, "%.1f", updateState.totalBytes.coerceAtLeast(1L) / (1024f * 1024f))
+                    PixelSegmentedBar(
+                        current = pctInt,
+                        max = 100,
+                        fillColor = HpGreen,
+                        label = "线路 ${updateState.activeMirrorLabel} · $pctInt% ($doneMb / $totalMb MB)",
+                        height = 12.dp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            when (updateState.status) {
+                com.example.update.UpdateStatus.UPDATE_AVAILABLE -> {
+                    TextButton(onClick = onStartDownload) {
+                        Text("国内镜像下载并安装", color = HpGreen, fontWeight = FontWeight.Bold)
+                    }
+                }
+                com.example.update.UpdateStatus.READY_TO_INSTALL -> {
+                    TextButton(onClick = onInstallNow) {
+                        Text("立即安装", color = HpGreen, fontWeight = FontWeight.Bold)
+                    }
+                }
+                com.example.update.UpdateStatus.ERROR -> {
+                    TextButton(onClick = if (release != null) onStartDownload else onCheckAgain) {
+                        Text("重试", color = DungeonGoldBright, fontWeight = FontWeight.Bold)
+                    }
+                }
+                com.example.update.UpdateStatus.UP_TO_DATE -> {
+                    TextButton(onClick = onDismiss) {
+                        Text("知道了", color = DungeonGoldBright)
+                    }
+                }
+                else -> {}
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (release != null && (updateState.status == com.example.update.UpdateStatus.UPDATE_AVAILABLE ||
+                        updateState.status == com.example.update.UpdateStatus.ERROR)
+                ) {
+                    TextButton(onClick = onOpenBrowser) {
+                        Text("浏览器下载", color = MpAzure)
+                    }
+                }
+                if (updateState.status != com.example.update.UpdateStatus.DOWNLOADING) {
+                    TextButton(onClick = onDismiss) {
+                        Text("稍后", color = ParchmentMuted)
+                    }
+                }
+            }
+        }
+    )
+}

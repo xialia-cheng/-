@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.GameScreen
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AudioSettingsDialog
 import com.example.ui.components.SaveCodeDialog
 import com.example.ui.screens.*
@@ -62,9 +63,11 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             talents = state.talents,
             isMuted = state.isMuted,
             isBgmEnabled = state.isBgmEnabled,
+            updateState = state.updateState,
             onToggleMute = viewModel::toggleMute,
             onToggleBgm = viewModel::toggleBgm,
             onOpenAudioSettings = { showAudioDialog = true },
+            onCheckUpdate = viewModel::openUpdateDialog,
             onPreviewRingSound = viewModel::playRingPreviewSound,
             onContinue = viewModel::continueSavedRun,
             onNewAwakening = { viewModel.goToScreen(GameScreen.AWAKENING) },
@@ -223,6 +226,17 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onAudioStyleChange = viewModel::setAudioStyle,
             onTestCue = viewModel::testAudioCue,
             onDismiss = { showAudioDialog = false }
+        )
+    }
+
+    if (state.updateState.showDialog) {
+        AppUpdateDialog(
+            updateState = state.updateState,
+            onCheckAgain = { viewModel.checkForAppUpdates(silent = false) },
+            onStartDownload = viewModel::startUpdateDownload,
+            onInstallNow = viewModel::installDownloadedUpdate,
+            onOpenBrowser = viewModel::openUpdateInBrowser,
+            onDismiss = viewModel::dismissUpdateDialog
         )
     }
 }
