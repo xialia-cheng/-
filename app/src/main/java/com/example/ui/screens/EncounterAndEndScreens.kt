@@ -34,6 +34,7 @@ import com.example.ui.vfx.SerratedGearShowcaseCanvas
 @Composable
 fun RingAbsorbScreen(
     player: PlayerState,
+    talents: ReincarnationTalents = ReincarnationTalents(),
     drop: PendingRingDrop,
     onPreviewRingSound: (RingTier) -> Unit,
     onAbsorbIntoSlot: (Int) -> Unit,
@@ -77,16 +78,26 @@ fun RingAbsorbScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Top-Left Synchronized Protagonist Live Status & Ring Configuration
+        Box(modifier = Modifier.fillMaxWidth()) {
+            HeroLiveStatusHud(
+                player = player,
+                talents = talents,
+                compact = true,
+                modifier = Modifier.align(Alignment.CenterStart)
+            )
+        }
+
         Text(
             text = if (drop.isSacrifice) "十万年魂兽献祭 · 无痛锯齿红环" else "猎魂成功 · 锯齿魂环凝结",
             style = MaterialTheme.typography.titleLarge,
             color = tier.glowColor
         )
 
-        // Large interactive spinning Serrated Rune-Gear Preview (tap to audition this ring's unique sound!)
+        // Large interactive spinning Serrated Rune-Gear Preview (unobstructed center!)
         Box(
             modifier = Modifier
-                .size(226.dp)
+                .size(220.dp)
                 .pixelFrame(backgroundColor = Color(0xFF151E3C), borderColor = tierBorder, cornerRadius = 18.dp)
                 .clickable { onPreviewRingSound(tier) },
             contentAlignment = Alignment.Center
@@ -97,16 +108,19 @@ fun RingAbsorbScreen(
                 highlightIndex = -1,
                 concentricMode = true
             )
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xC20E142B))
-                    .border(1.dp, tierBorder.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xC80E142B))
+                    .border(1.dp, tierBorder.copy(alpha = 0.78f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(tier.displayName, color = tier.glowColor, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PixelMonoFont)
-                Text(formatYears(drop.years), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
+                Text(tier.displayName, color = tier.glowColor, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PixelMonoFont)
+                Text(formatYears(drop.years), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
             }
             Row(
                 modifier = Modifier
@@ -238,9 +252,9 @@ fun RingAbsorbScreen(
             }
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PixelButton(
-                text = "放弃 (+10%底蕴)",
+                text = "放弃(+10%底蕴)",
                 onClick = onDiscard,
                 modifier = Modifier.weight(0.95f),
                 containerColor = DungeonStoneMid,
@@ -248,7 +262,7 @@ fun RingAbsorbScreen(
                 testTag = "discard_ring_btn"
             )
             PixelButton(
-                text = "盘膝吸收 ($successRate%)",
+                text = "吸收 ($successRate%)",
                 leadingIcon = Icons.Default.AutoAwesome,
                 onClick = { onAbsorbIntoSlot(selectedSlot) },
                 modifier = Modifier.weight(1.05f),
@@ -262,6 +276,8 @@ fun RingAbsorbScreen(
 
 @Composable
 fun EventScreen(
+    player: PlayerState,
+    talents: ReincarnationTalents = ReincarnationTalents(),
     event: DungeonEvent,
     outcomeText: String?,
     outcomeIsNegative: Boolean = false,
@@ -287,9 +303,14 @@ fun EventScreen(
             .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.Center
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        HeroLiveStatusHud(
+            player = player,
+            talents = talents,
+            compact = true
+        )
         PixelPanel(borderColor = toneColor, backgroundColor = DungeonStoneMid, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -380,6 +401,7 @@ fun EventScreen(
 @Composable
 fun CampfireScreen(
     player: PlayerState,
+    talents: ReincarnationTalents = ReincarnationTalents(),
     onSelectAction: (String) -> Unit
 ) {
     Column(
@@ -387,9 +409,15 @@ fun CampfireScreen(
             .fillMaxSize()
             .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.Center
+            .verticalScroll(rememberScrollState())
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        HeroLiveStatusHud(
+            player = player,
+            talents = talents,
+            compact = true
+        )
         PixelPanel(borderColor = HpGreen, backgroundColor = DungeonStoneMid, modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = HpGreen, modifier = Modifier.size(22.dp))
@@ -405,7 +433,7 @@ fun CampfireScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PixelButton(
                     text = "深度疗伤与调息",
-                    subtitle = if (player.backlashPenaltyPct > 0f) "回满生命魂力 + 彻底清除越级反噬暗伤！" else "回满生命与魂力",
+                    subtitle = if (player.backlashPenaltyPct > 0f) "回复生命魂力 + 彻底清除越级反噬暗伤！" else "恢复生命与满额魂力",
                     leadingIcon = Icons.Default.Favorite,
                     onClick = { onSelectAction("HEAL") },
                     modifier = Modifier.fillMaxWidth(),
@@ -440,6 +468,8 @@ fun CampfireScreen(
 
 @Composable
 fun MerchantScreen(
+    player: PlayerState,
+    talents: ReincarnationTalents = ReincarnationTalents(),
     gold: Int,
     items: List<MerchantItem>,
     notice: String?,
@@ -455,6 +485,11 @@ fun MerchantScreen(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        HeroLiveStatusHud(
+            player = player,
+            talents = talents,
+            compact = true
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

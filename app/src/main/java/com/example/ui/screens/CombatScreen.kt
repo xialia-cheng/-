@@ -86,13 +86,14 @@ fun CombatScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     RingTierTag(RingTier.fromYears(enemy.ringYears), enemy.ringYears)
                     AudioControlCluster(
                         isMuted = state.isMuted,
                         isBgmEnabled = state.isBgmEnabled,
                         onToggleMute = onToggleMute,
-                        onToggleBgm = onToggleBgm
+                        onToggleBgm = onToggleBgm,
+                        buttonSize = 32.dp
                     )
                 }
             }
@@ -140,6 +141,8 @@ fun CombatScreen(
             shatteredSlots = state.shatteredRingSlots,
             latestVfx = state.latestVfx,
             floatingNumbers = state.floatingNumbers,
+            talents = state.talents,
+            shatterBuffTurns = state.shatterBuffTurns,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(0.45f)
@@ -318,14 +321,14 @@ fun CombatScreen(
         // 5. Core Combat Bottom Action Dock
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             PixelButton(
-                text = "普攻 +14魂",
+                text = "普攻+14魂",
                 leadingIcon = Icons.Default.FlashOn,
                 onClick = onBasicAttack,
                 enabled = state.isPlayerTurn,
-                modifier = Modifier.weight(1.08f),
+                modifier = Modifier.weight(1.1f),
                 containerColor = DungeonStoneLight,
                 borderColor = DungeonGold,
                 testTag = "combat_basic_atk_btn"
@@ -335,7 +338,7 @@ fun CombatScreen(
                 leadingIcon = Icons.Default.Whatshot,
                 onClick = onShatterRing,
                 enabled = state.isPlayerTurn && hasUnshatteredRing,
-                modifier = Modifier.weight(1.08f),
+                modifier = Modifier.weight(1.1f),
                 containerColor = Color(0xFF66182B),
                 borderColor = RingCrimson,
                 testTag = "combat_shatter_btn"
@@ -345,7 +348,7 @@ fun CombatScreen(
                 leadingIcon = Icons.Default.Favorite,
                 onClick = onUsePotion,
                 enabled = state.isPlayerTurn && player.potions > 0,
-                modifier = Modifier.weight(0.92f),
+                modifier = Modifier.weight(0.9f),
                 containerColor = Color(0xFF1C4F35),
                 borderColor = HpGreen,
                 testTag = "combat_potion_btn"

@@ -417,15 +417,17 @@ fun AwakeningScreen(
                         Text(
                             text = diff.displayName,
                             color = if (isSel) diff.accentColor else ParchmentWhite,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontFamily = PixelMonoFont,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                         Text(
                             text = "神格×${diff.divinityMult}",
                             color = if (isSel) DungeonGoldBright else ParchmentMuted,
                             fontSize = 9.sp,
-                            fontFamily = PixelMonoFont
+                            fontFamily = PixelMonoFont,
+                            maxLines = 1
                         )
                     }
                 }

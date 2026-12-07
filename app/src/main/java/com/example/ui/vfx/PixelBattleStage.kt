@@ -25,6 +25,7 @@ import com.example.data.GameData
 import com.example.engine.FloatingNumberEvent
 import com.example.engine.VfxBurstEvent
 import com.example.model.*
+import com.example.ui.components.HeroLiveStatusHud
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlin.math.floor
@@ -47,6 +48,8 @@ fun PixelBattleStage(
     shatteredSlots: Set<Int>,
     latestVfx: VfxBurstEvent?,
     floatingNumbers: List<FloatingNumberEvent>,
+    talents: ReincarnationTalents = ReincarnationTalents(),
+    shatterBuffTurns: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val engine = remember { HighFpsParticleEngine() }
@@ -368,54 +371,32 @@ fun PixelBattleStage(
             }
         }
 
-        // Floating Pixel Damage & Status Popups
+        // Floating Pixel Damage & Status Popups (positioned below top-left Hero HUD)
         floatingNumbers.forEach { pop ->
             FloatingDamagePopup(
                 event = pop,
                 modifier = Modifier
                     .align(if (pop.isOnEnemy) Alignment.TopEnd else Alignment.TopStart)
                     .padding(
-                        top = 46.dp,
+                        top = 80.dp,
                         start = if (!pop.isOnEnemy) 44.dp else 0.dp,
                         end = if (pop.isOnEnemy) 44.dp else 0.dp
                     )
             )
         }
 
-        // Top-left Soul Master Pill Banner
-        Row(
+        // Top-left Synchronized Real-Time Protagonist Status & Live Spirit Ring Configuration HUD!
+        HeroLiveStatusHud(
+            player = player,
+            talents = talents,
+            shatteredSlots = shatteredSlots,
+            shatterBuffTurns = shatterBuffTurns,
+            compact = true,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(8.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xB80E142B))
-                .border(1.dp, DungeonBorderDim.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 9.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = if (player.isEvolved) soul.evolvedName else soul.name,
-                color = soul.element.glowColor,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = PixelMonoFont
-            )
-            Text(
-                text = "${player.activeRings.size}环",
-                color = DungeonGoldBright,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = PixelMonoFont
-            )
-            Text(
-                text = "· ${player.difficulty.badge}",
-                color = player.difficulty.accentColor,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = PixelMonoFont
-            )
-        }
+                .padding(7.dp)
+                .widthIn(max = 250.dp)
+        )
 
         // Top-right Live FPS & Particle Counter Telemetry Pill
         Row(

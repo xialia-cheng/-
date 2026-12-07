@@ -36,8 +36,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.GameData
+import com.example.engine.CombatEngine
+import com.example.engine.DerivedStats
 import com.example.model.ElementType
+import com.example.model.PlayerState
+import com.example.model.ReincarnationTalents
 import com.example.model.RingTier
+import com.example.model.SpiritRing
 import com.example.ui.theme.*
 
 /**
@@ -177,13 +183,14 @@ fun GlassIconButton(
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    activeBorder: Color = DungeonBorderDim.copy(alpha = 0.7f)
+    activeBorder: Color = DungeonBorderDim.copy(alpha = 0.7f),
+    buttonSize: Dp = 40.dp
 ) {
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(buttonSize)
             .clip(CircleShape)
-            .background(DungeonStoneMid.copy(alpha = 0.85f))
+            .background(DungeonStoneMid.copy(alpha = 0.88f))
             .border(1.dp, activeBorder, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -192,7 +199,7 @@ fun GlassIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size((buttonSize.value * 0.48f).dp.coerceIn(16.dp, 21.dp))
         )
     }
 }
@@ -203,11 +210,12 @@ fun AudioControlCluster(
     isBgmEnabled: Boolean,
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 38.dp
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         GlassIconButton(
@@ -216,6 +224,7 @@ fun AudioControlCluster(
             tint = if (isBgmEnabled && !isMuted) DungeonGoldBright else ParchmentMuted,
             activeBorder = if (isBgmEnabled && !isMuted) DungeonGold.copy(alpha = 0.65f) else DungeonBorderDim,
             onClick = onToggleBgm,
+            buttonSize = buttonSize,
             modifier = Modifier.testTag("toggle_bgm_btn")
         )
         GlassIconButton(
@@ -224,8 +233,219 @@ fun AudioControlCluster(
             tint = if (isMuted) ParchmentMuted else DungeonGold,
             activeBorder = if (isMuted) DungeonBorderDim else DungeonGold.copy(alpha = 0.65f),
             onClick = onToggleMute,
+            buttonSize = buttonSize,
             modifier = Modifier.testTag("toggle_mute_btn")
         )
+    }
+}
+
+/**
+ * Synchronized Top-Left Protagonist Real-Time Status & Live Spirit Ring Configuration HUD.
+ * Shared across Combat Stage, Dungeon Hub, Event, Campfire, Merchant, and Ring Absorb screens
+ * so the player's real-time HP/MP/Shield/ATK/Buffs and active Spirit Ring lineup are always visible!
+ */
+@Composable
+fun HeroLiveStatusHud(
+    player: PlayerState,
+    talents: ReincarnationTalents = ReincarnationTalents(),
+    statsOverride: DerivedStats? = null,
+    shatteredSlots: Set<Int> = emptySet(),
+    shatterBuffTurns: Int = 0,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val soul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
+    val stats = statsOverride ?: remember(player, talents, shatterBuffTurns) {
+        CombatEngine.computeDerivedStats(player, talents, shatterBuffTurns)
+    }
+    val soulDisplay = if (player.isEvolved) soul.evolvedName else soul.name
+    val cardShape = RoundedCornerShape(10.dp)
+
+    Column(
+        modifier = modifier
+            .clip(cardShape)
+            .background(Color(0xD80D1329))
+            .border(
+                width = 1.dp,
+                color = if (shatterBuffTurns > 0) RingCrimson.copy(alpha = 0.9f) else DungeonGold.copy(alpha = 0.58f),
+                shape = cardShape
+            )
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 7.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
+    ) {
+        // Line 1: Soul Identity + Level + Difficulty Badge
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            ElementTag(soul.element)
+            Text(
+                text = soulDisplay,
+                color = DungeonGoldBright,
+                fontSize = if (compact) 11.sp else 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = PixelMonoFont,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Text(
+                text = "Lv.${player.level}",
+                color = if (player.isLevelLocked) DangerRed else ParchmentWhite,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = PixelMonoFont
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(player.difficulty.accentColor.copy(alpha = 0.22f))
+                    .border(1.dp, player.difficulty.accentColor.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = player.difficulty.badge,
+                    color = player.difficulty.accentColor,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = PixelMonoFont
+                )
+            }
+        }
+
+        // Line 2: Real-Time Vital Telemetry (HP / Shield / MP / ATK / Active Combat or Debuff Flags)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = if (player.shield > 0) "HP ${player.hp}/${stats.maxHp}(+${player.shield})" else "HP ${player.hp}/${stats.maxHp}",
+                color = if (player.hp < stats.maxHp * 0.30f) DangerRed else HpGreen,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = PixelMonoFont,
+                maxLines = 1
+            )
+            Text(
+                text = "魂 ${player.mp}/${stats.maxMp}",
+                color = MpAzure,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = PixelMonoFont,
+                maxLines = 1
+            )
+            Text(
+                text = "攻${stats.atk}",
+                color = ElemFire,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = PixelMonoFont,
+                maxLines = 1
+            )
+            if (shatterBuffTurns > 0) {
+                Text(
+                    text = "炸环${shatterBuffTurns}T",
+                    color = RingCrimsonGlow,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = PixelMonoFont
+                )
+            } else if (player.backlashPenaltyPct > 0f) {
+                Text(
+                    text = "反噬-${(player.backlashPenaltyPct * 100).toInt()}%",
+                    color = DangerRed,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = PixelMonoFont
+                )
+            } else if (player.isLevelLocked) {
+                Text(
+                    text = "待猎环",
+                    color = DungeonGoldBright,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = PixelMonoFont
+                )
+            }
+        }
+
+        // Line 3: Live Spirit Ring Configuration Strip (synced 1:1 with active combat rings!)
+        LiveRingConfigStrip(
+            rings = player.activeRings,
+            shatteredSlots = shatteredSlots,
+            compact = compact
+        )
+    }
+}
+
+/**
+ * Compact live Spirit Ring configuration badge strip showing every equipped ring's
+ * tier color (白/黄/紫/黑/红/金) and live shattered status during combat.
+ */
+@Composable
+fun LiveRingConfigStrip(
+    rings: List<SpiritRing>,
+    shatteredSlots: Set<Int> = emptySet(),
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
+    ) {
+        Text(
+            text = "环阵(${rings.size}/9)",
+            color = ParchmentMuted,
+            fontSize = 8.sp,
+            fontFamily = PixelMonoFont,
+            fontWeight = FontWeight.Bold
+        )
+        if (rings.isEmpty()) {
+            Text(
+                text = "未凝环",
+                color = ParchmentMuted,
+                fontSize = 8.sp,
+                fontFamily = PixelMonoFont
+            )
+        } else {
+            rings.forEach { ring ->
+                val isShattered = ring.slotIndex in shatteredSlots
+                val tier = ring.tier
+                val borderCol = when {
+                    isShattered -> Color(0xFF6E3342)
+                    tier == RingTier.TEN_THOUSAND_YEAR -> tier.edgeColor
+                    else -> tier.primaryColor
+                }
+                val fillCol = when {
+                    isShattered -> Color(0xFF1F1118)
+                    tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFF0A0912)
+                    else -> tier.primaryColor.copy(alpha = 0.28f)
+                }
+                val textCol = when {
+                    isShattered -> DangerRed.copy(alpha = 0.7f)
+                    tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFFE2E8F8)
+                    else -> tier.glowColor
+                }
+                val pipSize = if (compact) 16.dp else 18.dp
+                Box(
+                    modifier = Modifier
+                        .size(pipSize)
+                        .clip(CircleShape)
+                        .background(fillCol)
+                        .border(if (tier.isDoubleGear && !isShattered) 1.5.dp else 1.2.dp, borderCol, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isShattered) "×" else tier.shortName,
+                        color = textCol,
+                        fontSize = if (compact) 8.sp else 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = PixelMonoFont
+                    )
+                }
+            }
+        }
     }
 }
 
