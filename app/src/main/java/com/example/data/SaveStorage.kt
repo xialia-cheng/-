@@ -15,6 +15,43 @@ class SaveStorage(context: Context) {
     companion object {
         private const val KEY_RUN_JSON = "active_run_json"
         private const val KEY_META_JSON = "meta_talents_json"
+        private const val KEY_AUDIO_MUTED = "audio_muted"
+        private const val KEY_AUDIO_BGM_ENABLED = "audio_bgm_enabled"
+        private const val KEY_AUDIO_BGM_VOL = "audio_bgm_vol"
+        private const val KEY_AUDIO_SFX_VOL = "audio_sfx_vol"
+        private const val KEY_AUDIO_STYLE = "audio_style"
+    }
+
+    data class StoredAudioSettings(
+        val isMuted: Boolean = false,
+        val isBgmEnabled: Boolean = true,
+        val bgmVolume: Float = 0.75f,
+        val sfxVolume: Float = 0.90f,
+        val styleName: String = "XIANXIA_HYBRID"
+    )
+
+    fun loadAudioSettings(): StoredAudioSettings = StoredAudioSettings(
+        isMuted = prefs.getBoolean(KEY_AUDIO_MUTED, false),
+        isBgmEnabled = prefs.getBoolean(KEY_AUDIO_BGM_ENABLED, true),
+        bgmVolume = prefs.getFloat(KEY_AUDIO_BGM_VOL, 0.75f).coerceIn(0f, 1f),
+        sfxVolume = prefs.getFloat(KEY_AUDIO_SFX_VOL, 0.90f).coerceIn(0f, 1f),
+        styleName = prefs.getString(KEY_AUDIO_STYLE, "XIANXIA_HYBRID") ?: "XIANXIA_HYBRID"
+    )
+
+    fun saveAudioSettings(
+        isMuted: Boolean,
+        isBgmEnabled: Boolean,
+        bgmVolume: Float,
+        sfxVolume: Float,
+        styleName: String
+    ) {
+        prefs.edit()
+            .putBoolean(KEY_AUDIO_MUTED, isMuted)
+            .putBoolean(KEY_AUDIO_BGM_ENABLED, isBgmEnabled)
+            .putFloat(KEY_AUDIO_BGM_VOL, bgmVolume.coerceIn(0f, 1f))
+            .putFloat(KEY_AUDIO_SFX_VOL, sfxVolume.coerceIn(0f, 1f))
+            .putString(KEY_AUDIO_STYLE, styleName)
+            .apply()
     }
 
     fun hasActiveRun(): Boolean = !prefs.getString(KEY_RUN_JSON, null).isNullOrBlank()

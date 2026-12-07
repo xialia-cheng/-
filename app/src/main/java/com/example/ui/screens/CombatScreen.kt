@@ -43,7 +43,8 @@ fun CombatScreen(
     onUseSignatureArt: () -> Unit,
     onUsePotion: () -> Unit,
     onToggleMute: () -> Unit,
-    onToggleBgm: () -> Unit
+    onToggleBgm: () -> Unit,
+    onOpenAudioSettings: () -> Unit = {}
 ) {
     val enemy = state.combatEnemy ?: return
     val player = state.player
@@ -103,6 +104,7 @@ fun CombatScreen(
                         isBgmEnabled = state.isBgmEnabled,
                         onToggleMute = onToggleMute,
                         onToggleBgm = onToggleBgm,
+                        onOpenAudioSettings = onOpenAudioSettings,
                         buttonSize = 32.dp
                     )
                 }

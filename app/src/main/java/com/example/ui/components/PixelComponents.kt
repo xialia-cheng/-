@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.audio.AudioStyle
 import com.example.data.GameData
 import com.example.engine.CombatEngine
 import com.example.engine.DerivedStats
@@ -210,6 +212,7 @@ fun AudioControlCluster(
     isBgmEnabled: Boolean,
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
+    onOpenAudioSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     buttonSize: Dp = 38.dp
 ) {
@@ -218,6 +221,17 @@ fun AudioControlCluster(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (onOpenAudioSettings != null) {
+            GlassIconButton(
+                icon = Icons.Default.Tune,
+                contentDescription = "音效与配乐设置",
+                tint = DungeonGoldBright,
+                activeBorder = DungeonGold.copy(alpha = 0.65f),
+                onClick = onOpenAudioSettings,
+                buttonSize = buttonSize,
+                modifier = Modifier.testTag("open_audio_settings_btn")
+            )
+        }
         GlassIconButton(
             icon = if (isBgmEnabled && !isMuted) Icons.Default.MusicNote else Icons.Default.MusicOff,
             contentDescription = "切换背景古风音乐",
@@ -741,6 +755,131 @@ fun SaveCodeDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("关闭", color = ParchmentMuted)
+            }
+        }
+    )
+}
+
+@Composable
+fun AudioSettingsDialog(
+    isMuted: Boolean,
+    isBgmEnabled: Boolean,
+    bgmVolume: Float,
+    sfxVolume: Float,
+    audioStyle: AudioStyle,
+    onToggleMute: () -> Unit,
+    onToggleBgm: () -> Unit,
+    onBgmVolumeChange: (Float) -> Unit,
+    onSfxVolumeChange: (Float) -> Unit,
+    onAudioStyleChange: (AudioStyle) -> Unit,
+    onTestCue: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DungeonStoneMid,
+        titleContentColor = DungeonGoldBright,
+        textContentColor = ParchmentWhite,
+        title = {
+            Text("声律玉匣 · 音效与配乐设置", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "背景音乐：${(bgmVolume * 100).toInt()}%",
+                        fontFamily = PixelMonoFont,
+                        fontSize = 12.sp,
+                        color = if (isBgmEnabled && !isMuted) DungeonGoldBright else ParchmentMuted
+                    )
+                    TextButton(onClick = onToggleBgm, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text(if (isBgmEnabled) "已开启" else "已关闭", color = if (isBgmEnabled) HpGreen else DangerRed, fontSize = 11.sp, fontFamily = PixelMonoFont)
+                    }
+                }
+                Slider(
+                    value = bgmVolume,
+                    onValueChange = onBgmVolumeChange,
+                    enabled = !isMuted && isBgmEnabled,
+                    colors = SliderDefaults.colors(
+                        thumbColor = DungeonGoldBright,
+                        activeTrackColor = DungeonGold,
+                        inactiveTrackColor = DungeonStoneDark
+                    )
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "战斗与交互音效：${(sfxVolume * 100).toInt()}%",
+                        fontFamily = PixelMonoFont,
+                        fontSize = 12.sp,
+                        color = if (!isMuted) DungeonGoldBright else ParchmentMuted
+                    )
+                    TextButton(onClick = onToggleMute, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text(if (isMuted) "全局静音" else "声音开启", color = if (isMuted) DangerRed else HpGreen, fontSize = 11.sp, fontFamily = PixelMonoFont)
+                    }
+                }
+                Slider(
+                    value = sfxVolume,
+                    onValueChange = onSfxVolumeChange,
+                    enabled = !isMuted,
+                    colors = SliderDefaults.colors(
+                        thumbColor = DungeonGoldBright,
+                        activeTrackColor = HpGreen,
+                        inactiveTrackColor = DungeonStoneDark
+                    )
+                )
+
+                Text("音色引擎风格：", fontFamily = PixelMonoFont, fontSize = 11.sp, color = ParchmentMuted)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AudioStyle.entries.forEach { style ->
+                        val selected = style == audioStyle
+                        PixelButton(
+                            text = style.displayName,
+                            onClick = { onAudioStyleChange(style) },
+                            modifier = Modifier.weight(1f),
+                            containerColor = if (selected) DungeonGoldDeep else DungeonStoneDark,
+                            borderColor = if (selected) DungeonGoldBright else DungeonBorderDim
+                        )
+                    }
+                }
+
+                Text("现场试音（验证外放/蓝牙响度）：", fontFamily = PixelMonoFont, fontSize = 11.sp, color = ParchmentMuted)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PixelButton(
+                        text = "普攻",
+                        onClick = { onTestCue("ATTACK") },
+                        modifier = Modifier.weight(1f),
+                        containerColor = DungeonStoneDark,
+                        borderColor = DungeonGold
+                    )
+                    PixelButton(
+                        text = "炸环",
+                        onClick = { onTestCue("SHATTER") },
+                        modifier = Modifier.weight(1f),
+                        containerColor = Color(0xFF5A1628),
+                        borderColor = RingCrimson
+                    )
+                    PixelButton(
+                        text = "神环",
+                        onClick = { onTestCue("MILLION") },
+                        modifier = Modifier.weight(1f),
+                        containerColor = DungeonStoneDark,
+                        borderColor = DungeonGoldBright
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("完成", color = DungeonGoldBright)
             }
         }
     )
