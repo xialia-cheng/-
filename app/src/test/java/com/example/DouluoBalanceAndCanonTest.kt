@@ -128,7 +128,7 @@ class DouluoBalanceAndCanonTest {
             while (queue.isNotEmpty()) {
                 val id = queue.removeFirst()
                 if (!visited.add(id)) continue
-                val n = byId[id] ?: fail("Broken node edge $id in stage $stageIdx")
+                val n = requireNotNull(byId[id]) { "Broken node edge $id in stage $stageIdx" }
                 n.nextIds.forEach { next ->
                     assertNotNull("Missing target $next in stage $stageIdx", byId[next])
                     queue.add(next)
