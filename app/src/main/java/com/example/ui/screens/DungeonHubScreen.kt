@@ -72,87 +72,71 @@ fun DungeonHubScreen(
                             listOf(Color(0xFF151D38), Color(0xEE121830))
                         )
                     )
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    // Top-Left Real-Time Protagonist Status & Live Spirit Ring Config (Synced 1:1 with Combat!)
+                    HeroLiveStatusHud(
+                        player = player,
+                        talents = state.talents,
+                        statsOverride = stats,
+                        compact = true,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    // Top-Right Compact Controls + Resources (never crowds the left HUD!)
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ElementTag(soul.element)
-                            Text(
-                                text = "${if (player.isEvolved) soul.evolvedName else soul.name} · ${player.realmTitle}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = DungeonGoldBright,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            AudioControlCluster(
+                                isMuted = state.isMuted,
+                                isBgmEnabled = state.isBgmEnabled,
+                                onToggleMute = onToggleMute,
+                                onToggleBgm = onToggleBgm,
+                                buttonSize = 32.dp
+                            )
+                            GlassIconButton(
+                                icon = Icons.Default.Save,
+                                contentDescription = "存档码",
+                                tint = DungeonGold,
+                                onClick = onOpenSaveDialog,
+                                buttonSize = 32.dp
+                            )
+                            GlassIconButton(
+                                icon = Icons.Default.Home,
+                                contentDescription = "返回标题",
+                                tint = ParchmentMuted,
+                                onClick = onReturnTitle,
+                                buttonSize = 32.dp
                             )
                         }
-                        Spacer(Modifier.height(4.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(player.difficulty.accentColor.copy(alpha = 0.20f))
-                                    .border(1.dp, player.difficulty.accentColor.copy(alpha = 0.75f), RoundedCornerShape(5.dp))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = player.difficulty.badge,
-                                    color = player.difficulty.accentColor,
-                                    fontSize = 9.sp,
-                                    fontFamily = PixelMonoFont,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = "Lv.${player.level}${if (player.isLevelLocked) " [待猎环!]" else ""}",
-                                color = if (player.isLevelLocked) DangerRed else ParchmentWhite,
-                                fontSize = 11.sp,
-                                fontFamily = PixelMonoFont,
-                                fontWeight = FontWeight.Bold
-                            )
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = DungeonGold, modifier = Modifier.size(13.dp))
-                                Text("${player.gold}", color = DungeonGoldBright, fontSize = 11.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Default.MonetizationOn, contentDescription = null, tint = DungeonGold, modifier = Modifier.size(12.dp))
+                                Text("${player.gold}", color = DungeonGoldBright, fontSize = 10.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Icon(Icons.Default.Favorite, contentDescription = null, tint = HpGreen, modifier = Modifier.size(13.dp))
-                                Text("香肠:${player.potions}", color = HpGreen, fontSize = 11.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Default.Favorite, contentDescription = null, tint = HpGreen, modifier = Modifier.size(12.dp))
+                                Text("${player.potions}", color = HpGreen, fontSize = 10.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
                             }
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AudioControlCluster(
-                            isMuted = state.isMuted,
-                            isBgmEnabled = state.isBgmEnabled,
-                            onToggleMute = onToggleMute,
-                            onToggleBgm = onToggleBgm
-                        )
-                        GlassIconButton(
-                            icon = Icons.Default.Save,
-                            contentDescription = "存档码",
-                            tint = DungeonGold,
-                            onClick = onOpenSaveDialog
-                        )
-                        GlassIconButton(
-                            icon = Icons.Default.Home,
-                            contentDescription = "返回标题",
-                            tint = ParchmentMuted,
-                            onClick = onReturnTitle
-                        )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(7.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -162,7 +146,7 @@ fun DungeonHubScreen(
                         max = stats.maxHp,
                         fillColor = HpGreen,
                         label = "HP",
-                        height = 10.dp,
+                        height = 9.dp,
                         modifier = Modifier.weight(1f)
                     )
                     PixelSegmentedBar(
@@ -170,7 +154,7 @@ fun DungeonHubScreen(
                         max = stats.maxMp,
                         fillColor = MpAzure,
                         label = "魂力",
-                        height = 10.dp,
+                        height = 9.dp,
                         modifier = Modifier.weight(1f)
                     )
                     PixelSegmentedBar(
@@ -178,7 +162,7 @@ fun DungeonHubScreen(
                         max = player.expToNextLevel,
                         fillColor = ExpViolet,
                         label = "EXP",
-                        height = 10.dp,
+                        height = 9.dp,
                         modifier = Modifier.weight(0.9f)
                     )
                 }
@@ -415,7 +399,7 @@ private fun DungeonMapTab(
                     val rowNodes = nodes.filter { it.row == rowIdx }.sortedBy { it.col }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         rowNodes.forEach { node ->
@@ -455,14 +439,18 @@ private fun DungeonMapTab(
                                 else -> Icons.Default.Pets
                             }
 
+                            val nodeWidthMod = if (rowNodes.size == 1) {
+                                Modifier.fillMaxWidth(0.62f)
+                            } else {
+                                Modifier.weight(1f)
+                            }
                             Column(
-                                modifier = Modifier
-                                    .widthIn(min = 98.dp, max = 148.dp)
+                                modifier = nodeWidthMod
                                     .defaultMinSize(minHeight = 62.dp)
                                     .testTag("dungeon_node_${node.id}")
                                     .pixelFrame(backgroundColor = nodeBg, borderColor = nodeBorder, cornerRadius = 11.dp)
                                     .clickable(enabled = isReachable) { onEnterNode(node.id) }
-                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                    .padding(horizontal = 6.dp, vertical = 7.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Row(

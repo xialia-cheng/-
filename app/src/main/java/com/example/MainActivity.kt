@@ -112,6 +112,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             if (drop != null) {
                 RingAbsorbScreen(
                     player = state.player,
+                    talents = state.talents,
                     drop = drop,
                     onPreviewRingSound = viewModel::playRingPreviewSound,
                     onAbsorbIntoSlot = viewModel::absorbPendingRing,
@@ -126,6 +127,8 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             val evt = state.activeEvent
             if (evt != null) {
                 EventScreen(
+                    player = state.player,
+                    talents = state.talents,
                     event = evt,
                     outcomeText = state.eventOutcomeText,
                     outcomeIsNegative = state.eventOutcomeIsNegative,
@@ -139,6 +142,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
 
         GameScreen.CAMPFIRE -> CampfireScreen(
             player = state.player,
+            talents = state.talents,
             onSelectAction = viewModel::campfireAction
         )
 
@@ -155,6 +159,8 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
         )
 
         GameScreen.MERCHANT -> MerchantScreen(
+            player = state.player,
+            talents = state.talents,
             gold = state.player.gold,
             items = state.merchantItems,
             notice = state.lastBannerNotice,

@@ -96,13 +96,14 @@ fun CombatScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     RingTierTag(RingTier.fromYears(enemy.ringYears), enemy.ringYears)
                     AudioControlCluster(
                         isMuted = state.isMuted,
                         isBgmEnabled = state.isBgmEnabled,
                         onToggleMute = onToggleMute,
-                        onToggleBgm = onToggleBgm
+                        onToggleBgm = onToggleBgm,
+                        buttonSize = 32.dp
                     )
                 }
             }
@@ -154,6 +155,8 @@ fun CombatScreen(
             shatteredSlots = state.shatteredRingSlots,
             latestVfx = state.latestVfx,
             floatingNumbers = state.floatingNumbers,
+            talents = state.talents,
+            shatterBuffTurns = state.shatterBuffTurns,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(0.44f)
@@ -434,7 +437,7 @@ fun CombatScreen(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             PixelButton(
                 text = "普攻 +${basicMpRegen}魂",

@@ -195,8 +195,8 @@ object GameEventsAndSkills {
     }
 
     /**
-     * Generates richly written random events weighted by difficulty, bottleneck state,
-     * and deduplicated via [PlayerState.seenEventIds].
+     * Generates richly written random events with a 50% / 50% negative-vs-positive balance,
+     * bottleneck-exclusive ring-hunting encounters, and deduplication via [PlayerState.seenEventIds].
      */
     fun generateRandomEvent(
         stageIndex: Int,
@@ -213,23 +213,10 @@ object GameEventsAndSkills {
             return pickUnseen(buildBottleneckEvents(stageIndex, player))
         }
 
-        val calamityPool = buildCalamityAndAmbushEvents(stageIndex)
-        val mysteryPool = buildMysteryEvents(stageIndex)
-        val fortunePool = buildFortuneEvents(stageIndex, player)
-
-        val negWeight = if (forceSudden) {
-            (player.difficulty.negEventWeight + 0.24f).coerceAtMost(0.84f)
-        } else {
-            player.difficulty.negEventWeight
-        }
-        val mysteryWeight = if (forceSudden) 0.14f else 0.30f
-
-        val roll = Random.nextFloat()
-        return when {
-            roll < negWeight -> pickUnseen(calamityPool)
-            roll < (negWeight + mysteryWeight).coerceAtMost(0.92f) -> pickUnseen(mysteryPool)
-            else -> pickUnseen(fortunePool)
-        }
+        val negativePool = buildNegativeEvents(stageIndex)
+        val positivePool = buildPositiveEvents(stageIndex, player)
+        val isNegative = Random.nextFloat() < (if (forceSudden) 0.65f else 0.50f)
+        return pickUnseen(if (isNegative) negativePool else positivePool)
     }
 
     private fun buildBottleneckEvents(stageIndex: Int, player: PlayerState): List<DungeonEvent> = listOf(
@@ -259,7 +246,8 @@ object GameEventsAndSkills {
         )
     )
 
-    private fun buildCalamityAndAmbushEvents(stageIndex: Int): List<DungeonEvent> = listOf(
+    /** 11 Negative Events (Calamities, Ambushes & Dark Cursed Traps) */
+    private fun buildNegativeEvents(stageIndex: Int): List<DungeonEvent> = listOf(
         DungeonEvent(
             id = "poison_miasma_surge",
             title = "毒瘴噬魂潮",
@@ -365,86 +353,90 @@ object GameEventsAndSkills {
                 DungeonEventOption("remnant_resist", "紧守灵台爆发精神反噬", "耗尽50%魂力并损失12%生命，成功震碎残魂获得大量经验", isRisky = false),
                 DungeonEventOption("remnant_devour", "冒险反吞残魂记忆", "40%概率全属性暴涨+暴击+4%；60%概率识海受创叠加10%反噬虚弱并掉血25%", isRisky = true)
             )
-        )
-    )
-
-    private fun buildMysteryEvents(stageIndex: Int): List<DungeonEvent> = listOf(
+        ),
         DungeonEvent(
             id = "mystery_bone_gamble",
             title = "鬼市盲盒魂骨贩",
             description = "晦暗巷角蹲着一名蒙面老者，脚边摆着三只封印泥封的石匣。他沙哑笑道：“九十金魂币开一匣，里面可能是万年魂骨，也可能是一窝毒蛊。”",
-            badge = "迷雾 · 赌运",
-            tone = EventTone.MYSTERY,
+            badge = "灾厄 · 鬼市",
+            tone = EventTone.CALAMITY,
             flavorQuote = "“鬼市规矩：落子无悔，生死由天。”",
+            isForcedFate = true,
             options = listOf(
                 DungeonEventOption("gamble_open", "掷出90金魂币盲开石匣", "55%开出稀世魂骨；45%中腐骨毒蛊损失22%生命！", isRisky = true),
                 DungeonEventOption("gamble_leave", "冷眼转身不贪便宜", "安稳离去，恢复12%魂力", isRisky = false)
             )
         ),
         DungeonEvent(
-            id = "ancient_ring_altar",
-            title = "荒古魂环祭坛",
-            description = "一座布满青苔的远古血石祭坛仍在嗡嗡作响，中央悬浮着一团极不稳定的浓缩魂力漩涡，正呼唤你伸手触碰。",
-            badge = "迷雾 · 祭坛",
-            tone = EventTone.MYSTERY,
-            flavorQuote = "“大机缘往往与大凶险同根而生。”",
-            options = listOf(
-                DungeonEventOption("altar_infuse", "将手探入漩涡淬炼魂环", "58%所有魂环年限暴涨+22%；42%漩涡炸裂损失26%生命！", isRisky = true),
-                DungeonEventOption("altar_pray", "只在外围静坐感应", "稳妥获得经验并回复20%生命与魂力", isRisky = false)
-            )
-        ),
-        DungeonEvent(
             id = "blood_contract_dice",
             title = "血色赌魂契约",
             description = "虚空中浮现一具无面虚影，手中托着一枚刻满生与死的漆黑骨骰：“赌上三成鲜血，换一次脱胎换骨的奇迹，可敢一掷？”",
-            badge = "迷雾 · 契约",
-            tone = EventTone.MYSTERY,
+            badge = "灾厄 · 血契",
+            tone = EventTone.CALAMITY,
             flavorQuote = "“平庸者求稳，成神者敢与天对赌。”",
+            isForcedFate = true,
             options = listOf(
                 DungeonEventOption("dice_roll", "割指滴血掷出宿命骨骰", "50%攻击永久+8且获220金魂币；50%失血30%且一无所获！", isRisky = true),
                 DungeonEventOption("dice_refuse", "斩断契约幻象", "心志更加坚定，清除4%反噬虚弱", isRisky = false)
             )
         ),
         DungeonEvent(
-            id = "mist_stele_insight",
-            title = "迷雾残碑参悟",
-            description = "浓雾深处矗立着半截剑痕纵横的古碑，上面残缺的口诀似乎暗合魂技运转的至理，却也隐藏着走火入魔的凶险。",
-            badge = "迷雾 · 悟道",
-            tone = EventTone.MYSTERY,
-            flavorQuote = "“一字入魂可破境，一念偏差便成魔。”",
-            options = listOf(
-                DungeonEventOption("stele_deep", "强行推演残缺剑意", "60%吸收上限+18%且获大量经验；40%走火入魔损失20%生命与35%魂力", isRisky = true),
-                DungeonEventOption("stele_copy", "拓印表层文字留待日后", "获得75金魂币与少量经验", isRisky = false)
-            )
-        ),
-        DungeonEvent(
             id = "fallen_douluo_cave",
-            title = "陨落封号斗罗洞府",
-            description = "崖壁藤蔓之后竟藏着一具盘坐百年的白骨，骨指上戴着半枚暗淡储物戒，洞顶却悬着随时崩塌的禁制巨石。",
-            badge = "迷雾 · 遗府",
-            tone = EventTone.MYSTERY,
-            flavorQuote = "“生前九环耀世，身后不过一抔枯骨。”",
+            title = "陨落封号斗罗险窟",
+            description = "崖壁藤蔓之后竟藏着一具盘坐百年的白骨，骨指上戴着半枚暗淡储物戒，洞顶却悬着随时崩塌的禁制巨石与守墓凶兽！",
+            badge = "伏击 · 禁制",
+            tone = EventTone.AMBUSH,
+            flavorQuote = "“生前九环耀世，身后禁制犹能诛杀贪心之辈。”",
+            isForcedFate = true,
             options = listOf(
                 DungeonEventOption("cave_loot", "冲入洞内夺取储物戒", "55%获魂骨+160金魂币；45%触发禁制落石重伤25%生命并引发伏击战！", isRisky = true),
                 DungeonEventOption("cave_bow", "洞外躬身三拜致敬前辈", "心境澄明：恢复25%生命与魂力，获底蕴+2000年", isRisky = false)
             )
-        ),
-        DungeonEvent(
-            id = "star_meteor_crater",
-            title = "天外星陨魂坑",
-            description = "焦黑的陨石坑中心闪耀着一缕炽热星髓，周围焦土却弥漫着灼魂辐射，靠近一步皮肤便隐隐作痛。",
-            badge = "迷雾 · 星髓",
-            tone = EventTone.MYSTERY,
-            flavorQuote = "“天降神铁，得之可锻绝世环。”",
-            options = listOf(
-                DungeonEventOption("meteor_grab", "顶着辐射强行采掘星髓", "损失16%生命，必然提升魂环底蕴+4500年与吸收上限+10%", isRisky = true),
-                DungeonEventOption("meteor_cool", "以魂力远程剥离碎屑", "安全获得95金魂币与1根恢复香肠", isRisky = false)
-            )
         )
     )
 
-    private fun buildFortuneEvents(stageIndex: Int, player: PlayerState): List<DungeonEvent> {
+    /** 11 Positive Events (Fortunes, Relics & Enlightenments = 50% of total catalog) */
+    private fun buildPositiveEvents(stageIndex: Int, player: PlayerState): List<DungeonEvent> {
         val pool = mutableListOf<DungeonEvent>()
+
+        pool += DungeonEvent(
+            id = "ancient_ring_altar",
+            title = "荒古魂环祭坛",
+            description = "一座布满青苔的远古血石祭坛仍在嗡嗡作响，中央悬浮着一团浓郁的魂力漩涡，正呼唤你上前温养魂环。",
+            badge = "奇缘 · 祭坛",
+            tone = EventTone.FORTUNE,
+            flavorQuote = "“大机缘藏于古迹深处，静心者必有所获。”",
+            options = listOf(
+                DungeonEventOption("altar_infuse", "将手探入漩涡淬炼魂环", "58%所有魂环年限暴涨+22%；42%漩涡炸裂损失26%生命！", isRisky = true),
+                DungeonEventOption("altar_pray", "只在外围静坐感应", "稳妥获得经验并回复20%生命与魂力", isRisky = false)
+            )
+        )
+
+        pool += DungeonEvent(
+            id = "mist_stele_insight",
+            title = "迷雾残碑参悟",
+            description = "浓雾深处矗立着半截剑痕纵横的古碑，上面残缺的口诀暗合魂技运转的至理，隐隐与你的魂环产生共鸣。",
+            badge = "奇缘 · 悟道",
+            tone = EventTone.FORTUNE,
+            flavorQuote = "“一字入魂可破境，静观剑意悟真章。”",
+            options = listOf(
+                DungeonEventOption("stele_deep", "强行推演残缺剑意", "60%吸收上限+18%且获大量经验；40%走火入魔损失20%生命与35%魂力", isRisky = true),
+                DungeonEventOption("stele_copy", "拓印表层文字留待日后", "稳妥获得75金魂币与少量经验", isRisky = false)
+            )
+        )
+
+        pool += DungeonEvent(
+            id = "star_meteor_crater",
+            title = "天外星陨魂坑",
+            description = "焦黑的陨石坑中心闪耀着一缕炽热星髓，乃是锻造魂环与打磨武魂的绝世天材！",
+            badge = "奇缘 · 星髓",
+            tone = EventTone.FORTUNE,
+            flavorQuote = "“天降神铁，得之可锻绝世环。”",
+            options = listOf(
+                DungeonEventOption("meteor_grab", "顶着余热强行采掘星髓", "损失16%生命，必然提升魂环底蕴+4500年与吸收上限+10%", isRisky = true),
+                DungeonEventOption("meteor_cool", "以魂力远程剥离碎屑", "安全获得95金魂币与1根恢复香肠", isRisky = false)
+            )
+        )
 
         pool += DungeonEvent(
             id = "grandmaster_theory",
