@@ -169,9 +169,9 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     }
 
     init {
-        if (context != null) {
+        context?.let { ctx ->
             audioManager = runCatching {
-                context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             }.getOrNull()
         }
     }
