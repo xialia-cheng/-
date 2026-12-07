@@ -333,7 +333,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val node = state.dungeonNodes.firstOrNull { it.id == nodeId } ?: return
         val player = state.player
 
-        if ((node.type == NodeType.NORMAL_BEAST || node.type == NodeType.ELITE_BEAST) && node.row >= 1) {
+        if ((node.type == NodeType.NORMAL_BEAST || node.type == NodeType.ELITE_BEAST) &&
+            node.row >= 2 &&
+            !player.isLevelLocked &&
+            !player.canUnlockNextRingSlot
+        ) {
             if (Random.nextFloat() < player.difficulty.suddenEncounterChance) {
                 val suddenEvt = GameData.generateEventForStage(
                     stageIndex = player.currentStageIndex,
@@ -466,7 +470,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         when (mode) {
             "CULTIVATE" -> {
                 audio.playLevelUp()
-                val gain = 180 + p.currentStageIndex * 95
+                val gain = ((240 + p.currentStageIndex * 360) * p.difficulty.expMult).roundToInt()
                 p = applyExpWithLevelLock(p, gain, state.talents)
                 val derived = CombatEngine.computeDerivedStats(p, state.talents)
                 p = p.copy(mp = derived.maxMp)
@@ -1454,18 +1458,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val talents = state.talents
         val maxStageIdx = GameData.dungeonStages.lastIndex
 
-        val goldGain = when {
-            enemy.template.isBoss -> 155 + p.currentStageIndex * 58
-            enemy.template.isElite -> 85 + p.currentStageIndex * 32
-            else -> 44 + p.currentStageIndex * 18
+        val baseGoldGain = when {
+            enemy.template.isBoss -> 170 + p.currentStageIndex * 65
+            enemy.template.isElite -> 95 + p.currentStageIndex * 38
+            else -> 52 + p.currentStageIndex * 22
         }
+        val goldGain = (baseGoldGain * p.difficulty.goldMult).roundToInt()
+
         val expGain = when {
-            enemy.template.isBoss -> 175 + p.currentStageIndex * 88
-            enemy.template.isElite -> 105 + p.currentStageIndex * 50
-            else -> 64 + p.currentStageIndex * 30
+            enemy.template.isBoss -> 380 + p.currentStageIndex * 540
+            enemy.template.isElite -> 250 + p.currentStageIndex * 380
+            else -> 155 + p.currentStageIndex * 255
         }
         val innateExpMult = 1f + (p.innatePower - 7).coerceAtLeast(0) * 0.14f
-        var totalExp = (expGain * innateExpMult).roundToInt()
+        var totalExp = (expGain * innateExpMult * p.difficulty.expMult).roundToInt()
 
         p = p.copy(
             gold = p.gold + goldGain,

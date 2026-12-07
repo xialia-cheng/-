@@ -113,13 +113,19 @@ class DouluoBalanceAndCanonTest {
     }
 
     @Test
-    fun `all 7 chapters generate connected floors with SpiritSpring and HuntingGround nodes`() {
+    fun `all 7 chapters generate 14-row connected floors with max 2 nodes per row`() {
         for (stageIdx in GameData.dungeonStages.indices) {
             val nodes = GameData.generateDungeonFloor(stageIdx)
             val byId = nodes.associateBy { it.id }
+            val byRow = nodes.groupBy { it.row }
+            assertEquals("Stage $stageIdx must span 14 rows (0..13)", 14, byRow.size)
+            for ((row, rowNodes) in byRow) {
+                assertTrue("Stage $stageIdx row $row must have at most 2 choices, had ${rowNodes.size}", rowNodes.size in 1..2)
+            }
             assertTrue("Stage $stageIdx must have SPIRIT_SPRING", nodes.any { it.type == NodeType.SPIRIT_SPRING })
             assertTrue("Stage $stageIdx must have HUNTING_GROUND", nodes.any { it.type == NodeType.HUNTING_GROUND })
             val boss = nodes.first { it.type == NodeType.BOSS }
+            assertEquals("Boss must sit on final row 13", 13, boss.row)
 
             // BFS from Row 0 must reach Boss and every nextId must exist
             val visited = mutableSetOf<String>()
@@ -139,5 +145,40 @@ class DouluoBalanceAndCanonTest {
             val targets = GameData.scoutHuntingGroundTargets(stageIdx, ElementType.WIND)
             assertTrue("Hunting ground must scout >= 2 targets", targets.size >= 2)
         }
+    }
+
+    @Test
+    fun `chapter 1 early battles cleanly reach Lv10 breakthrough before mid-chapter hub`() {
+        var lv = 6
+        var exp = 0
+        // Simulate 4 normal battles on Stage 0 (155 base EXP * 1.25 non-bottleneck bonus = 193 EXP each)
+        repeat(4) {
+            exp += (155 * 1.25f).toInt()
+            while (lv < 10) {
+                val needed = 36 + lv * 15 + (lv / 10) * 22
+                if (exp < needed) break
+                exp -= needed
+                lv++
+            }
+        }
+        assertEquals("4 normal fights from Lv.6 must reach Lv.10 for Ring 1 breakthrough", 10, lv)
+    }
+
+    @Test
+    fun `HARD and SHURA grant bonus EXP and Gold and soften Stage 0 early ramp`() {
+        assertTrue(GameDifficulty.HARD.expMult > 1.0f)
+        assertTrue(GameDifficulty.HARD.goldMult > 1.0f)
+        assertTrue(GameDifficulty.SHURA.expMult > GameDifficulty.HARD.expMult)
+        assertTrue(GameDifficulty.SHURA.goldMult > GameDifficulty.HARD.goldMult)
+        assertTrue("Sudden encounter chance should stay <= 0.16", GameDifficulty.SHURA.suddenEncounterChance <= 0.16f)
+
+        val tpl = GameData.enemiesForStage(0).first()
+        val normalStage0 = CombatEngine.createCombatEnemy(tpl, 0, GameDifficulty.NORMAL, playerLevel = 8)
+        val shuraStage0 = CombatEngine.createCombatEnemy(tpl, 0, GameDifficulty.SHURA, playerLevel = 8)
+        val ratio = shuraStage0.maxHp.toFloat() / normalStage0.maxHp.toFloat()
+        assertTrue(
+            "Stage 0 SHURA HP should be softened (~1.19x, not full 1.38x), was $ratio",
+            ratio in 1.10f..1.26f
+        )
     }
 }

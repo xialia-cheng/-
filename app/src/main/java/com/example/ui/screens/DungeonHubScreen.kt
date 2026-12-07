@@ -374,8 +374,55 @@ private fun DungeonMapTab(
             )
         }
 
-        // Branching 8-row Celestial Spire Dungeon Map (Rows 0..7)
-        val rows = (7 downTo 0).toList()
+        // Chapter Breakthrough & Route Pacing Status Banner
+        val maxRow = remember(nodes) { nodes.maxOfOrNull { it.row } ?: 13 }
+        val clearedMaxRow = remember(nodes) { nodes.filter { it.cleared }.maxOfOrNull { it.row } ?: -1 }
+        val currentStep = (clearedMaxRow + 2).coerceIn(1, maxRow + 1)
+        val nextRingTargetLv = ((player.activeRings.size + 1) * 10).coerceAtMost(90)
+        val canHuntNow = player.canUnlockNextRingSlot
+        val bottleneckBannerColor = if (canHuntNow) DungeonGoldBright else MpAzure
+
+        PixelPanel(
+            borderColor = bottleneckBannerColor.copy(alpha = 0.75f),
+            backgroundColor = DungeonStoneDark,
+            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "本章历练进度：第 $currentStep/${maxRow + 1} 层",
+                    color = ParchmentWhite,
+                    fontSize = 11.sp,
+                    fontFamily = PixelMonoFont,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = when {
+                        player.activeRings.size >= 9 -> "✦ 九环圆满 · 准备神考"
+                        canHuntNow -> "✦ 已达瓶颈！击败魂兽凝结第${player.activeRings.size + 1}环"
+                        else -> "距第${player.activeRings.size + 1}环还差 ${(nextRingTargetLv - player.level).coerceAtLeast(1)} 级"
+                    },
+                    color = bottleneckBannerColor,
+                    fontSize = 10.sp,
+                    fontFamily = PixelMonoFont,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("◀ 左路·血战猎环（高经验/速破境）", color = ElemFire.copy(alpha = 0.90f), fontSize = 9.sp, fontFamily = PixelMonoFont)
+                Text("右路·奇遇灵脉（续航/仙草黑市）▶", color = ElemIce.copy(alpha = 0.90f), fontSize = 9.sp, fontFamily = PixelMonoFont)
+            }
+        }
+
+        // Dynamic 14-row Structured Route Map (Top = Boss, Bottom = Entry)
+        val rows = remember(maxRow) { (maxRow downTo 0).toList() }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -385,7 +432,7 @@ private fun DungeonMapTab(
             Canvas(modifier = Modifier.matchParentSize()) {
                 val centerX = size.width / 2f
                 drawLine(
-                    color = DungeonGold.copy(alpha = 0.30f),
+                    color = DungeonGold.copy(alpha = 0.25f),
                     start = Offset(centerX, 26.dp.toPx()),
                     end = Offset(centerX, size.height - 26.dp.toPx()),
                     strokeWidth = 2.dp.toPx(),
@@ -395,22 +442,32 @@ private fun DungeonMapTab(
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 rows.forEach { rowIdx ->
                     val rowNodes = nodes.filter { it.row == rowIdx }.sortedBy { it.col }
+                    val rowIsReachable = rowNodes.any { it.id in reachableIds }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Crisp step index pill on the left
+                        Text(
+                            text = "${rowIdx + 1}",
+                            color = if (rowIsReachable) DungeonGoldBright else ParchmentMuted.copy(alpha = 0.6f),
+                            fontSize = 10.sp,
+                            fontFamily = PixelMonoFont,
+                            fontWeight = if (rowIsReachable) FontWeight.ExtraBold else FontWeight.Normal,
+                            modifier = Modifier.width(18.dp)
+                        )
                         rowNodes.forEach { node ->
                             val isReachable = node.id in reachableIds
                             val nodeBorder = when {
-                                node.cleared -> DungeonBorderDim.copy(alpha = 0.45f)
+                                node.cleared -> DungeonBorderDim.copy(alpha = 0.38f)
                                 isReachable -> DungeonGoldBright
                                 node.type == NodeType.BOSS -> DangerRed
-                                else -> DungeonBorderDim.copy(alpha = 0.7f)
+                                else -> DungeonBorderDim.copy(alpha = 0.65f)
                             }
                             val nodeBg = when {
                                 node.cleared -> Color(0xFF131930)
@@ -442,22 +499,22 @@ private fun DungeonMapTab(
                             }
 
                             val nodeWidthMod = if (rowNodes.size == 1) {
-                                Modifier.fillMaxWidth(0.62f)
+                                Modifier.weight(1f).padding(horizontal = 24.dp)
                             } else {
                                 Modifier.weight(1f)
                             }
                             Column(
                                 modifier = nodeWidthMod
-                                    .defaultMinSize(minHeight = 62.dp)
+                                    .defaultMinSize(minHeight = 58.dp)
                                     .testTag("dungeon_node_${node.id}")
                                     .pixelFrame(backgroundColor = nodeBg, borderColor = nodeBorder, cornerRadius = 11.dp)
                                     .clickable(enabled = isReachable) { onEnterNode(node.id) }
-                                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (node.cleared) Icons.Default.CheckCircle else nodeIcon,
