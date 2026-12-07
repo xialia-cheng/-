@@ -13,45 +13,53 @@ enum class GameDifficulty(
     val suddenEncounterChance: Float,
     val backlashMult: Float,
     val healMult: Float,
+    val expMult: Float,
+    val goldMult: Float,
     val divinityMult: Float,
     val accentColor: Color
 ) {
     NORMAL(
         displayName = "历练 · 普通",
         badge = "普通",
-        description = "标准斗罗历练节奏，正负面随机事件各占50%，适合完整体验成神之路。",
-        enemyHpMult = 1.0f,
-        enemyAtkMult = 1.0f,
+        description = "标准斗罗历练节奏，14层深度路径稳步破境，适合完整体验成神之路。",
+        enemyHpMult = 1.00f,
+        enemyAtkMult = 1.00f,
         negEventWeight = 0.50f,
-        suddenEncounterChance = 0.24f,
-        backlashMult = 1.0f,
-        healMult = 1.0f,
+        suddenEncounterChance = 0.08f,
+        backlashMult = 1.00f,
+        healMult = 1.00f,
+        expMult = 1.00f,
+        goldMult = 1.00f,
         divinityMult = 1.0f,
         accentColor = HpGreen
     ),
     HARD(
         displayName = "血斗 · 困难",
         badge = "困难",
-        description = "魂兽体魄+32%、攻击+24%，突发奇遇/险境更频密且反噬加重，神格点 ×1.5。",
-        enemyHpMult = 1.32f,
-        enemyAtkMult = 1.24f,
+        description = "魂兽体魄+18%、攻击+12%（前两章柔化过渡），享经验+15%、金币+20%与神格点×1.5！",
+        enemyHpMult = 1.18f,
+        enemyAtkMult = 1.12f,
         negEventWeight = 0.50f,
-        suddenEncounterChance = 0.34f,
-        backlashMult = 1.25f,
-        healMult = 0.88f,
+        suddenEncounterChance = 0.12f,
+        backlashMult = 1.12f,
+        healMult = 0.94f,
+        expMult = 1.15f,
+        goldMult = 1.20f,
         divinityMult = 1.5f,
         accentColor = ElemFire
     ),
     SHURA(
         displayName = "修罗 · 炼狱",
         badge = "修罗",
-        description = "杀气滔天：魂兽体魄+68%、攻击+48%，回复受限且反噬剧烈，神格点 ×2.2！",
-        enemyHpMult = 1.68f,
-        enemyAtkMult = 1.48f,
+        description = "魂兽体魄+38%、攻击+24%（前两章柔化过渡），享经验+30%、金币+40%与神格点×2.2！",
+        enemyHpMult = 1.38f,
+        enemyAtkMult = 1.24f,
         negEventWeight = 0.50f,
-        suddenEncounterChance = 0.44f,
-        backlashMult = 1.50f,
-        healMult = 0.78f,
+        suddenEncounterChance = 0.16f,
+        backlashMult = 1.25f,
+        healMult = 0.88f,
+        expMult = 1.30f,
+        goldMult = 1.40f,
         divinityMult = 2.2f,
         accentColor = RingCrimson
     )
@@ -442,7 +450,7 @@ data class PlayerState(
         }.toSet()
 
     val expToNextLevel: Int
-        get() = 42 + level * 22 + (level / 10) * 36
+        get() = 36 + level * 15 + (level / 10) * 22
 
     /**
      * Strict Douluo Continent canon:

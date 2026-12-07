@@ -243,9 +243,17 @@ object CombatEngine {
             RingTier.MILLION_YEAR -> 2.35f
         }
 
+        val earlyRamp = when (stageIndex) {
+            0 -> 0.50f
+            1 -> 0.75f
+            else -> 1.00f
+        }
+        val effectiveHpMult = 1f + (difficulty.enemyHpMult - 1f) * earlyRamp
+        val effectiveAtkMult = 1f + (difficulty.enemyAtkMult - 1f) * earlyRamp
+
         val growth = 1f + levelBase * 0.18f + (levelBase * levelBase) * 0.0052f
-        val maxHp = (125f * growth * template.hpScale * tierHpMult * difficulty.enemyHpMult).roundToInt().coerceAtLeast(60)
-        val atk = (15f * growth * 0.64f * template.atkScale * tierAtkMult * difficulty.enemyAtkMult).roundToInt().coerceAtLeast(9)
+        val maxHp = (125f * growth * template.hpScale * tierHpMult * effectiveHpMult).roundToInt().coerceAtLeast(60)
+        val atk = (15f * growth * 0.64f * template.atkScale * tierAtkMult * effectiveAtkMult).roundToInt().coerceAtLeast(9)
         val def = (9f * growth * 0.56f * template.defScale * tierDefMult).roundToInt().coerceAtLeast(5)
         val initialShield = if (template.isBoss) (maxHp * 0.18f).roundToInt() else 0
 

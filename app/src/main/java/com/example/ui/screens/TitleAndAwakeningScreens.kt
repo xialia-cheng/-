@@ -37,9 +37,11 @@ fun TitleScreen(
     talents: ReincarnationTalents,
     isMuted: Boolean,
     isBgmEnabled: Boolean,
+    updateState: com.example.update.AppUpdateUiState = com.example.update.AppUpdateUiState(),
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
     onOpenAudioSettings: () -> Unit = {},
+    onCheckUpdate: () -> Unit = {},
     onPreviewRingSound: (RingTier) -> Unit,
     onContinue: () -> Unit,
     onNewAwakening: () -> Unit,
@@ -269,6 +271,41 @@ fun TitleScreen(
                         containerColor = DungeonStoneMid,
                         borderColor = DungeonBorderDim,
                         testTag = "save_code_btn"
+                    )
+                }
+
+                // Version badge + one-tap in-app update trigger
+                val hasNewUpdate = updateState.status == com.example.update.UpdateStatus.UPDATE_AVAILABLE ||
+                    updateState.status == com.example.update.UpdateStatus.READY_TO_INSTALL
+                val updatePillBorder = if (hasNewUpdate) HpGreen else DungeonBorderDim.copy(alpha = 0.7f)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (hasNewUpdate) Color(0xFF1A4331) else DungeonStoneDark.copy(alpha = 0.85f))
+                        .border(1.dp, updatePillBorder, RoundedCornerShape(999.dp))
+                        .clickable(onClick = onCheckUpdate)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .testTag("check_update_btn"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = if (hasNewUpdate) HpGreen else DungeonGold,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = when {
+                            hasNewUpdate -> "发现新版本 ${updateState.releaseInfo?.tagName ?: ""} · 点击立即更新"
+                            updateState.status == com.example.update.UpdateStatus.CHECKING -> "v${updateState.currentVersion} · 正在检测更新..."
+                            else -> "当前 v${updateState.currentVersion} · 检查更新"
+                        },
+                        color = if (hasNewUpdate) HpGreen else ParchmentMuted,
+                        fontSize = 10.sp,
+                        fontFamily = PixelMonoFont,
+                        fontWeight = if (hasNewUpdate) FontWeight.Bold else FontWeight.Normal
                     )
                 }
             }

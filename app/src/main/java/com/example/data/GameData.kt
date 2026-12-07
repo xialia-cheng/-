@@ -490,50 +490,54 @@ object GameData {
             else -> "深海猎皇潮"
         }
 
-        val r1Left = if (Random.nextFloat() < 0.55f) NodeType.HUNTING_GROUND else NodeType.MYSTERY_FOG
-        val r2Center = if (Random.nextFloat() < 0.55f) NodeType.SPIRIT_SPRING else NodeType.EVENT
-        val r3Right = if (Random.nextFloat() < 0.55f) NodeType.MYSTERY_FOG else NodeType.EVENT
-        val r4Left = if (Random.nextFloat() < 0.60f) NodeType.HUNTING_GROUND else NodeType.ELITE_BEAST
-        val r4Center = if (Random.nextFloat() < 0.50f) NodeType.EVENT else NodeType.SPIRIT_SPRING
-        val r5Center = if (Random.nextFloat() < 0.50f) NodeType.MYSTERY_FOG else NodeType.ELITE_BEAST
+        // Clean 14-row (0..13) 3-Act Chapter Structure with max 2 nodes per row:
+        // Left Lane (col 0): 血战猎环路 (Combats, Elites, Hunting Grounds -> fast EXP & rings)
+        // Right Lane (col 2): 奇遇灵脉路 (Lore Events, Spirit Springs, Merchants, Campfires -> sustain & relics)
+        // Key Milestones (Row 0, Row 5, Row 10, Row 12, Row 13): Single crisp convergence nodes!
+        val r4Right = if (Random.nextFloat() < 0.55f) NodeType.EVENT else NodeType.MYSTERY_FOG
+        val r7Right = if (Random.nextFloat() < 0.55f) NodeType.EVENT else NodeType.MYSTERY_FOG
+        val r9Right = if (Random.nextFloat() < 0.65f) NodeType.MERCHANT else NodeType.EVENT
 
         return listOf(
-            // Row 0: Entry frontier (3 starting options or 2 asymmetric entries)
-            DungeonNode("r0_0", 0, 0, NodeType.NORMAL_BEAST, "外林巡猎", false, listOf("r1_0", "r1_1")),
-            DungeonNode("r0_1", 0, 1, NodeType.SPIRIT_SPRING, springTitle, false, listOf("r1_0", "r1_1", "r1_2")),
-            DungeonNode("r0_2", 0, 2, NodeType.MYSTERY_FOG, "未知密径", false, listOf("r1_1", "r1_2")),
+            // === Act I: 前段历练蓄势 (Row 0..4) ===
+            DungeonNode("r0_1", 0, 1, NodeType.NORMAL_BEAST, "外林初探", false, listOf("r1_0", "r1_2")),
 
-            // Row 1: Early divergence
-            DungeonNode("r1_0", 1, 0, r1Left, if (r1Left == NodeType.HUNTING_GROUND) huntTitle else "迷雾异兆", false, listOf("r2_0", "r2_1")),
-            DungeonNode("r1_1", 1, 1, NodeType.NORMAL_BEAST, "兽群游哨", false, listOf("r2_0", "r2_1", "r2_2")),
-            DungeonNode("r1_2", 1, 2, NodeType.EVENT, "古道奇遇", false, listOf("r2_1", "r2_2")),
+            DungeonNode("r1_0", 1, 0, NodeType.NORMAL_BEAST, "血路·兽群巡哨", false, listOf("r2_0", "r2_2")),
+            DungeonNode("r1_2", 1, 2, NodeType.SPIRIT_SPRING, "灵脉·$springTitle", false, listOf("r2_2")),
 
-            // Row 2: First test & economy
-            DungeonNode("r2_0", 2, 0, NodeType.ELITE_BEAST, "精英兽穴", false, listOf("r3_0", "r3_1")),
-            DungeonNode("r2_1", 2, 1, r2Center, if (r2Center == NodeType.SPIRIT_SPRING) springTitle else "秘境残迹", false, listOf("r3_0", "r3_1", "r3_2")),
-            DungeonNode("r2_2", 2, 2, NodeType.MERCHANT, "黑市行商", false, listOf("r3_1", "r3_2")),
+            DungeonNode("r2_0", 2, 0, NodeType.NORMAL_BEAST, "血路·凶兽前哨", false, listOf("r3_0")),
+            DungeonNode("r2_2", 2, 2, NodeType.EVENT, "灵脉·古道奇遇", false, listOf("r3_0", "r3_2")),
 
-            // Row 3: Mid-chapter respite / ambush
-            DungeonNode("r3_0", 3, 0, NodeType.CAMPFIRE, "篝火驿站", false, listOf("r4_0", "r4_1")),
-            DungeonNode("r3_1", 3, 1, NodeType.NORMAL_BEAST, "幽谷试锋", false, listOf("r4_0", "r4_1", "r4_2")),
-            DungeonNode("r3_2", 3, 2, r3Right, if (r3Right == NodeType.MYSTERY_FOG) "暗影迷阵" else "宗门秘闻", false, listOf("r4_1", "r4_2")),
+            DungeonNode("r3_0", 3, 0, NodeType.ELITE_BEAST, "血路·精英兽穴", false, listOf("r4_0")),
+            DungeonNode("r3_2", 3, 2, NodeType.MERCHANT, "灵脉·黑市行商", false, listOf("r4_2")),
 
-            // Row 4: Escalation & targeted hunting
-            DungeonNode("r4_0", 4, 0, r4Left, if (r4Left == NodeType.HUNTING_GROUND) huntTitle else "凶兽巢窟", false, listOf("r5_0", "r5_1")),
-            DungeonNode("r4_1", 4, 1, r4Center, if (r4Center == NodeType.SPIRIT_SPRING) springTitle else "灵脉秘境", false, listOf("r5_0", "r5_1", "r5_2")),
-            DungeonNode("r4_2", 4, 2, NodeType.ELITE_BEAST, "霸主哨岗", false, listOf("r5_1", "r5_2")),
+            DungeonNode("r4_0", 4, 0, NodeType.NORMAL_BEAST, "血路·密林死斗", false, listOf("r5_1")),
+            DungeonNode("r4_2", 4, 2, r4Right, if (r4Right == NodeType.EVENT) "灵脉·宗门秘闻" else "灵脉·暗影迷雾", false, listOf("r5_1")),
 
-            // Row 5: Deep gauntlet
-            DungeonNode("r5_0", 5, 0, NodeType.NORMAL_BEAST, "核心血路", false, listOf("r6_0")),
-            DungeonNode("r5_1", 5, 1, r5Center, if (r5Center == NodeType.MYSTERY_FOG) "命运迷雾" else "绝境强敌", false, listOf("r6_0", "r6_1")),
-            DungeonNode("r5_2", 5, 2, NodeType.HUNTING_GROUND, "决战猎魂林", false, listOf("r6_1")),
+            // === Act II: 中盘破境枢纽与深林推进 (Row 5..9) ===
+            DungeonNode("r5_1", 5, 1, NodeType.HUNTING_GROUND, "破境枢纽·$huntTitle", false, listOf("r6_0", "r6_2")),
 
-            // Row 6: Pre-Boss preparation
-            DungeonNode("r6_0", 6, 0, NodeType.CAMPFIRE, "决战营地", false, listOf("r7_1")),
-            DungeonNode("r6_1", 6, 2, NodeType.MERCHANT, "秘宝黑市", false, listOf("r7_1")),
+            DungeonNode("r6_0", 6, 0, NodeType.NORMAL_BEAST, "血路·深林猛兽", false, listOf("r7_0")),
+            DungeonNode("r6_2", 6, 2, NodeType.SPIRIT_SPRING, "灵脉·$springTitle", false, listOf("r7_0", "r7_2")),
 
-            // Row 7: Chapter Boss
-            DungeonNode("r7_1", 7, 1, NodeType.BOSS, stage.bossName, false, emptyList())
+            DungeonNode("r7_0", 7, 0, NodeType.ELITE_BEAST, "血路·霸主哨岗", false, listOf("r8_0")),
+            DungeonNode("r7_2", 7, 2, r7Right, if (r7Right == NodeType.EVENT) "灵脉·秘境残迹" else "灵脉·未知迷阵", false, listOf("r8_2")),
+
+            DungeonNode("r8_0", 8, 0, NodeType.NORMAL_BEAST, "血路·核心狩猎", false, listOf("r9_0", "r9_2")),
+            DungeonNode("r8_2", 8, 2, NodeType.CAMPFIRE, "灵脉·中继篝火", false, listOf("r9_2")),
+
+            DungeonNode("r9_0", 9, 0, NodeType.ELITE_BEAST, "血路·兽王亲卫", false, listOf("r10_1")),
+            DungeonNode("r9_2", 9, 2, r9Right, if (r9Right == NodeType.MERCHANT) "灵脉·秘宝黑市" else "灵脉·绝世机缘", false, listOf("r10_1")),
+
+            // === Act III: 终章破境冲刺与守关 Boss (Row 10..13) ===
+            DungeonNode("r10_1", 10, 1, NodeType.HUNTING_GROUND, "决战前哨·$huntTitle", false, listOf("r11_0", "r11_2")),
+
+            DungeonNode("r11_0", 11, 0, NodeType.ELITE_BEAST, "血路·最终试锋", false, listOf("r12_1")),
+            DungeonNode("r11_2", 11, 2, NodeType.SPIRIT_SPRING, "灵脉·战前悟道", false, listOf("r12_1")),
+
+            DungeonNode("r12_1", 12, 1, NodeType.CAMPFIRE, "决战营地", false, listOf("r13_1")),
+
+            DungeonNode("r13_1", 13, 1, NodeType.BOSS, stage.bossName, false, emptyList())
         )
     }
 

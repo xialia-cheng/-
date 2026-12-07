@@ -10,6 +10,9 @@ import com.example.data.GameData
 import com.example.data.SaveStorage
 import com.example.engine.*
 import com.example.model.*
+import com.example.update.AppUpdateManager
+import com.example.update.AppUpdateUiState
+import com.example.update.UpdateStatus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -29,6 +33,7 @@ data class UiState(
     val bgmVolume: Float = 0.75f,
     val sfxVolume: Float = 0.90f,
     val audioStyle: AudioStyle = AudioStyle.XIANXIA_HYBRID,
+    val updateState: AppUpdateUiState = AppUpdateUiState(),
     val hasSavedRun: Boolean = false,
     val talents: ReincarnationTalents = ReincarnationTalents(),
     val player: PlayerState = PlayerState(),
@@ -58,14 +63,16 @@ data class UiState(
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val storage = SaveStorage(application.applicationContext)
-    val audio = ChiptuneAudioEngine(application.applicationContext)
+    private val appContext = application.applicationContext
+    private val storage = SaveStorage(appContext)
+    val audio = ChiptuneAudioEngine(appContext)
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     private var vfxSeq = 1L
     private var enemyTurnJob: Job? = null
+    private var updateJob: Job? = null
 
     init {
         val loadedTalents = storage.loadTalents()
@@ -74,6 +81,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val storedAudio = storage.loadAudioSettings()
         val restoredStyle = runCatching { AudioStyle.valueOf(storedAudio.styleName) }
             .getOrDefault(AudioStyle.XIANXIA_HYBRID)
+        val installedVersion = AppUpdateManager.getInstalledVersionName(appContext)
 
         audio.bgmVolume = storedAudio.bgmVolume
         audio.sfxVolume = storedAudio.sfxVolume
@@ -88,6 +96,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 bgmVolume = storedAudio.bgmVolume,
                 sfxVolume = storedAudio.sfxVolume,
                 audioStyle = restoredStyle,
+                updateState = AppUpdateUiState(currentVersion = installedVersion),
                 talents = loadedTalents,
                 hasSavedRun = hasRun && loadedPlayer != null,
                 player = loadedPlayer ?: PlayerState()
@@ -110,12 +119,180 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         audio.startBgm()
+        // Silent background auto-update check on launch
+        checkForAppUpdates(silent = true)
     }
 
     override fun onCleared() {
         super.onCleared()
         enemyTurnJob?.cancel()
+        updateJob?.cancel()
         audio.release()
+    }
+
+    fun checkForAppUpdates(silent: Boolean = false) {
+        val curStatus = _uiState.value.updateState.status
+        if (curStatus == UpdateStatus.CHECKING || curStatus == UpdateStatus.DOWNLOADING) {
+            if (!silent) {
+                _uiState.update { it.copy(updateState = it.updateState.copy(showDialog = true)) }
+            }
+            return
+        }
+        if (!silent) audio.playUiTap()
+        val currentVer = _uiState.value.updateState.currentVersion
+        _uiState.update {
+            it.copy(
+                updateState = it.updateState.copy(
+                    status = UpdateStatus.CHECKING,
+                    message = "正在检测 GitHub 最新版本...",
+                    showDialog = !silent || it.updateState.showDialog
+                )
+            )
+        }
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            val res = AppUpdateManager.fetchLatestRelease()
+            res.onSuccess { info ->
+                val hasNew = AppUpdateManager.isNewerVersion(info.versionName, currentVer)
+                if (hasNew) {
+                    if (!silent) audio.playEventDiscover()
+                    _uiState.update {
+                        it.copy(
+                            updateState = it.updateState.copy(
+                                status = UpdateStatus.UPDATE_AVAILABLE,
+                                releaseInfo = info,
+                                message = "发现新版本 ${info.tagName}（当前 v$currentVer），固定签名可直接覆盖升级！",
+                                showDialog = true
+                            )
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            updateState = it.updateState.copy(
+                                status = UpdateStatus.UP_TO_DATE,
+                                releaseInfo = info,
+                                message = "当前已是最新版本 v$currentVer",
+                                showDialog = !silent
+                            )
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        updateState = it.updateState.copy(
+                            status = if (silent) UpdateStatus.IDLE else UpdateStatus.ERROR,
+                            message = if (silent) null else "检测更新失败：${err.message ?: "请检查网络"}",
+                            showDialog = !silent
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun startUpdateDownload() {
+        val release = _uiState.value.updateState.releaseInfo ?: return
+        if (_uiState.value.updateState.status == UpdateStatus.DOWNLOADING) return
+        audio.playUiTap()
+        _uiState.update {
+            it.copy(
+                updateState = it.updateState.copy(
+                    status = UpdateStatus.DOWNLOADING,
+                    downloadProgress = 0f,
+                    downloadedBytes = 0L,
+                    totalBytes = release.apkSizeBytes,
+                    activeMirrorLabel = "连接镜像...",
+                    message = "正在通过国内加速镜像下载 ${release.tagName}..."
+                )
+            )
+        }
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            val res = AppUpdateManager.downloadApkWithMirrors(appContext, release) { mirror, progress, done, total ->
+                _uiState.update {
+                    it.copy(
+                        updateState = it.updateState.copy(
+                            status = UpdateStatus.DOWNLOADING,
+                            activeMirrorLabel = mirror,
+                            downloadProgress = progress,
+                            downloadedBytes = done,
+                            totalBytes = total
+                        )
+                    )
+                }
+            }
+            res.onSuccess { apkFile ->
+                audio.playLevelUp()
+                _uiState.update {
+                    it.copy(
+                        updateState = it.updateState.copy(
+                            status = UpdateStatus.READY_TO_INSTALL,
+                            downloadProgress = 1f,
+                            downloadedApkPath = apkFile.absolutePath,
+                            message = "下载完成！正在调起系统安装器..."
+                        )
+                    )
+                }
+                installDownloadedUpdate()
+            }.onFailure { err ->
+                audio.playFail()
+                _uiState.update {
+                    it.copy(
+                        updateState = it.updateState.copy(
+                            status = UpdateStatus.ERROR,
+                            message = "下载失败：${err.message ?: "网络异常"}，可点击重试或浏览器下载。"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val path = _uiState.value.updateState.downloadedApkPath ?: return
+        val file = File(path)
+        if (!file.exists()) {
+            _uiState.update {
+                it.copy(
+                    updateState = it.updateState.copy(
+                        status = UpdateStatus.UPDATE_AVAILABLE,
+                        downloadedApkPath = null,
+                        message = "安装包缓存已清理，请重新下载。"
+                    )
+                )
+            }
+            return
+        }
+        val launched = runCatching { AppUpdateManager.installDownloadedApk(appContext, file) }.getOrDefault(false)
+        if (!launched) {
+            _uiState.update {
+                it.copy(
+                    updateState = it.updateState.copy(
+                        message = "请在系统设置中允许【安装未知应用】，授权后返回再点「立即安装」。"
+                    )
+                )
+            }
+        }
+    }
+
+    fun openUpdateInBrowser() {
+        val release = _uiState.value.updateState.releaseInfo ?: return
+        AppUpdateManager.openReleaseInBrowser(appContext, release)
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(updateState = it.updateState.copy(showDialog = false)) }
+    }
+
+    fun openUpdateDialog() {
+        val st = _uiState.value.updateState
+        if (st.status == UpdateStatus.IDLE || st.status == UpdateStatus.ERROR || st.status == UpdateStatus.UP_TO_DATE) {
+            checkForAppUpdates(silent = false)
+        } else {
+            _uiState.update { it.copy(updateState = it.updateState.copy(showDialog = true)) }
+        }
     }
 
     fun onAppBackground() {
@@ -333,7 +510,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val node = state.dungeonNodes.firstOrNull { it.id == nodeId } ?: return
         val player = state.player
 
-        if ((node.type == NodeType.NORMAL_BEAST || node.type == NodeType.ELITE_BEAST) && node.row >= 1) {
+        if ((node.type == NodeType.NORMAL_BEAST || node.type == NodeType.ELITE_BEAST) &&
+            node.row >= 2 &&
+            !player.isLevelLocked &&
+            !player.canUnlockNextRingSlot
+        ) {
             if (Random.nextFloat() < player.difficulty.suddenEncounterChance) {
                 val suddenEvt = GameData.generateEventForStage(
                     stageIndex = player.currentStageIndex,
@@ -466,7 +647,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         when (mode) {
             "CULTIVATE" -> {
                 audio.playLevelUp()
-                val gain = 180 + p.currentStageIndex * 95
+                val gain = ((240 + p.currentStageIndex * 360) * p.difficulty.expMult).roundToInt()
                 p = applyExpWithLevelLock(p, gain, state.talents)
                 val derived = CombatEngine.computeDerivedStats(p, state.talents)
                 p = p.copy(mp = derived.maxMp)
@@ -1454,18 +1635,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val talents = state.talents
         val maxStageIdx = GameData.dungeonStages.lastIndex
 
-        val goldGain = when {
-            enemy.template.isBoss -> 155 + p.currentStageIndex * 58
-            enemy.template.isElite -> 85 + p.currentStageIndex * 32
-            else -> 44 + p.currentStageIndex * 18
+        val baseGoldGain = when {
+            enemy.template.isBoss -> 170 + p.currentStageIndex * 65
+            enemy.template.isElite -> 95 + p.currentStageIndex * 38
+            else -> 52 + p.currentStageIndex * 22
         }
+        val goldGain = (baseGoldGain * p.difficulty.goldMult).roundToInt()
+
         val expGain = when {
-            enemy.template.isBoss -> 175 + p.currentStageIndex * 88
-            enemy.template.isElite -> 105 + p.currentStageIndex * 50
-            else -> 64 + p.currentStageIndex * 30
+            enemy.template.isBoss -> 380 + p.currentStageIndex * 540
+            enemy.template.isElite -> 250 + p.currentStageIndex * 380
+            else -> 155 + p.currentStageIndex * 255
         }
         val innateExpMult = 1f + (p.innatePower - 7).coerceAtLeast(0) * 0.14f
-        var totalExp = (expGain * innateExpMult).roundToInt()
+        var totalExp = (expGain * innateExpMult * p.difficulty.expMult).roundToInt()
 
         p = p.copy(
             gold = p.gold + goldGain,
