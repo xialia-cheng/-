@@ -488,6 +488,16 @@ fun AwakeningScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = ParchmentMuted
                         )
+                        if (soul.signatureArtName.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "特质:${soul.passiveTraitName} · 秘技:【${soul.signatureArtName}】",
+                                color = if (soul.canShatterRings) RingCrimsonGlow else soul.element.color,
+                                fontSize = 10.sp,
+                                fontFamily = PixelMonoFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     if (isSelected) {
                         Icon(

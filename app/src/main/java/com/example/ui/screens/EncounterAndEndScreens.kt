@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.GameData
 import com.example.engine.CombatEngine
 import com.example.model.*
 import com.example.ui.components.*
@@ -40,13 +42,11 @@ fun RingAbsorbScreen(
     onDiscard: () -> Unit
 ) {
     val tier = RingTier.fromYears(drop.years)
-    val canAppendNew = player.activeRings.size < 9
-    var selectedSlot by remember {
-        mutableIntStateOf(if (canAppendNew) player.activeRings.size else 0)
-    }
+    val slotIdx = player.activeRings.size.coerceIn(0, 8)
+    val canAbsorb = player.canUnlockNextRingSlot
 
-    val safeLimit = player.safeAbsorptionLimit(selectedSlot)
-    val successRate = CombatEngine.calculateAbsorptionSuccessRate(player, drop.years, selectedSlot, drop.isSacrifice)
+    val safeLimit = player.safeAbsorptionLimit(slotIdx)
+    val successRate = CombatEngine.calculateAbsorptionSuccessRate(player, drop.years, slotIdx, drop.isSacrifice)
     val rateColor = when {
         successRate >= 85 -> HpGreen
         successRate >= 55 -> DungeonGoldBright
@@ -57,7 +57,7 @@ fun RingAbsorbScreen(
     val previewRing = remember(drop) {
         SpiritRing(
             id = "preview_drop",
-            slotIndex = 0,
+            slotIndex = slotIdx,
             years = drop.years,
             element = drop.element,
             secondaryElement = drop.secondaryElement,
@@ -78,21 +78,20 @@ fun RingAbsorbScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = if (drop.isSacrifice) "十万年魂兽献祭 · 无痛锯齿红环" else "猎魂成功 · 锯齿魂环凝结",
+            text = if (drop.isSacrifice) "十万年魂兽献祭 · 无痛锯齿红环" else "破境猎魂成功 · 第${slotIdx + 1}魂环凝结",
             style = MaterialTheme.typography.titleLarge,
             color = tier.glowColor
         )
 
-        // Large interactive spinning Serrated Rune-Gear Preview (tap to audition this ring's unique sound!)
         Box(
             modifier = Modifier
-                .size(226.dp)
+                .size(216.dp)
                 .pixelFrame(backgroundColor = Color(0xFF151E3C), borderColor = tierBorder, cornerRadius = 18.dp)
                 .clickable { onPreviewRingSound(tier) },
             contentAlignment = Alignment.Center
         ) {
             SerratedGearShowcaseCanvas(
-                rings = listOf(previewRing),
+                rings = remember(previewRing) { listOf(previewRing) },
                 modifier = Modifier.fillMaxSize(),
                 highlightIndex = -1,
                 concentricMode = true
@@ -136,22 +135,26 @@ fun RingAbsorbScreen(
                 }
             }
             Spacer(Modifier.height(5.dp))
-            Text(drop.skill.description, style = MaterialTheme.typography.bodyMedium, color = ParchmentMuted)
+            Text(
+                text = "${drop.skill.description}（消耗 ${drop.skill.mpCost} MP · 品阶威力 ×${String.format(java.util.Locale.US, "%.2f", tier.skillPowerMult)}）",
+                style = MaterialTheme.typography.bodyMedium,
+                color = ParchmentMuted
+            )
             drop.bonusSkill?.let { b ->
                 Spacer(Modifier.height(5.dp))
-                Text("★ 十万年双魂技附赠：${b.name} (${b.description})", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont)
+                Text("★ 十万年双魂技附赠：${b.name} (${b.mpCost}MP · ${b.description})", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont)
             }
         }
 
-        // Over-limit Absorption Calculator Panel with visual gauge
+        // Grandmaster Theory Over-limit Absorption Calculator Panel
         PixelPanel(borderColor = rateColor, backgroundColor = DungeonStoneDark, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("目标槽位：第${selectedSlot + 1}魂环", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
-                Text("吸收成功率：$successRate%", style = MaterialTheme.typography.titleMedium, color = rateColor)
+                Text("破境槽位：第${slotIdx + 1}魂环（永久绑定）", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
+                Text("成功率：$successRate%", style = MaterialTheme.typography.titleMedium, color = rateColor)
             }
             Spacer(Modifier.height(6.dp))
             PixelSegmentedBar(
@@ -162,14 +165,14 @@ fun RingAbsorbScreen(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "当前槽位安全上限：${formatYears(safeLimit)}  |  本环年限：${formatYears(drop.years)}",
+                text = "大师理论安全上限：${formatYears(safeLimit)}  |  本环年限：${formatYears(drop.years)}",
                 color = ParchmentWhite,
                 fontSize = 11.sp,
                 fontFamily = PixelMonoFont
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = "✦ 等级体魄加成：Lv.${player.level} (×${String.format("%.2f", player.levelLimitMultiplier)}) · 魂师每升一级自动提升安全吸收上限",
+                text = "✦ 斗罗铁律：魂环吸收后永久绑定不可替换，后续可在魂环殿/灵泉以底蕴温养提升年限。",
                 color = HpGreen.copy(alpha = 0.92f),
                 fontSize = 10.sp,
                 fontFamily = PixelMonoFont
@@ -178,7 +181,7 @@ fun RingAbsorbScreen(
                 val backlashPct = (10f * player.difficulty.backlashMult).toInt()
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "⚠ 越级吸收警示：若吸收失败，魂环将碎裂消散并暂时扣除${backlashPct}%最大生命（可在营地疗伤恢复）！",
+                    text = "⚠ 越级吸收警示：若吸收失败，魂环将碎裂消散并暂时扣除${backlashPct}%最大生命（营地/灵泉疗伤可愈）！",
                     color = DangerRed,
                     fontSize = 11.sp,
                     fontFamily = PixelMonoFont
@@ -186,61 +189,9 @@ fun RingAbsorbScreen(
             }
         }
 
-        // Slot Selector (Append new slot OR overwrite existing ring to gain 20% Heritage!)
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("选择吸收 / 覆盖槽位（覆盖旧环将转化20%年限为永久底蕴）：", color = ParchmentMuted, fontSize = 11.sp, fontFamily = PixelMonoFont)
-            if (canAppendNew) {
-                val newIdx = player.activeRings.size
-                val isSel = selectedSlot == newIdx
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pixelFrame(
-                            backgroundColor = if (isSel) Color(0xFF1D4433) else DungeonStoneDark,
-                            borderColor = if (isSel) HpGreen else DungeonBorderDim.copy(alpha = 0.6f)
-                        )
-                        .clickable { selectedSlot = newIdx }
-                        .padding(11.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("+ 开启第${newIdx + 1}新魂环槽位（推荐）", color = HpGreen, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont, fontSize = 12.sp)
-                    Text("新技能", color = DungeonGoldBright, fontSize = 11.sp, fontFamily = PixelMonoFont)
-                }
-            }
-            player.activeRings.forEachIndexed { idx, oldRing ->
-                val isSel = selectedSlot == idx
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pixelFrame(
-                            backgroundColor = if (isSel) DungeonStoneLight else DungeonStoneDark,
-                            borderColor = if (isSel) DungeonGold else DungeonBorderDim.copy(alpha = 0.6f)
-                        )
-                        .clickable { selectedSlot = idx }
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "覆盖第${idx + 1}环：${oldRing.skill.name} (${formatYears(oldRing.years)})",
-                        color = ParchmentWhite,
-                        fontSize = 11.sp,
-                        fontFamily = PixelMonoFont
-                    )
-                    Text(
-                        "+${(oldRing.years * 0.2f).toInt()}年底蕴",
-                        color = DungeonGold,
-                        fontSize = 10.sp,
-                        fontFamily = PixelMonoFont
-                    )
-                }
-            }
-        }
-
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PixelButton(
-                text = "放弃 (+10%底蕴)",
+                text = "放弃 (+15%底蕴)",
                 onClick = onDiscard,
                 modifier = Modifier.weight(0.95f),
                 containerColor = DungeonStoneMid,
@@ -248,9 +199,10 @@ fun RingAbsorbScreen(
                 testTag = "discard_ring_btn"
             )
             PixelButton(
-                text = "盘膝吸收 ($successRate%)",
+                text = "盘膝破境 ($successRate%)",
                 leadingIcon = Icons.Default.AutoAwesome,
-                onClick = { onAbsorbIntoSlot(selectedSlot) },
+                onClick = { onAbsorbIntoSlot(slotIdx) },
+                enabled = canAbsorb,
                 modifier = Modifier.weight(1.05f),
                 containerColor = DungeonGoldDeep,
                 borderColor = tierBorder,
@@ -276,7 +228,7 @@ fun EventScreen(
     }
     val toneIcon = when (event.tone) {
         EventTone.FORTUNE -> Icons.Default.AutoAwesome
-        EventTone.MYSTERY -> Icons.Default.HelpOutline
+        EventTone.MYSTERY -> Icons.AutoMirrored.Filled.HelpOutline
         EventTone.CALAMITY -> Icons.Default.Warning
         EventTone.AMBUSH -> Icons.Default.Whatshot
     }
@@ -636,3 +588,165 @@ fun EndRunScreen(
         }
     }
 }
+
+@Composable
+fun SpiritSpringScreen(
+    player: PlayerState,
+    onSelectAction: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TwilightScreenBrush)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Default.Spa, contentDescription = null, tint = ElemIce, modifier = Modifier.size(56.dp))
+        Spacer(Modifier.height(10.dp))
+        Text("拟态修炼灵泉", style = MaterialTheme.typography.headlineMedium, color = ElemIce)
+        Spacer(Modifier.height(6.dp))
+        val targetTip = if (player.isLevelLocked) {
+            "当前已达 Lv.${player.level} 瓶颈！灵泉可助你淬炼吸收上限或温养已有魂环，随后猎魂破境。"
+        } else {
+            val nextCap = player.nextBreakthroughLevel
+            if (nextCap != null) "当前 Lv.${player.level}，距下一十级瓶颈（Lv.$nextCap）还差 ${(nextCap - player.level).coerceAtLeast(0)} 级。"
+            else "已齐聚九环，灵泉可进一步夯实修为与魂环年限！"
+        }
+        Text(
+            text = targetTip,
+            style = MaterialTheme.typography.bodyMedium,
+            color = ParchmentMuted,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+
+        val expGain = 180 + player.currentStageIndex * 95
+        PixelButton(
+            text = "深度冥想冲级 (+$expGain 经验 & 回满魂力)",
+            leadingIcon = Icons.Default.AutoAwesome,
+            onClick = { onSelectAction("CULTIVATE") },
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = Color(0xFF1A3A5C),
+            borderColor = MpAzure,
+            testTag = "spring_cultivate_btn"
+        )
+        Spacer(Modifier.height(10.dp))
+        PixelButton(
+            text = "灵泉洗髓淬体 (安全吸环上限+8% & 清反噬)",
+            leadingIcon = Icons.Default.Favorite,
+            onClick = { onSelectAction("TEMPER") },
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = Color(0xFF1D4D38),
+            borderColor = HpGreen,
+            testTag = "spring_temper_btn"
+        )
+        Spacer(Modifier.height(10.dp))
+        PixelButton(
+            text = if (player.activeRings.isEmpty()) "凝练灵泉精气 (+魂环底蕴)" else "灵泉温养环阵 (全魂环年限 +20%)",
+            leadingIcon = Icons.Default.Whatshot,
+            onClick = { onSelectAction("NURTURE") },
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = Color(0xFF4A2552),
+            borderColor = RingPurpleGlow,
+            testTag = "spring_nurture_btn"
+        )
+    }
+}
+
+@Composable
+fun HuntingGroundScreen(
+    player: PlayerState,
+    targets: List<EnemyTemplate>,
+    onSelectTarget: (String) -> Unit,
+    onLeave: () -> Unit
+) {
+    val soul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
+    val slotIdx = player.activeRings.size.coerceIn(0, 8)
+    val safeLimit = player.safeAbsorptionLimit(slotIdx)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TwilightScreenBrush)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("猎魂秘林 · 择兽猎环", style = MaterialTheme.typography.headlineMedium, color = DungeonGoldBright)
+        Text(
+            text = if (player.canUnlockNextRingSlot) {
+                "✦ 已解锁第${slotIdx + 1}魂环槽！大师理论安全上限约 ${formatYears(safeLimit)}，击杀下方任意魂兽即可凝结破境魂环。"
+            } else {
+                "当前处于非瓶颈期（Lv.${player.level} · 已装备 ${player.activeRings.size}/${player.maxUnlockedRingSlots} 环），猎杀魂兽将自动炼化为高额经验与魂环底蕴！"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (player.canUnlockNextRingSlot) HpGreen else ParchmentMuted
+        )
+
+        targets.forEach { tpl ->
+            val tier = RingTier.fromYears(tpl.baseYears)
+            val isAffinity = tpl.element == soul.element || tpl.secondaryElement == soul.element
+            val isOverLimit = tpl.baseYears > safeLimit
+            val borderCol = when {
+                isAffinity -> HpGreen
+                tpl.isElite -> ElemFire
+                else -> tier.primaryColor
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pixelFrame(backgroundColor = DungeonStoneMid, borderColor = borderCol, cornerRadius = 12.dp)
+                    .clickable { onSelectTarget(tpl.id) }
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ElementTag(tpl.element)
+                        tpl.secondaryElement?.let { ElementTag(it) }
+                        Text(
+                            text = tpl.name + if (tpl.isElite) " [精英]" else "",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (tpl.isElite) ElemFire else ParchmentWhite
+                        )
+                    }
+                    RingTierTag(tier, tpl.baseYears)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (isAffinity) {
+                        Text("★ 同源共鸣 +25%", color = HpGreen, fontSize = 10.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                    }
+                    if (player.canUnlockNextRingSlot) {
+                        Text(
+                            text = if (isOverLimit) "⚠ 越级高危（超过安全上限）" else "✓ 安全吸收区间",
+                            color = if (isOverLimit) DangerRed else DungeonGoldBright,
+                            fontSize = 10.sp,
+                            fontFamily = PixelMonoFont
+                        )
+                    }
+                }
+                if (tpl.introQuote.isNotBlank()) {
+                    Text(tpl.introQuote, color = ParchmentMuted, fontSize = 11.sp, fontFamily = PixelMonoFont)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        PixelButton(
+            text = "暂不猎杀，返回地图",
+            onClick = onLeave,
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = DungeonStoneDark,
+            borderColor = DungeonBorderDim
+        )
+    }
+}
+

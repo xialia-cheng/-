@@ -89,6 +89,11 @@ enum class RingTier(
     val minYears: Int,
     val maxYears: Int,
     val statBonusPct: Float,
+    val skillPowerMult: Float,
+    val effectScale: Float,
+    val extraArmorPen: Float,
+    val extraStatusChance: Float,
+    val trueDmgPct: Float,
     val primaryColor: Color,
     val edgeColor: Color,
     val glowColor: Color,
@@ -96,12 +101,12 @@ enum class RingTier(
     val baseSpinSpeed: Float,
     val isDoubleGear: Boolean = false
 ) {
-    TEN_YEAR("十年魂环", "白", 10, 99, 0.05f, RingWhite, Color(0xFFA0AEC0), RingWhiteGlow, 12, 24f),
-    HUNDRED_YEAR("百年魂环", "黄", 100, 999, 0.12f, RingYellow, Color(0xFFD69A00), RingYellowGlow, 16, 34f),
-    THOUSAND_YEAR("千年魂环", "紫", 1000, 9999, 0.25f, RingPurple, Color(0xFF6B1DB8), RingPurpleGlow, 20, 44f),
-    TEN_THOUSAND_YEAR("万年魂环", "黑", 10000, 99999, 0.45f, RingBlack, RingBlackEdge, RingBlackGlow, 24, 56f),
-    HUNDRED_THOUSAND_YEAR("十万年魂环", "红", 100000, 999999, 0.80f, RingCrimson, Color(0xFF9E001A), RingCrimsonGlow, 28, 70f, true),
-    MILLION_YEAR("百万年神环", "金", 1000000, 1999999, 1.50f, RingDivineGold, Color(0xFFFF8C00), RingDivineGlow, 36, 92f, true);
+    TEN_YEAR("十年魂环", "白", 10, 99, 0.06f, 1.00f, 1.00f, 0.00f, 0.00f, 0.00f, RingWhite, Color(0xFFA0AEC0), RingWhiteGlow, 12, 24f),
+    HUNDRED_YEAR("百年魂环", "黄", 100, 999, 0.18f, 1.35f, 1.15f, 0.03f, 0.05f, 0.00f, RingYellow, Color(0xFFD69A00), RingYellowGlow, 16, 34f),
+    THOUSAND_YEAR("千年魂环", "紫", 1000, 9999, 0.40f, 1.85f, 1.35f, 0.08f, 0.10f, 0.00f, RingPurple, Color(0xFF6B1DB8), RingPurpleGlow, 20, 44f),
+    TEN_THOUSAND_YEAR("万年魂环", "黑", 10000, 99999, 0.85f, 2.65f, 1.65f, 0.16f, 0.18f, 0.08f, RingBlack, RingBlackEdge, RingBlackGlow, 24, 56f),
+    HUNDRED_THOUSAND_YEAR("十万年魂环", "红", 100000, 999999, 1.80f, 4.10f, 2.10f, 0.26f, 0.28f, 0.15f, RingCrimson, Color(0xFF9E001A), RingCrimsonGlow, 28, 70f, true),
+    MILLION_YEAR("百万年神环", "金", 1000000, 1999999, 3.60f, 6.50f, 2.80f, 0.40f, 0.38f, 0.25f, RingDivineGold, Color(0xFFFF8C00), RingDivineGlow, 36, 92f, true);
 
     companion object {
         fun fromYears(years: Int): RingTier = when {
@@ -129,8 +134,18 @@ data class MartialSoul(
     val baseDef: Int,
     val baseSpd: Int,
     val baseCrit: Float,
-    val spriteKey: String
-)
+    val spriteKey: String,
+    val passiveTraitName: String = "",
+    val passiveTraitDesc: String = "",
+    val signatureArtName: String = "",
+    val signatureArtDesc: String = "",
+    val signatureCooldown: Int = 3,
+    val innateSkillName: String = "武魂附体",
+    val innateSkillDesc: String = "催动本命武魂凝聚基础魂力打击敌人"
+) {
+    val canShatterRings: Boolean
+        get() = id == "clear_sky_hammer"
+}
 
 enum class SkillEffectType {
     DAMAGE,
@@ -242,6 +257,8 @@ enum class NodeType(val label: String) {
     MYSTERY_FOG("迷雾"),
     CAMPFIRE("营地"),
     MERCHANT("黑市"),
+    SPIRIT_SPRING("灵泉"),
+    HUNTING_GROUND("猎魂"),
     BOSS("守关Boss"),
     GOD_TRIAL("神考试炼")
 }
@@ -314,9 +331,12 @@ data class CombatEnemy(
     val def: Int,
     val spd: Int,
     val shield: Int = 0,
+    val maxShield: Int = 0,
     val status: StatusState = StatusState(),
     val intentText: String = "蓄力扑击",
-    val turnCounter: Int = 0
+    val turnCounter: Int = 0,
+    val isChargingSpecial: Boolean = false,
+    val isEnraged: Boolean = false
 )
 
 data class PendingRingDrop(
@@ -407,7 +427,8 @@ data class PlayerState(
     val godTrialPath: GodTrialPath? = null,
     val godTrialStage: Int = 0,            // 0..9
     val ascendedGodKing: Boolean = false,
-    val phoenixRebirthUsed: Boolean = false
+    val phoenixRebirthUsed: Boolean = false,
+    val seenEventIds: Set<String> = emptySet()
 ) {
     val activeRings: List<SpiritRing>
         get() = if (usingTwinSoul && twinSoulId != null) twinRings else rings
@@ -421,14 +442,31 @@ data class PlayerState(
         }.toSet()
 
     val expToNextLevel: Int
-        get() = 46 + level * 24 + (level / 10) * 40
+        get() = 42 + level * 22 + (level / 10) * 36
 
-    /** Every 10 levels (10, 20, ..., 90) experience locks until that ring slot is filled. */
+    /**
+     * Strict Douluo Continent canon:
+     * 1-9 = 0 rings, 10-19 = max 1 ring, 20-29 = max 2 rings, ..., 90-100 = max 9 rings.
+     */
+    val maxUnlockedRingSlots: Int
+        get() = (level / 10).coerceAtMost(9)
+
+    /** True only when the currently active martial soul still has an unlocked empty ring slot. */
+    val canUnlockNextRingSlot: Boolean
+        get() = activeRings.size < maxUnlockedRingSlots
+
+    val nextBreakthroughLevel: Int?
+        get() = if (rings.size >= 9) null else ((rings.size + 1) * 10).coerceAtMost(90)
+
+    /**
+     * Every 10 levels (10, 20, ..., 90) experience locks until the primary martial soul
+     * fills that breakthrough ring slot. Switching to twin soul does not falsely lock level.
+     */
     val isLevelLocked: Boolean
-        get() = level in 10..90 && level % 10 == 0 && activeRings.size < (level / 10)
+        get() = level in 10..90 && level % 10 == 0 && rings.size < (level / 10)
 
     val requiredRingSlotForBreakthrough: Int
-        get() = (level / 10) - 1
+        get() = ((level / 10) - 1).coerceAtLeast(0)
 
     val realmTitle: String
         get() = when {
@@ -448,10 +486,15 @@ data class PlayerState(
             else -> "魂士"
         }
 
-    /** Automatic body-fortitude multiplier that scales continuously with every single level! */
+    /** Gentle body-fortitude multiplier that scales with level without breaking Grandmaster Theory. */
     val levelLimitMultiplier: Float
-        get() = 1f + (level - 1).coerceAtLeast(0) * 0.042f + (level / 10) * 0.14f
+        get() = 1f + (level - 10).coerceAtLeast(0) * 0.008f + (level / 10) * 0.05f
 
+    /**
+     * Grandmaster Yu Xiaogang's Ring Absorption Limit Theory:
+     * Slot 1: 423y, Slot 2: 764y, Slot 3: 1,760y, Slot 4: 5,000y, Slot 5: 12,000y,
+     * Slot 6: 25,000y, Slot 7: 50,000y, Slot 8: 85,000y, Slot 9: 100,000y.
+     */
     fun safeAbsorptionLimit(ringSlotIndex: Int): Int {
         val baseCurve = when (ringSlotIndex) {
             0 -> 423
@@ -462,14 +505,13 @@ data class PlayerState(
             5 -> 25_000
             6 -> 50_000
             7 -> 85_000
-            else -> 120_000
+            else -> 100_000
         }
-        // Automatic per-level body capacity + continuous level multiplier!
-        val levelFlatBonus = (level * level * 12) + (level * 28)
-        val innateMult = 1f + (innatePower - 7).coerceAtLeast(0) * 0.12f
-        val heritageMult = 1f + (heritageYears / 50_000f)
-        val totalMult = levelLimitMultiplier * innateMult * heritageMult * (1f + absorbLimitBonusPct)
-        return ((baseCurve + levelFlatBonus) * totalMult).toInt().coerceAtLeast(150)
+        val innateMult = 1f + (innatePower - 7).coerceAtLeast(0) * 0.08f
+        val spiritEyesBonus = if (activeSoulId == "spirit_eyes") 0.18f else 0f
+        val heritageMult = 1f + (heritageYears / 60_000f).coerceAtMost(0.80f)
+        val totalMult = levelLimitMultiplier * innateMult * heritageMult * (1f + absorbLimitBonusPct + spiritEyesBonus)
+        return (baseCurve * totalMult).toInt().coerceAtLeast(200)
     }
 }
 
@@ -481,6 +523,8 @@ enum class GameScreen {
     EVENT,
     CAMPFIRE,
     MERCHANT,
+    SPIRIT_SPRING,
+    HUNTING_GROUND,
     RING_ABSORB,
     GOD_TRIAL_SELECT,
     VICTORY_GOD_KING,

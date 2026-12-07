@@ -116,8 +116,16 @@ object GameEventsAndSkills {
         excludeBaseNames: Set<String> = emptySet()
     ): SpiritSkill {
         val tier = RingTier.fromYears(years)
-        val tierBonus = 1f + tier.statBonusPct * 0.65f
-        val mp = (14 + slotIndex * 4 + (if (years >= 100_000) 8 else 0)).coerceAtMost(46)
+        // Dramatic MP cost scaling by RingTier & slotIndex so high-tier ultimates demand deep MP pools
+        val mp = when (tier) {
+            RingTier.TEN_YEAR -> 18 + slotIndex * 4
+            RingTier.HUNDRED_YEAR -> 30 + slotIndex * 6
+            RingTier.THOUSAND_YEAR -> 55 + slotIndex * 10
+            RingTier.TEN_THOUSAND_YEAR -> 110 + slotIndex * 20
+            RingTier.HUNDRED_THOUSAND_YEAR -> 240 + slotIndex * 35
+            RingTier.MILLION_YEAR -> 480 + slotIndex * 50
+        }.let { if (isBonus) (it * 0.85f).toInt() else it }
+
         val prefix = when (tier) {
             RingTier.TEN_YEAR -> "初阶"
             RingTier.HUNDRED_YEAR -> "百炼"
@@ -129,23 +137,21 @@ object GameEventsAndSkills {
 
         val candidates = skillCatalog[element].orEmpty()
         val unowned = candidates.filter { it.baseName !in excludeBaseNames }
+        var actualElement = element
         val chosen = when {
             unowned.isNotEmpty() -> {
                 if (isBonus || years >= 100_000) {
-                    // Prefer higher-tier ultimate skills in the catalog for 100k+ / bonus skills
                     unowned.takeLast(2).random()
                 } else {
-                    // Prefer earlier/mid skills naturally, randomized among unowned
                     val pool = if (slotIndex <= 1 && unowned.size > 3) unowned.take(3) else unowned
                     pool.random()
                 }
             }
             else -> {
-                // Fallback if player somehow already owns all 6 skills of this exact element:
-                // Borrow an unowned skill from a resonant companion element!
-                val fallbackElem = ElementType.entries.firstOrNull { e ->
+                val fallbackElem = ElementType.entries.shuffled().firstOrNull { e ->
                     skillCatalog[e].orEmpty().any { it.baseName !in excludeBaseNames }
                 } ?: element
+                actualElement = fallbackElem
                 val fallbackPool = skillCatalog[fallbackElem].orEmpty().filter { it.baseName !in excludeBaseNames }
                 fallbackPool.randomOrNull() ?: candidates.random()
             }
@@ -156,33 +162,57 @@ object GameEventsAndSkills {
         } else {
             "${prefix}${chosen.baseName}"
         }
-        val uid = "sk_${element.name}_${slotIndex}_${years}_${if (isBonus) "b" else "a"}_${Random.nextInt(1000, 9999)}"
+        val uid = "sk_${actualElement.name}_${slotIndex}_${years}_${if (isBonus) "b" else "a"}_${Random.nextInt(1000, 9999)}"
+
+        // Dramatic tier scaling on secondary effects (shield, heal, control chance, armor pen, extra hits)
+        val scaledHitCount = if (chosen.effect == SkillEffectType.MULTI_HIT && tier.ordinal >= RingTier.THOUSAND_YEAR.ordinal) {
+            chosen.hitCount + if (tier.ordinal >= RingTier.HUNDRED_THOUSAND_YEAR.ordinal) 2 else 1
+        } else {
+            chosen.hitCount
+        }
+        val scaledStatus = if (chosen.statusChance > 0f) {
+            (chosen.statusChance + tier.extraStatusChance).coerceAtMost(0.96f)
+        } else 0f
+        val scaledShield = (chosen.shieldPct * tier.effectScale).coerceAtMost(0.65f)
+        val scaledHeal = (chosen.healPct * tier.effectScale).coerceAtMost(0.55f)
+        val scaledArmorPen = (chosen.armorPenPct + tier.extraArmorPen).coerceAtMost(0.82f)
+
         return SpiritSkill(
             id = uid,
             name = displayName,
             description = chosen.desc,
-            element = element,
-            multiplier = chosen.mult * tierBonus,
+            element = actualElement,
+            multiplier = chosen.mult, // Tier power leap is applied cleanly via CombatEngine.ringYearPowerMultiplier
             mpCost = mp,
             effectType = chosen.effect,
-            hitCount = chosen.hitCount,
-            statusChance = chosen.statusChance,
-            shieldPct = chosen.shieldPct,
-            healPct = chosen.healPct,
-            armorPenPct = chosen.armorPenPct,
+            hitCount = scaledHitCount,
+            statusChance = scaledStatus,
+            shieldPct = scaledShield,
+            healPct = scaledHeal,
+            armorPenPct = scaledArmorPen,
             baseName = chosen.baseName
         )
     }
 
     /**
-     * Generates richly written random events weighted by difficulty & whether this is an
-     * involuntary mid-journey sudden encounter ([forceSudden]).
+     * Generates richly written random events weighted by difficulty, bottleneck state,
+     * and deduplicated via [PlayerState.seenEventIds].
      */
     fun generateRandomEvent(
         stageIndex: Int,
         player: PlayerState,
         forceSudden: Boolean = false
     ): DungeonEvent {
+        fun pickUnseen(pool: List<DungeonEvent>): DungeonEvent {
+            val unseen = pool.filter { it.id !in player.seenEventIds }
+            return (if (unseen.isNotEmpty()) unseen else pool).random()
+        }
+
+        // Bottleneck-exclusive hunting encounters have a 35% chance on non-forced events
+        if (!forceSudden && (player.isLevelLocked || player.canUnlockNextRingSlot) && Random.nextFloat() < 0.35f) {
+            return pickUnseen(buildBottleneckEvents(stageIndex, player))
+        }
+
         val calamityPool = buildCalamityAndAmbushEvents(stageIndex)
         val mysteryPool = buildMysteryEvents(stageIndex)
         val fortunePool = buildFortuneEvents(stageIndex, player)
@@ -196,11 +226,38 @@ object GameEventsAndSkills {
 
         val roll = Random.nextFloat()
         return when {
-            roll < negWeight -> calamityPool.random()
-            roll < (negWeight + mysteryWeight).coerceAtMost(0.92f) -> mysteryPool.random()
-            else -> fortunePool.random()
+            roll < negWeight -> pickUnseen(calamityPool)
+            roll < (negWeight + mysteryWeight).coerceAtMost(0.92f) -> pickUnseen(mysteryPool)
+            else -> pickUnseen(fortunePool)
         }
     }
+
+    private fun buildBottleneckEvents(stageIndex: Int, player: PlayerState): List<DungeonEvent> = listOf(
+        DungeonEvent(
+            id = "bottleneck_wounded_beast",
+            title = "重伤高阶魂兽偶遇",
+            description = "正值你冲击第${player.activeRings.size + 1}魂环瓶颈之际，前方林隙中竟伏着一只刚经历族群厮杀、气息紊乱的高阶魂兽！",
+            badge = "破境 · 猎环",
+            tone = EventTone.MYSTERY,
+            flavorQuote = "“魂师破境讲究机缘——这正是千载难逢的越级良机！”",
+            options = listOf(
+                DungeonEventOption("bottleneck_hunt_wounded", "果断出手猎杀破境", "迎战该高阶魂兽（半血开局），胜则直接凝结破境魂环！", isRisky = true),
+                DungeonEventOption("bottleneck_spare_wounded", "仁心留情助其包扎", "获赠魂兽遗留底蕴 +${450 + stageIndex * 600}年与少量金魂币")
+            )
+        ),
+        DungeonEvent(
+            id = "bottleneck_hunting_squad",
+            title = "猎魂小队定向围猎",
+            description = "一支经验老道的猎魂佣兵队认出了你的武魂气息，提出只要分润少许金魂币，便带你精准围猎一只本源同属性魂兽。",
+            badge = "破境 · 同源",
+            tone = EventTone.FORTUNE,
+            flavorQuote = "“同属性本源魂环可享 +25% 魂技共鸣，这笔买卖绝不亏！”",
+            options = listOf(
+                DungeonEventOption("bottleneck_hire_squad", "支付 65 金魂币组队围猎", "立即遭遇与当前武魂同属性的魂兽，胜则凝结本源破境环！"),
+                DungeonEventOption("bottleneck_decline_squad", "婉拒同行独自寻觅", "回复 20% 魂力并获得少许修炼经验")
+            )
+        )
+    )
 
     private fun buildCalamityAndAmbushEvents(stageIndex: Int): List<DungeonEvent> = listOf(
         DungeonEvent(
@@ -497,8 +554,172 @@ object GameEventsAndSkills {
                 tone = EventTone.FORTUNE,
                 flavorQuote = "“若有来世……愿不再为魂兽，与你共看人间星河。”",
                 options = listOf(
-                    DungeonEventOption("accept_sacrifice", "含泪承接十万年无痛献祭", "100%必成获得十万年双魂技猩红锯齿魂环！"),
-                    DungeonEventOption("save_beast", "散尽半数魂力护其生机放行", "获赠十万年魂骨1件 + 280金魂币")
+                    DungeonEventOption("accept_sacrifice", "含泪承接十万年无痛献祭", "若当前有未满空槽则100%必成十万年红环，否则化为巨额底蕴！"),
+                    DungeonEventOption("save_beast", "散尽半数魂力护其生机放行", "消耗50%当前魂力，获赠十万年魂骨1件 + 280金魂币")
+                )
+            )
+        }
+
+        if (stageIndex in 0..1) {
+            pool += DungeonEvent(
+                id = "spirit_hall_cert",
+                title = "武魂殿魂师认证",
+                description = "武魂分殿执事素云涛认出了你的魂力波动，邀请你进行魂师等级认证并按境界领取大陆补贴金魂币。",
+                badge = "武魂分殿",
+                tone = EventTone.FORTUNE,
+                flavorQuote = "“大魂师每月十枚金魂币，魂尊更是百枚——绝不虚言！”",
+                options = listOf(
+                    DungeonEventOption("cert_register", "登记认证领取补贴", "按当前等级领取 +${70 + player.level * 5} 金魂币与修炼心得"),
+                    DungeonEventOption("cert_refuse", "低调婉拒隐藏锋芒", "不入武魂殿名册，静心沉淀底蕴 +${300 + stageIndex * 400}年")
+                )
+            )
+            pool += DungeonEvent(
+                id = "shrek_exam",
+                title = "史莱克怪物学院考核",
+                description = "村口破旧木牌写着“只收怪物，不收普通人”。不动明王赵无极双臂环胸，笑吟吟地示意你接他一炷香试炼。",
+                badge = "史莱克 · 考核",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“小怪物，只要能在老夫手下撑住，便破格录取你！”",
+                options = listOf(
+                    DungeonEventOption("shrek_fight", "正面迎战不动明王分影", "触发精英考验战，胜则大幅提升修为与战利品！", isRisky = true),
+                    DungeonEventOption("shrek_outsmart", "以巧破力巧妙周旋", "消耗20%当前魂力，获得海量修炼经验与安全吸收上限+6%")
+                )
+            )
+        }
+
+        if (stageIndex in 0..2) {
+            pool += DungeonEvent(
+                id = "flender_pawnshop",
+                title = "弗兰德的“奇珍”杂货铺",
+                description = "戴着圆框眼镜的猫鹰魂圣搓着手推销角落里沾灰的古木匣：“看你骨骼惊奇，只要95金魂币，买不了吃亏！”",
+                badge = "奸商 · 淘宝",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“这可是当年黄金铁三角走南闯北留下的宝贝！”",
+                options = listOf(
+                    DungeonEventOption("flender_buy", "花 95 金魂币买下古匣", "60%概率开出高年份魂骨或+20%吸环上限，40%只开出2根香肠", isRisky = true),
+                    DungeonEventOption("flender_haggle", "犀利砍价套取修炼情报", "不花一分钱，白嫖修炼经验并回复 25% 魂力")
+                )
+            )
+        }
+
+        if (stageIndex in 1..2) {
+            pool += DungeonEvent(
+                id = "soto_arena_bet",
+                title = "索托大斗魂场连胜盘口",
+                description = "斗魂场霓虹高悬，主持人高喊着五连胜擂主的赔率。你可以押上赌注亲自登台夺魁，或在观战席细品魂技破绽。",
+                badge = "大斗魂场",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“生死勿论，胜者通吃双倍赏金！”",
+                options = listOf(
+                    DungeonEventOption("soto_bet_fight", "押 80 金魂币登台打擂", "迎战斗魂精英，胜后额外获 +220 金魂币与高额经验！", isRisky = true),
+                    DungeonEventOption("soto_spectate", "观战席复盘魂技破绽", "永久提升暴击率 +2% 并获得大量经验")
+                )
+            )
+        }
+
+        if (stageIndex in 2..4) {
+            pool += DungeonEvent(
+                id = "dugu_bo_herb_garden",
+                title = "独孤博药圃 · 绝世仙草三选一",
+                description = "毒斗罗暂离冰火两仪眼，药圃中三株散发冲天灵气的仙品药草正值花期，可惜灵力排斥只能择一服下！",
+                badge = "绝世仙品",
+                tone = EventTone.FORTUNE,
+                flavorQuote = "“绮罗郁金、望穿秋水、八角玄冰……得其一便足可改命！”",
+                options = listOf(
+                    DungeonEventOption("herb_tulip", "服下【绮罗郁金香】", "武魂品质跃升：永久攻击+14、防御+8、魂力上限+90"),
+                    DungeonEventOption("herb_water", "服下【望穿秋水露】", "洞察破绽：永久暴击率+6%、速度+6、经验大幅增长"),
+                    DungeonEventOption("herb_icefire", "服下【冰火仙品】", "冰火炼体：解锁冰火调和，安全吸收上限+22%且回满状态")
+                )
+            )
+            pool += DungeonEvent(
+                id = "gengxin_blacksmith",
+                title = "庚辛城神匠铁匠协会",
+                description = "金属之都炉火冲天，神匠楼高门下弟子正在淬炼深海沉银与秘银护甲，邀你协助以魂力催火。",
+                badge = "庚辛 · 神锻",
+                tone = EventTone.FORTUNE,
+                flavorQuote = "“好铁需经千锤百炼，魂师亦然。”",
+                options = listOf(
+                    DungeonEventOption("gengxin_forge", "支付 110 金魂币定制暗器护甲", "永久攻击+12、防御+12，并获赠2根恢复香肠"),
+                    DungeonEventOption("gengxin_assist", "以自身魂力协助锻造", "消耗30%当前魂力，换取安全吸收上限+12%与海量经验")
+                )
+            )
+            pool += DungeonEvent(
+                id = "spirit_hall_patrol",
+                title = "武魂殿巡查骑士团",
+                description = "一队身披金纹重甲的圣殿骑士截断了峡谷去路，领队魂圣目光如电，正逐一盘查过往魂师的武魂出身。",
+                badge = "圣殿 · 盘查",
+                tone = EventTone.CALAMITY,
+                flavorQuote = "“凡上三宗与可疑散修，一律押回武魂城审讯！”",
+                options = listOf(
+                    DungeonEventOption("patrol_bribe", "递上 90 金魂币打点放行", "平安离开，避免无谓血战"),
+                    DungeonEventOption("patrol_stealth", "屏息绕行悬崖险道", "消耗25%当前魂力与10%生命，顺带发现一处灵髓获底蕴"),
+                    DungeonEventOption("patrol_fight", "亮出武魂强行杀出重围", "迎战精英骑士，胜则夺取丰厚金魂币与魂骨几率！", isRisky = true)
+                )
+            )
+        }
+
+        if (stageIndex in 4..5) {
+            pool += DungeonEvent(
+                id = "slaughter_bloody_mary",
+                title = "杀戮之王的血腥玛丽",
+                description = "暗红高脚杯中晃动着散发致命诱惑的“黄泉露”。饮下它可令杀气暴涨，但也会侵蚀神智与经脉。",
+                badge = "杀戮之都",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“欢迎来到堕落的乐园——喝下它，或者成为别人的养料。”",
+                options = listOf(
+                    DungeonEventOption("mary_drink", "一饮而尽汲取杀气", "永久攻击+22、暴击+4%，但承受12%生命反噬", isRisky = true),
+                    DungeonEventOption("mary_refuse", "倾杯明志坚守本心", "彻底净化当前所有反噬并回复全部生命与魂力")
+                )
+            )
+            pool += DungeonEvent(
+                id = "hell_arena_gamble",
+                title = "地狱杀戮场十连斩赌局",
+                description = "腥风血雨的圆形斗场内，一名疯魔魂斗罗正在叫嚣十连胜。踏入场中不是生便是死，但胜者将汲取滔天杀意！",
+                badge = "地狱杀戮场",
+                tone = EventTone.AMBUSH,
+                flavorQuote = "“九十九胜之后，便是地狱路的入口！”",
+                options = listOf(
+                    DungeonEventOption("hell_enter", "踏入杀戮场决一死战", "迎战杀戮精英，胜则获+260金魂币与海量经验！", isRisky = true),
+                    DungeonEventOption("hell_scavenge", "趁乱在场外拾荒战利品", "安全获得 +110 金魂币与 1 根恢复香肠")
+                )
+            )
+            pool += DungeonEvent(
+                id = "ditian_dragon_pressure",
+                title = "星斗兽神 · 帝天龙威降临",
+                description = "黑金巨龙的虚影掠过生命之湖苍穹，八十万年凶兽之首的无上龙威瞬间压得方圆百里魂兽匍匐颤栗！",
+                badge = "兽神 · 龙威",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“人类，能在吾之龙威下站着不倒，便饶你不死。”",
+                options = listOf(
+                    DungeonEventOption("ditian_endure", "咬牙盘膝硬抗龙威悟道", "损失25%当前生命，但安全吸收上限+20%、底蕴+8000年！", isRisky = true),
+                    DungeonEventOption("ditian_bow", "收起杀意屏息敬畏退避", "全身而退，感悟森罗法则获得大量修炼经验")
+                )
+            )
+        }
+
+        if (stageIndex >= 5) {
+            pool += DungeonEvent(
+                id = "bosaixi_sea_light",
+                title = "波赛西 · 海神之光阶梯",
+                description = "大祭司波赛西立于九天霓虹之下，金色海神之光倾泻如瀑。顶着威压登阶可大幅淬炼魂环年限！",
+                badge = "海神之光",
+                tone = EventTone.FORTUNE,
+                flavorQuote = "“穿过海神之光，你的魂环将沾染神界气息。”",
+                options = listOf(
+                    DungeonEventOption("bosaixi_climb", "顶压登阶淬炼全部魂环", "损失15%生命，全魂环年限暴涨+12%且获海量经验！", isRisky = true),
+                    DungeonEventOption("bosaixi_bless", "沐浴圣光疗伤净体", "清除所有反噬并回满生命与魂力")
+                )
+            )
+            pool += DungeonEvent(
+                id = "tangchen_asura_stele",
+                title = "唐晨 · 修罗传承残碑",
+                description = "血色古碑矗立于潮汐绝壁之上，残留着初代昊天斗罗唐晨一缕不灭修罗剑意，凌厉锋芒直刺灵魂！",
+                badge = "修罗 · 残碑",
+                tone = EventTone.FORTUNE,
+                flavorQuote = "“杀戮并非沉沦，以剑心御杀气，方可破境成神！”",
+                options = listOf(
+                    DungeonEventOption("tangchen_accept", "引修罗剑意入体洗礼", "损失18%生命，永久攻击+28、暴击率+5%", isRisky = true),
+                    DungeonEventOption("tangchen_meditate", "碑前静坐参悟神级魂力", "魂力上限+240并获得海量修炼经验")
                 )
             )
         }
