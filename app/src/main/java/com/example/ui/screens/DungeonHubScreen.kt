@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -46,6 +47,7 @@ fun DungeonHubScreen(
     onEnterNode: (String) -> Unit,
     onEnterGodTrials: () -> Unit,
     onToggleTwinSoul: () -> Unit,
+    onNurtureRing: (Int) -> Unit = {},
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
     onPreviewRingSound: (RingTier) -> Unit,
@@ -242,6 +244,7 @@ fun DungeonHubScreen(
                 HubTab.RINGS -> RingHallTab(
                     player = player,
                     onToggleTwinSoul = onToggleTwinSoul,
+                    onNurtureRing = onNurtureRing,
                     onPreviewRingSound = onPreviewRingSound
                 )
                 HubTab.BONES -> SpiritBonesTab(player = player)
@@ -416,6 +419,8 @@ private fun DungeonMapTab(
                             val typeColor = when (node.type) {
                                 NodeType.BOSS -> DangerRed
                                 NodeType.ELITE_BEAST -> ElemFire
+                                NodeType.HUNTING_GROUND -> DungeonGoldBright
+                                NodeType.SPIRIT_SPRING -> ElemIce
                                 NodeType.EVENT -> ElemThunder
                                 NodeType.MYSTERY_FOG -> ElemPoison
                                 NodeType.CAMPFIRE -> HpGreen
@@ -425,8 +430,10 @@ private fun DungeonMapTab(
                             val nodeIcon = when (node.type) {
                                 NodeType.BOSS -> Icons.Default.Whatshot
                                 NodeType.ELITE_BEAST -> Icons.Default.Star
+                                NodeType.HUNTING_GROUND -> Icons.Default.GpsFixed
+                                NodeType.SPIRIT_SPRING -> Icons.Default.Spa
                                 NodeType.EVENT -> Icons.Default.AutoAwesome
-                                NodeType.MYSTERY_FOG -> Icons.Default.HelpOutline
+                                NodeType.MYSTERY_FOG -> Icons.AutoMirrored.Filled.HelpOutline
                                 NodeType.CAMPFIRE -> Icons.Default.LocalFireDepartment
                                 NodeType.MERCHANT -> Icons.Default.Storefront
                                 else -> Icons.Default.Pets
@@ -497,9 +504,10 @@ private fun DungeonMapTab(
 private fun RingHallTab(
     player: PlayerState,
     onToggleTwinSoul: () -> Unit,
+    onNurtureRing: (Int) -> Unit,
     onPreviewRingSound: (RingTier) -> Unit
 ) {
-    var selectedIdx by remember { mutableIntStateOf(0) }
+    var selectedIdx by remember(player.activeSoulId) { mutableIntStateOf(0) }
     var concentricView by remember { mutableStateOf(false) }
 
     Column(
@@ -567,12 +575,16 @@ private fun RingHallTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "已装备 ${player.activeRings.size}/9 环  |  底蕴:${formatYears(player.heritageYears)}  ·  点击魂环试听音效",
+                    text = "魂环 ${player.activeRings.size}/${player.maxUnlockedRingSlots}(上限9) | 底蕴:${formatYears(player.heritageYears)}",
                     color = ParchmentMuted,
                     fontSize = 10.sp,
-                    fontFamily = PixelMonoFont
+                    fontFamily = PixelMonoFont,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 if (player.twinSoulId != null) {
+                    Spacer(Modifier.width(6.dp))
                     PixelButton(
                         text = "切换双生武魂",
                         onClick = onToggleTwinSoul,
@@ -584,14 +596,33 @@ private fun RingHallTab(
             }
         }
 
-        // Detailed Equipped Rings List (Tap any ring to highlight & play its unique tier resonance sound!)
+        // Detailed Equipped Rings List (Tap to preview sound; tap "温养" to spend heritageYears!)
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(player.activeRings.indices.toList()) { idx ->
+            if (player.activeRings.isEmpty()) {
+                item(key = "empty_rings_hint") {
+                    PixelPanel(borderColor = DungeonGold.copy(alpha = 0.7f), backgroundColor = DungeonStoneDark) {
+                        Text(
+                            text = "尚未凝聚魂环（0环魂士）",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DungeonGoldBright
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "按斗罗大陆铁律：修炼至 10 级瓶颈后，前往猎魂森林击杀魂兽即可吸收第 1 枚魂环并晋升魂师！",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ParchmentMuted
+                        )
+                    }
+                }
+            }
+            items(player.activeRings.indices.toList(), key = { idx -> player.activeRings[idx].id }) { idx ->
                 val ring = player.activeRings[idx]
                 val isSelected = idx == selectedIdx
+                val nurtureCost = (ring.years * 0.25f).toInt().coerceIn(200, 15_000)
+                val canNurture = player.heritageYears >= nurtureCost && ring.years < 1_500_000
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -622,7 +653,10 @@ private fun RingHallTab(
                             Text(
                                 text = "第${idx + 1}环 · ${ring.skill.name}",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = ring.tier.glowColor
+                                color = ring.tier.glowColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             ElementTag(ring.element)
                         }
@@ -640,12 +674,30 @@ private fun RingHallTab(
                             Text("★ 十万年双魂技：${b.name}", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = "试听魂环音效",
-                        tint = if (isSelected) DungeonGoldBright else ParchmentMuted.copy(alpha = 0.6f),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (canNurture) Color(0xFF284F3A) else DungeonStoneMid)
+                                .border(1.dp, if (canNurture) HpGreen else DungeonBorderDim, RoundedCornerShape(7.dp))
+                                .clickable(enabled = canNurture) { onNurtureRing(idx) }
+                                .padding(horizontal = 7.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "温养",
+                                color = if (canNurture) HpGreen else ParchmentMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = PixelMonoFont
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "试听魂环音效",
+                            tint = if (isSelected) DungeonGoldBright else ParchmentMuted.copy(alpha = 0.6f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }

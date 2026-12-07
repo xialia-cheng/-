@@ -70,13 +70,23 @@ class SaveStorage(context: Context) {
                 trimmed
             }
             val root = JSONObject(jsonStr)
-            val talents = if (root.has("talents")) decodeTalents(root.getJSONObject("talents")) else ReincarnationTalents()
-            val player = if (root.has("player")) decodePlayer(root.getJSONObject("player")) else null
+            val version = root.optInt("version", 1)
+            if (version > 2) return null
+            val talents = root.optJSONObject("talents")?.let { decodeTalents(it) } ?: ReincarnationTalents()
+            val player = root.optJSONObject("player")?.let { decodePlayer(it) }
+            if (player == null) {
+                clearActiveRun()
+            }
             saveAll(player, talents)
             player to talents
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private fun JSONObject.optFiniteFloat(key: String, default: Float): Float {
+        val d = optDouble(key, default.toDouble())
+        return if (d.isFinite()) d.toFloat() else default
     }
 
     private fun encodeTalents(t: ReincarnationTalents): JSONObject = JSONObject().apply {
@@ -147,13 +157,13 @@ class SaveStorage(context: Context) {
 
     private fun decodeRing(j: JSONObject): SpiritRing = SpiritRing(
         id = j.optString("id", "ring"),
-        slotIndex = j.optInt("slotIndex", 0),
-        years = j.optInt("years", 100),
-        element = runCatching { ElementType.valueOf(j.getString("element")) }.getOrDefault(ElementType.GRASS),
-        secondaryElement = if (j.has("secondaryElement")) runCatching { ElementType.valueOf(j.getString("secondaryElement")) }.getOrNull() else null,
+        slotIndex = j.optInt("slotIndex", 0).coerceIn(0, 8),
+        years = j.optInt("years", 100).coerceAtLeast(10),
+        element = runCatching { ElementType.valueOf(j.optString("element", "GRASS")) }.getOrDefault(ElementType.GRASS),
+        secondaryElement = if (!j.isNull("secondaryElement")) runCatching { ElementType.valueOf(j.getString("secondaryElement")) }.getOrNull() else null,
         sourceBeast = j.optString("sourceBeast", "魂兽"),
         skill = decodeSkill(j.getJSONObject("skill")),
-        bonusSkill = if (j.has("bonusSkill")) decodeSkill(j.getJSONObject("bonusSkill")) else null
+        bonusSkill = j.optJSONObject("bonusSkill")?.let { decodeSkill(it) }
     )
 
     private fun encodeBone(b: SpiritBone): JSONObject = JSONObject().apply {
@@ -174,16 +184,16 @@ class SaveStorage(context: Context) {
     private fun decodeBone(j: JSONObject): SpiritBone = SpiritBone(
         id = j.optString("id", "bone"),
         name = j.optString("name", "魂骨"),
-        slot = runCatching { BoneSlot.valueOf(j.getString("slot")) }.getOrDefault(BoneSlot.HEAD),
-        years = j.optInt("years", 1000),
-        element = runCatching { ElementType.valueOf(j.getString("element")) }.getOrDefault(ElementType.METAL),
-        hpBonus = j.optInt("hpBonus", 0),
-        atkBonus = j.optInt("atkBonus", 0),
-        defBonus = j.optInt("defBonus", 0),
-        spdBonus = j.optInt("spdBonus", 0),
-        critBonus = j.optDouble("critBonus", 0.0).toFloat(),
-        dodgeBonus = j.optDouble("dodgeBonus", 0.0).toFloat(),
-        skillDmgBonus = j.optDouble("skillDmgBonus", 0.0).toFloat()
+        slot = runCatching { BoneSlot.valueOf(j.optString("slot", "HEAD")) }.getOrDefault(BoneSlot.HEAD),
+        years = j.optInt("years", 1000).coerceAtLeast(100),
+        element = runCatching { ElementType.valueOf(j.optString("element", "METAL")) }.getOrDefault(ElementType.METAL),
+        hpBonus = j.optInt("hpBonus", 0).coerceAtLeast(0),
+        atkBonus = j.optInt("atkBonus", 0).coerceAtLeast(0),
+        defBonus = j.optInt("defBonus", 0).coerceAtLeast(0),
+        spdBonus = j.optInt("spdBonus", 0).coerceAtLeast(0),
+        critBonus = j.optFiniteFloat("critBonus", 0f).coerceIn(0f, 0.5f),
+        dodgeBonus = j.optFiniteFloat("dodgeBonus", 0f).coerceIn(0f, 0.5f),
+        skillDmgBonus = j.optFiniteFloat("skillDmgBonus", 0f).coerceIn(0f, 1.5f)
     )
 
     private fun encodePlayer(p: PlayerState): JSONObject = JSONObject().apply {
@@ -230,6 +240,8 @@ class SaveStorage(context: Context) {
         p.godTrialPath?.let { put("godTrialPath", it.name) }
         put("godTrialStage", p.godTrialStage)
         put("ascendedGodKing", p.ascendedGodKing)
+        put("phoenixRebirthUsed", p.phoenixRebirthUsed)
+        put("seenEventIds", JSONArray().apply { p.seenEventIds.forEach { put(it) } })
     }
 
     private fun decodePlayer(j: JSONObject): PlayerState {
@@ -243,55 +255,58 @@ class SaveStorage(context: Context) {
             val b = decodeBone(bonesArr.getJSONObject(i))
             bonesMap[b.slot] = b
         }
-        val extBone = if (j.has("externalBone")) {
-            val ej = j.getJSONObject("externalBone")
+        val extBone = j.optJSONObject("externalBone")?.let { ej ->
             val elArr = ej.optJSONArray("elements") ?: JSONArray()
             val elems = (0 until elArr.length()).mapNotNull { runCatching { ElementType.valueOf(elArr.getString(it)) }.getOrNull() }
             ExternalBone(
                 id = ej.optString("id", "ext"),
                 name = ej.optString("name", "外附魂骨"),
                 elements = elems.ifEmpty { listOf(ElementType.GRASS, ElementType.POISON) },
-                years = ej.optInt("years", 500),
-                vampPct = ej.optDouble("vampPct", 0.12).toFloat(),
-                dodgeBonus = ej.optDouble("dodgeBonus", 0.05).toFloat(),
-                bonusDmgPct = ej.optDouble("bonusDmgPct", 0.10).toFloat(),
+                years = ej.optInt("years", 500).coerceAtLeast(100),
+                vampPct = ej.optFiniteFloat("vampPct", 0.12f).coerceIn(0f, 0.5f),
+                dodgeBonus = ej.optFiniteFloat("dodgeBonus", 0.05f).coerceIn(0f, 0.5f),
+                bonusDmgPct = ej.optFiniteFloat("bonusDmgPct", 0.10f).coerceIn(0f, 1.5f),
                 passiveDesc = ej.optString("passiveDesc", "")
             )
-        } else null
+        }
+        val seenArr = j.optJSONArray("seenEventIds") ?: JSONArray()
+        val seenIds = (0 until seenArr.length()).mapNotNull { seenArr.optString(it).takeIf { s -> s.isNotBlank() } }.toSet()
 
         return PlayerState(
             martialSoulId = j.optString("martialSoulId", "blue_silver_grass"),
             difficulty = runCatching { GameDifficulty.valueOf(j.optString("difficulty", "NORMAL")) }.getOrDefault(GameDifficulty.NORMAL),
             isEvolved = j.optBoolean("isEvolved", false),
-            twinSoulId = if (j.has("twinSoulId")) j.getString("twinSoulId") else null,
+            twinSoulId = if (!j.isNull("twinSoulId")) j.getString("twinSoulId").takeIf { it.isNotBlank() } else null,
             usingTwinSoul = j.optBoolean("usingTwinSoul", false),
-            innatePower = j.optInt("innatePower", 9),
-            level = j.optInt("level", 1),
-            exp = j.optInt("exp", 0),
-            maxHp = j.optInt("maxHp", 190),
-            hp = j.optInt("hp", 190),
-            maxMp = j.optInt("maxMp", 100),
-            mp = j.optInt("mp", 100),
-            baseAtk = j.optInt("baseAtk", 24),
-            baseDef = j.optInt("baseDef", 14),
-            baseSpd = j.optInt("baseSpd", 16),
-            baseCrit = j.optDouble("baseCrit", 0.12).toFloat(),
-            gold = j.optInt("gold", 120),
-            potions = j.optInt("potions", 3),
+            innatePower = j.optInt("innatePower", 9).coerceIn(1, 10),
+            level = j.optInt("level", 1).coerceIn(1, 100),
+            exp = j.optInt("exp", 0).coerceAtLeast(0),
+            maxHp = j.optInt("maxHp", 180).coerceAtLeast(60),
+            hp = j.optInt("hp", 180).coerceAtLeast(1),
+            maxMp = j.optInt("maxMp", 100).coerceAtLeast(60),
+            mp = j.optInt("mp", 100).coerceAtLeast(0),
+            baseAtk = j.optInt("baseAtk", 24).coerceAtLeast(10),
+            baseDef = j.optInt("baseDef", 14).coerceAtLeast(5),
+            baseSpd = j.optInt("baseSpd", 16).coerceAtLeast(5),
+            baseCrit = j.optFiniteFloat("baseCrit", 0.12f).coerceIn(0.05f, 0.85f),
+            gold = j.optInt("gold", 120).coerceAtLeast(0),
+            potions = j.optInt("potions", 3).coerceAtLeast(0),
             rings = rings,
             twinRings = twinRings,
             bones = bonesMap,
             externalBone = extBone,
-            heritageYears = j.optInt("heritageYears", 0),
-            absorbLimitBonusPct = j.optDouble("absorbLimitBonusPct", 0.0).toFloat(),
+            heritageYears = j.optInt("heritageYears", 0).coerceAtLeast(0),
+            absorbLimitBonusPct = j.optFiniteFloat("absorbLimitBonusPct", 0f).coerceIn(0f, 3.0f),
             iceFireHarmonized = j.optBoolean("iceFireHarmonized", false),
-            backlashPenaltyPct = j.optDouble("backlashPenaltyPct", 0.0).toFloat(),
-            currentStageIndex = j.optInt("currentStageIndex", 0),
-            elitesSlain = j.optInt("elitesSlain", 0),
-            bossesSlain = j.optInt("bossesSlain", 0),
-            godTrialPath = if (j.has("godTrialPath")) runCatching { GodTrialPath.valueOf(j.getString("godTrialPath")) }.getOrNull() else null,
-            godTrialStage = j.optInt("godTrialStage", 0),
-            ascendedGodKing = j.optBoolean("ascendedGodKing", false)
+            backlashPenaltyPct = j.optFiniteFloat("backlashPenaltyPct", 0f).coerceIn(0f, 0.42f),
+            currentStageIndex = j.optInt("currentStageIndex", 0).coerceIn(0, GameData.dungeonStages.lastIndex),
+            elitesSlain = j.optInt("elitesSlain", 0).coerceAtLeast(0),
+            bossesSlain = j.optInt("bossesSlain", 0).coerceAtLeast(0),
+            godTrialPath = if (!j.isNull("godTrialPath")) runCatching { GodTrialPath.valueOf(j.getString("godTrialPath")) }.getOrNull() else null,
+            godTrialStage = j.optInt("godTrialStage", 0).coerceIn(0, 9),
+            ascendedGodKing = j.optBoolean("ascendedGodKing", false),
+            phoenixRebirthUsed = j.optBoolean("phoenixRebirthUsed", false),
+            seenEventIds = seenIds
         )
     }
 }

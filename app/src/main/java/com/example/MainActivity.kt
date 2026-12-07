@@ -7,6 +7,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.GameScreen
@@ -33,7 +37,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var showSaveDialog by remember { mutableStateOf(false) }
+    var showSaveDialog by rememberSaveable { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onAppForeground()
+                Lifecycle.Event.ON_STOP -> viewModel.onAppBackground()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     when (state.screen) {
         GameScreen.TITLE -> TitleScreen(
@@ -66,11 +83,12 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
 
         GameScreen.DUNGEON_HUB -> DungeonHubScreen(
             state = state,
-            reachableNodeIds = viewModel.getReachableNodeIds(),
+            reachableNodeIds = remember(state.dungeonNodes, state.currentNodeId) { viewModel.getReachableNodeIds() },
             onSelectTab = viewModel::selectHubTab,
             onEnterNode = viewModel::enterDungeonNode,
             onEnterGodTrials = { viewModel.goToScreen(GameScreen.GOD_TRIAL_SELECT) },
             onToggleTwinSoul = viewModel::toggleTwinMartialSoul,
+            onNurtureRing = viewModel::nurtureRingWithHeritage,
             onToggleMute = viewModel::toggleMute,
             onToggleBgm = viewModel::toggleBgm,
             onPreviewRingSound = viewModel::playRingPreviewSound,
@@ -81,8 +99,9 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
         GameScreen.COMBAT -> CombatScreen(
             state = state,
             onBasicAttack = viewModel::playerBasicAttack,
+            onCastInnateSkill = viewModel::playerCastInnateSkill,
             onCastRingSkill = viewModel::playerCastRingSkill,
-            onShatterRing = viewModel::playerShatterRing,
+            onUseSignatureArt = viewModel::playerUseSignatureArt,
             onUsePotion = viewModel::playerUsePotion,
             onToggleMute = viewModel::toggleMute,
             onToggleBgm = viewModel::toggleBgm
@@ -100,7 +119,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
                     onDiscard = viewModel::discardPendingRing
                 )
             } else {
-                viewModel.goToScreen(GameScreen.DUNGEON_HUB)
+                LaunchedEffect(Unit) { viewModel.goToScreen(GameScreen.DUNGEON_HUB) }
             }
         }
 
@@ -117,7 +136,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
                     onContinue = viewModel::closeEventToHub
                 )
             } else {
-                viewModel.goToScreen(GameScreen.DUNGEON_HUB)
+                LaunchedEffect(Unit) { viewModel.goToScreen(GameScreen.DUNGEON_HUB) }
             }
         }
 
@@ -125,6 +144,18 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             player = state.player,
             talents = state.talents,
             onSelectAction = viewModel::campfireAction
+        )
+
+        GameScreen.SPIRIT_SPRING -> SpiritSpringScreen(
+            player = state.player,
+            onSelectAction = viewModel::spiritSpringAction
+        )
+
+        GameScreen.HUNTING_GROUND -> HuntingGroundScreen(
+            player = state.player,
+            targets = state.huntingTargets,
+            onSelectTarget = viewModel::chooseHuntingTarget,
+            onLeave = viewModel::leaveHuntingGround
         )
 
         GameScreen.MERCHANT -> MerchantScreen(
@@ -161,8 +192,11 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
     }
 
     if (showSaveDialog) {
+        val exportCode = remember(showSaveDialog, state.player, state.talents, state.hasSavedRun) {
+            viewModel.exportSaveCode()
+        }
         SaveCodeDialog(
-            exportCode = viewModel.exportSaveCode(),
+            exportCode = exportCode,
             onDismiss = { showSaveDialog = false },
             onImportCode = viewModel::importSaveCode
         )

@@ -7,6 +7,7 @@ import com.example.model.ElementType
 import com.example.model.GameDifficulty
 import com.example.model.RingTier
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +16,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -33,22 +35,28 @@ import kotlin.random.Random
  * - Optional serene procedural Xianxia pentatonic ambient BGM loop (guzheng plucks + twilight pad)
  */
 class ChiptuneAudioEngine {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val bgmLock = Any()
+    private val sfxSemaphore = Semaphore(8)
+
+    @Volatile
+    private var isBackgrounded: Boolean = false
 
     @Volatile
     var isMuted: Boolean = false
         set(value) {
             field = value
-            if (value) stopBgm() else if (isBgmEnabled) startBgm()
+            if (value) stopBgm() else if (isBgmEnabled && !isBackgrounded) startBgm()
         }
 
     @Volatile
     var isBgmEnabled: Boolean = true
         set(value) {
             field = value
-            if (value && !isMuted) startBgm() else stopBgm()
+            if (value && !isMuted && !isBackgrounded) startBgm() else stopBgm()
         }
 
+    @Volatile
     private var bgmJob: Job? = null
     private val sampleRate = 44100
     private val twoPi = 2.0 * PI
@@ -692,93 +700,113 @@ class ChiptuneAudioEngine {
     // 4. SERENE PROCEDURAL XIANXIA PENTATONIC AMBIENT BGM LOOP
     // =========================================================================
 
+    fun onAppBackground() {
+        isBackgrounded = true
+        stopBgm()
+    }
+
+    fun onAppForeground() {
+        isBackgrounded = false
+        if (!isMuted && isBgmEnabled) startBgm()
+    }
+
     fun startBgm() {
-        if (isMuted || !isBgmEnabled) return
-        if (bgmJob?.isActive == true) return
-        bgmJob = scope.launch {
-            var track: AudioTrack? = null
-            try {
-                val bgmRate = 22050
-                val minBuf = AudioTrack.getMinBufferSize(
-                    bgmRate,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT
-                ).coerceAtLeast(4096)
-
-                track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(bgmRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(minBuf * 2)
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build()
-
-                track.play()
-
-                // D-Minor / Celestial Pentatonic Xianxia melody (D4, F4, G4, A4, C5, D5, F5, A5)
-                val motif = floatArrayOf(
-                    293.66f, 440.00f, 523.25f, 440.00f,
-                    349.23f, 523.25f, 587.33f, 440.00f,
-                    392.00f, 587.33f, 698.46f, 587.33f,
-                    440.00f, 523.25f, 440.00f, 293.66f
-                )
-                val bassNotes = floatArrayOf(73.42f, 87.31f, 98.00f, 110.00f)
-                val chunk = ShortArray(2048)
-                var globalSample = 0L
-                val samplesPerBeat = (bgmRate * 0.62f).toInt()
-                var padPhase1 = 0.0
-                var padPhase2 = 0.0
-
-                while (isActive && !isMuted && isBgmEnabled) {
-                    for (i in chunk.indices) {
-                        val beatIndex = (globalSample / samplesPerBeat).toInt()
-                        val beatPos = (globalSample % samplesPerBeat).toFloat() / samplesPerBeat
-
-                        // Soft warm twilight pad drone
-                        val bassF = bassNotes[(beatIndex / 4) % bassNotes.size].toDouble()
-                        padPhase1 += twoPi * bassF / bgmRate
-                        padPhase2 += twoPi * (bassF * 1.5) / bgmRate
-                        val pad = (sin(padPhase1) * 0.55 + sin(padPhase2) * 0.25) * 0.055
-
-                        // Plucked guzheng / jade harp pentatonic note with natural exponential decay
-                        val noteF = motif[beatIndex % motif.size].toDouble()
-                        val tNote = beatPos * 0.62
-                        val pluckEnv = (1.0 - exp(-tNote * 85.0)) * exp(-tNote * 4.2)
-                        val noteAngle = twoPi * noteF * tNote
-                        val guzheng = (sin(noteAngle) * 0.65 + sin(noteAngle * 2.0) * 0.25 + sin(noteAngle * 3.0) * 0.10) * pluckEnv * 0.075
-
-                        val mixed = tanh((pad + guzheng) * 1.15)
-                        chunk[i] = (mixed * Short.MAX_VALUE).toInt()
-                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-                        globalSample++
-                    }
-                    track.write(chunk, 0, chunk.size)
-                }
-            } catch (_: Throwable) {
-                // Ignore audio output issues on headless devices
-            } finally {
+        synchronized(bgmLock) {
+            if (isMuted || !isBgmEnabled || isBackgrounded) return
+            if (bgmJob?.isActive == true) return
+            bgmJob = scope.launch {
+                var track: AudioTrack? = null
                 try {
-                    track?.stop()
-                    track?.release()
+                    val bgmRate = 22050
+                    val minBuf = AudioTrack.getMinBufferSize(
+                        bgmRate,
+                        AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT
+                    ).coerceAtLeast(4096)
+
+                    track = AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(bgmRate)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setBufferSizeInBytes(minBuf * 2)
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .build()
+
+                    if (track.state != AudioTrack.STATE_INITIALIZED) return@launch
+                    track.play()
+
+                    // D-Minor / Celestial Pentatonic Xianxia melody (D4, F4, G4, A4, C5, D5, F5, A5)
+                    val motif = floatArrayOf(
+                        293.66f, 440.00f, 523.25f, 440.00f,
+                        349.23f, 523.25f, 587.33f, 440.00f,
+                        392.00f, 587.33f, 698.46f, 587.33f,
+                        440.00f, 523.25f, 440.00f, 293.66f
+                    )
+                    val bassNotes = floatArrayOf(73.42f, 87.31f, 98.00f, 110.00f)
+                    val chunk = ShortArray(2048)
+                    var globalSample = 0L
+                    val samplesPerBeat = (bgmRate * 0.62f).toInt()
+                    var padPhase1 = 0.0
+                    var padPhase2 = 0.0
+
+                    while (isActive && !isMuted && isBgmEnabled && !isBackgrounded) {
+                        for (i in chunk.indices) {
+                            val beatIndex = (globalSample / samplesPerBeat).toInt()
+                            val beatPos = (globalSample % samplesPerBeat).toFloat() / samplesPerBeat
+
+                            // Soft warm twilight pad drone (wrapped modulo twoPi to prevent drift)
+                            val bassF = bassNotes[(beatIndex / 4) % bassNotes.size].toDouble()
+                            padPhase1 = (padPhase1 + twoPi * bassF / bgmRate) % twoPi
+                            padPhase2 = (padPhase2 + twoPi * (bassF * 1.5) / bgmRate) % twoPi
+                            val pad = (sin(padPhase1) * 0.55 + sin(padPhase2) * 0.25) * 0.055
+
+                            // Plucked guzheng / jade harp pentatonic note with smooth end-of-beat fade
+                            val noteF = motif[beatIndex % motif.size].toDouble()
+                            val tNote = beatPos * 0.62
+                            val beatFadeOut = if (beatPos > 0.94f) ((1f - beatPos) / 0.06f).toDouble() else 1.0
+                            val pluckEnv = (1.0 - exp(-tNote * 85.0)) * exp(-tNote * 4.2) * beatFadeOut
+                            val noteAngle = twoPi * noteF * tNote
+                            val guzheng = (sin(noteAngle) * 0.65 + sin(noteAngle * 2.0) * 0.25 + sin(noteAngle * 3.0) * 0.10) * pluckEnv * 0.075
+
+                            val mixed = tanh((pad + guzheng) * 1.15)
+                            chunk[i] = (mixed * Short.MAX_VALUE).toInt()
+                                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                            globalSample++
+                        }
+                        val written = track.write(chunk, 0, chunk.size)
+                        if (written < 0) break
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (_: Throwable) {
+                    // Ignore audio output issues on headless devices
+                } finally {
+                    track?.let { t ->
+                        if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                            runCatching { t.stop() }
+                        }
+                        runCatching { t.release() }
+                    }
                 }
             }
         }
     }
 
     fun stopBgm() {
-        bgmJob?.cancel()
-        bgmJob = null
+        synchronized(bgmLock) {
+            bgmJob?.cancel()
+            bgmJob = null
+        }
     }
 
     fun release() {
@@ -812,14 +840,16 @@ class ChiptuneAudioEngine {
         minGapMs: Long = 55L,
         voices: List<Voice>
     ) {
-        if (isMuted) return
+        if (isMuted || isBackgrounded) return
         if (cueKey != null) {
             val now = System.currentTimeMillis()
             val prev = lastCueTimes[cueKey] ?: 0L
             if (now - prev < minGapMs) return
             lastCueTimes[cueKey] = now
         }
+        if (!sfxSemaphore.tryAcquire()) return
         scope.launch {
+            var track: AudioTrack? = null
             try {
                 val tailSec = if (echoMix > 0.01f) 0.24f else 0.02f
                 val totalSamples = ((durationSec + tailSec) * sampleRate).toInt().coerceAtLeast(1024)
@@ -889,16 +919,20 @@ class ChiptuneAudioEngine {
                     }
                 }
 
+                val fadeOutSamples = (0.015f * sampleRate).toInt().coerceAtMost(totalSamples / 4)
                 val pcm = ShortArray(totalSamples)
                 for (i in 0 until totalSamples) {
+                    val tailFade = if (i >= totalSamples - fadeOutSamples) {
+                        (totalSamples - i).toFloat() / fadeOutSamples
+                    } else 1f
                     // Warm soft-clipping limiter so loud layered chords stay silky clean!
-                    val limited = tanh(mix[i].toDouble() * 1.15)
+                    val limited = tanh(mix[i].toDouble() * 1.15) * tailFade
                     pcm[i] = (limited * Short.MAX_VALUE * 0.92).toInt()
                         .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                 }
 
                 val byteCount = pcm.size * 2
-                val track = AudioTrack.Builder()
+                track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
@@ -916,14 +950,23 @@ class ChiptuneAudioEngine {
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
 
+                if (track.state != AudioTrack.STATE_INITIALIZED) return@launch
                 track.write(pcm, 0, pcm.size)
                 track.play()
                 val sleepMs = ((totalSamples.toFloat() / sampleRate) * 1000f).toLong() + 60L
                 delay(sleepMs)
-                track.stop()
-                track.release()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: Throwable) {
                 // Gracefully ignore audio errors on headless/emulator devices
+            } finally {
+                track?.let { t ->
+                    if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        runCatching { t.stop() }
+                    }
+                    runCatching { t.release() }
+                }
+                sfxSemaphore.release()
             }
         }
     }
