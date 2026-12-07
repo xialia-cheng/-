@@ -1,0 +1,921 @@
+package com.example.ui.vfx
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import com.example.engine.VfxBurstEvent
+import com.example.engine.VfxKind
+import com.example.model.ElementType
+import com.example.model.RingTier
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Zero-allocation high-framerate (60-120 FPS) pixel particle & shockwave engine.
+ * Driven by withFrameNanos delta-time inside Canvas draw phase without triggering Compose recomposition.
+ */
+class HighFpsParticleEngine {
+
+    enum class ParticleShape {
+        PIXEL_SQUARE,
+        PIXEL_SPARK_STREAK,
+        PIXEL_RING_BUBBLE,
+        GEAR_TOOTH_SHARD,
+        ICE_CRYSTAL,
+        FEATHER_PIXEL
+    }
+
+    class Particle {
+        var active = false
+        var x = 0f
+        var y = 0f
+        var vx = 0f
+        var vy = 0f
+        var ax = 0f
+        var ay = 0f
+        var drag = 0.98f
+        var size = 4f
+        var life = 0f
+        var maxLife = 1f
+        var color = Color.White
+        var glowColor = Color.White
+        var rotation = 0f
+        var rotSpeed = 0f
+        var shape = ParticleShape.PIXEL_SQUARE
+        var snapToGrid = true
+    }
+
+    class GearShockwave {
+        var active = false
+        var x = 0f
+        var y = 0f
+        var radius = 10f
+        var maxRadius = 140f
+        var tiltY = 0.45f
+        var life = 0f
+        var maxLife = 0.45f
+        var color = Color.White
+        var glowColor = Color.White
+        var teeth = 16
+        var rot = 0f
+    }
+
+    class LightningArc {
+        var active = false
+        var points = ArrayList<Offset>(12)
+        var life = 0f
+        var maxLife = 0.24f
+        var color = Color(0xFF9E8CFF)
+    }
+
+    class SlashBeam {
+        var active = false
+        var x0 = 0f
+        var y0 = 0f
+        var x1 = 0f
+        var y1 = 0f
+        var width = 8f
+        var life = 0f
+        var maxLife = 0.28f
+        var color = Color(0xFFFFE082)
+    }
+
+    private val maxParticles = 440
+    private val particles = Array(maxParticles) { Particle() }
+    private var nextCursor = 0
+
+    private val shockwaves = Array(20) { GearShockwave() }
+    private val lightningArcs = Array(10) { LightningArc() }
+    private val slashBeams = Array(10) { SlashBeam() }
+
+    // Stage feedback timers (stepped pixel shake, flash, cast rise)
+    var shakeTimer = 0f
+    var shakeMagnitude = 0f
+    var enemyHitFlashTimer = 0f
+    var heroHitFlashTimer = 0f
+    var heroLungeTimer = 0f
+    var enemyLungeTimer = 0f
+    var darkVignetteTimer = 0f
+    var lightPillarTimer = 0f
+    var lightPillarX = 0f
+
+    var activeCastRingIndex = -1
+    var castRingTimer = 0f
+    val castRingDuration = 0.65f
+    var scaleFactor = 1f
+
+    var activeParticleCount = 0
+        private set
+
+    private fun acquireParticle(): Particle {
+        for (i in 0 until maxParticles) {
+            val idx = (nextCursor + i) % maxParticles
+            if (!particles[idx].active) {
+                nextCursor = (idx + 1) % maxParticles
+                return particles[idx]
+            }
+        }
+        val p = particles[nextCursor]
+        nextCursor = (nextCursor + 1) % maxParticles
+        return p
+    }
+
+    private fun spawnShockwave(
+        x: Float,
+        y: Float,
+        maxRadius: Float,
+        tiltY: Float,
+        color: Color,
+        glowColor: Color,
+        teeth: Int = 20,
+        duration: Float = 0.42f
+    ) {
+        val sw = shockwaves.firstOrNull { !it.active } ?: shockwaves[0]
+        sw.active = true
+        sw.x = x
+        sw.y = y
+        sw.radius = maxRadius * scaleFactor * 0.15f
+        sw.maxRadius = maxRadius * scaleFactor
+        sw.tiltY = tiltY
+        sw.life = 0f
+        sw.maxLife = duration
+        sw.color = color
+        sw.glowColor = glowColor
+        sw.teeth = teeth
+        sw.rot = Random.nextFloat() * 6.28f
+    }
+
+    private fun spawnLightning(from: Offset, to: Offset, color: Color) {
+        val arc = lightningArcs.firstOrNull { !it.active } ?: lightningArcs[0]
+        arc.active = true
+        arc.life = 0f
+        arc.maxLife = 0.26f
+        arc.color = color
+        arc.points.clear()
+        val segments = 8
+        for (i in 0..segments) {
+            val t = i.toFloat() / segments
+            val bx = from.x + (to.x - from.x) * t
+            val by = from.y + (to.y - from.y) * t
+            val jitter = if (i == 0 || i == segments) 0f else (Random.nextFloat() - 0.5f) * 44f
+            val jitterY = if (i == 0 || i == segments) 0f else (Random.nextFloat() - 0.5f) * 34f
+            // Step snap for authentic 16-bit zig-zag lightning
+            arc.points.add(Offset(floor((bx + jitter) / 4f) * 4f, floor((by + jitterY) / 4f) * 4f))
+        }
+    }
+
+    private fun spawnSlash(x0: Float, y0: Float, x1: Float, y1: Float, color: Color, width: Float = 10f) {
+        val b = slashBeams.firstOrNull { !it.active } ?: slashBeams[0]
+        b.active = true
+        b.x0 = x0
+        b.y0 = y0
+        b.x1 = x1
+        b.y1 = y1
+        b.width = width
+        b.life = 0f
+        b.maxLife = 0.25f
+        b.color = color
+    }
+
+    /**
+     * Continuous lightweight ambient particles rising off the hero's spinning serrated gear rings.
+     */
+    fun emitAmbientRingSpark(heroFoot: Offset, radiusX: Float, tier: RingTier, element: ElementType) {
+        if (activeParticleCount > 310) return
+        val angle = Random.nextFloat() * 2f * PI.toFloat()
+        val p = acquireParticle()
+        p.active = true
+        val ringSpread = 0.78f + Random.nextFloat() * 0.42f
+        p.x = heroFoot.x + cos(angle) * radiusX * ringSpread
+        p.y = heroFoot.y + sin(angle) * radiusX * 0.36f - Random.nextFloat() * 48f
+        p.vx = cos(angle) * (16f + Random.nextFloat() * 28f)
+        p.vy = -(55f + Random.nextFloat() * 95f)
+        p.ax = 0f
+        p.ay = -22f
+        p.drag = 0.982f
+        p.size = if (tier.ordinal >= RingTier.TEN_THOUSAND_YEAR.ordinal) 5.5f else 4.0f
+        p.life = 0f
+        p.maxLife = 0.50f + Random.nextFloat() * 0.55f
+        p.color = if (Random.nextInt(3) == 0) Color.White else if (Random.nextBoolean()) tier.glowColor else element.color
+        p.glowColor = tier.glowColor
+        p.shape = if (Random.nextInt(3) == 0) ParticleShape.PIXEL_SPARK_STREAK else ParticleShape.PIXEL_SQUARE
+        p.rotation = 0f
+        p.rotSpeed = 0f
+    }
+
+    fun triggerEvent(event: VfxBurstEvent, heroPos: Offset, enemyPos: Offset) {
+        val target = if (event.toEnemy) enemyPos else heroPos
+        val source = if (event.toEnemy) heroPos else enemyPos
+
+        when (event.kind) {
+            VfxKind.RING_CAST_RISE -> {
+                activeCastRingIndex = event.ringSlotIndex
+                castRingTimer = castRingDuration
+                heroLungeTimer = 0.26f
+                enemyHitFlashTimer = 0.16f
+                val tier = event.ringTier ?: RingTier.HUNDRED_YEAR
+                // Twin expanding serrated gear shockwaves around hero + target!
+                spawnShockwave(heroPos.x, heroPos.y + 18f, 130f, 0.36f, tier.primaryColor, tier.glowColor, tier.toothCount, 0.48f)
+                spawnShockwave(target.x, target.y, 115f, 0.85f, event.element.color, tier.glowColor, tier.toothCount, 0.40f)
+                emitRingRiseColumn(heroPos, tier, event.element)
+                emitElementalImpact(event.element, source, target, intensity = 1.25f * event.intensity)
+                triggerShake(8f * event.intensity, 0.22f)
+            }
+
+            VfxKind.RING_SHATTER -> {
+                val tier = event.ringTier ?: RingTier.TEN_THOUSAND_YEAR
+                heroLungeTimer = 0.35f
+                enemyHitFlashTimer = 0.24f
+                triggerShake(16f, 0.45f)
+                // Triple cataclysmic serrated shockwaves
+                spawnShockwave(heroPos.x, heroPos.y, 200f, 0.55f, tier.primaryColor, Color.White, tier.toothCount, 0.55f)
+                spawnShockwave(heroPos.x, heroPos.y, 150f, 0.35f, Color(0xFFFFD859), tier.glowColor, tier.toothCount, 0.42f)
+                spawnShockwave(enemyPos.x, enemyPos.y, 160f, 0.90f, tier.glowColor, Color.White, tier.toothCount, 0.48f)
+                // 110 spinning serrated gear-tooth shards exploding outward!
+                for (i in 0 until 110) {
+                    val p = acquireParticle()
+                    val a = Random.nextFloat() * 2f * PI.toFloat()
+                    val spd = 110f + Random.nextFloat() * 340f
+                    p.active = true
+                    p.x = heroPos.x + cos(a) * 20f
+                    p.y = heroPos.y + sin(a) * 14f
+                    p.vx = cos(a) * spd
+                    p.vy = sin(a) * spd - 60f
+                    p.ax = 0f
+                    p.ay = 260f
+                    p.drag = 0.96f
+                    p.size = 6f + Random.nextFloat() * 7f
+                    p.life = 0f
+                    p.maxLife = 0.55f + Random.nextFloat() * 0.55f
+                    p.color = if (i % 3 == 0) Color.White else if (i % 2 == 0) tier.primaryColor else tier.glowColor
+                    p.glowColor = tier.glowColor
+                    p.shape = if (i % 2 == 0) ParticleShape.GEAR_TOOTH_SHARD else ParticleShape.PIXEL_SPARK_STREAK
+                    p.rotation = Random.nextFloat() * 360f
+                    p.rotSpeed = (Random.nextFloat() - 0.5f) * 620f
+                }
+            }
+
+            VfxKind.ELEMENT_STRIKE -> {
+                if (event.toEnemy) {
+                    heroLungeTimer = 0.22f
+                    enemyHitFlashTimer = 0.14f
+                } else {
+                    enemyLungeTimer = 0.22f
+                    heroHitFlashTimer = 0.14f
+                }
+                emitElementalImpact(event.element, source, target, intensity = event.intensity)
+                triggerShake(6f * event.intensity, 0.16f)
+            }
+
+            VfxKind.ENEMY_ATTACK -> {
+                enemyLungeTimer = 0.25f
+                heroHitFlashTimer = 0.16f
+                emitElementalImpact(event.element, enemyPos, heroPos, intensity = 0.9f)
+                triggerShake(7f, 0.18f)
+            }
+
+            VfxKind.HEAL_BURST -> {
+                spawnShockwave(heroPos.x, heroPos.y + 16f, 88f, 0.4f, Color(0xFF47D967), Color(0xFFB3FFC2), 14, 0.45f)
+                for (i in 0 until 36) {
+                    val p = acquireParticle()
+                    p.active = true
+                    p.x = heroPos.x + (Random.nextFloat() - 0.5f) * 76f
+                    p.y = heroPos.y + 30f - Random.nextFloat() * 20f
+                    p.vx = (Random.nextFloat() - 0.5f) * 28f
+                    p.vy = -(75f + Random.nextFloat() * 110f)
+                    p.ax = 0f
+                    p.ay = -20f
+                    p.drag = 0.98f
+                    p.size = 5f + Random.nextFloat() * 3f
+                    p.life = 0f
+                    p.maxLife = 0.55f + Random.nextFloat() * 0.35f
+                    p.color = if (i % 3 == 0) Color.White else Color(0xFF47D967)
+                    p.glowColor = Color(0xFFB3FFC2)
+                    p.shape = ParticleShape.PIXEL_SQUARE
+                }
+            }
+
+            VfxKind.SHIELD_UP -> {
+                spawnShockwave(heroPos.x, heroPos.y, 95f, 0.85f, Color(0xFFF29D38), Color(0xFFFFE082), 16, 0.42f)
+                for (i in 0 until 32) {
+                    val a = (2f * PI.toFloat() * i) / 32f
+                    val p = acquireParticle()
+                    p.active = true
+                    p.x = heroPos.x + cos(a) * 52f
+                    p.y = heroPos.y + sin(a) * 52f
+                    p.vx = cos(a) * 35f
+                    p.vy = sin(a) * 35f
+                    p.ax = 0f
+                    p.ay = 0f
+                    p.drag = 0.94f
+                    p.size = 6f
+                    p.life = 0f
+                    p.maxLife = 0.45f
+                    p.color = Color(0xFFF29D38)
+                    p.glowColor = Color(0xFFFFE082)
+                    p.shape = ParticleShape.PIXEL_SQUARE
+                }
+            }
+
+            VfxKind.STATUS_TICK -> {
+                emitElementalImpact(event.element, target, target, intensity = 0.65f)
+            }
+
+            VfxKind.LEVEL_UP -> {
+                spawnShockwave(heroPos.x, heroPos.y + 15f, 155f, 0.38f, Color(0xFFFFD53D), Color.White, 24, 0.60f)
+                for (i in 0 until 65) {
+                    val p = acquireParticle()
+                    p.active = true
+                    p.x = heroPos.x + (Random.nextFloat() - 0.5f) * 84f
+                    p.y = heroPos.y + 36f
+                    p.vx = (Random.nextFloat() - 0.5f) * 65f
+                    p.vy = -(130f + Random.nextFloat() * 190f)
+                    p.ax = 0f
+                    p.ay = -35f
+                    p.drag = 0.985f
+                    p.size = 5f + Random.nextFloat() * 4f
+                    p.life = 0f
+                    p.maxLife = 0.65f + Random.nextFloat() * 0.45f
+                    p.color = if (i % 2 == 0) Color(0xFFFFD53D) else Color.White
+                    p.glowColor = Color(0xFFFFF5A8)
+                    p.shape = ParticleShape.PIXEL_SQUARE
+                }
+            }
+        }
+    }
+
+    private fun emitRingRiseColumn(heroPos: Offset, tier: RingTier, element: ElementType) {
+        for (i in 0 until 44) {
+            val p = acquireParticle()
+            val angle = Random.nextFloat() * 2f * PI.toFloat()
+            val rad = 32f + Random.nextFloat() * 34f
+            p.active = true
+            p.x = heroPos.x + cos(angle) * rad
+            p.y = heroPos.y + 28f + sin(angle) * rad * 0.34f
+            p.vx = cos(angle) * 26f
+            p.vy = -(115f + Random.nextFloat() * 155f)
+            p.ax = 0f
+            p.ay = -30f
+            p.drag = 0.97f
+            p.size = 4.5f + Random.nextFloat() * 4f
+            p.life = 0f
+            p.maxLife = 0.48f + Random.nextFloat() * 0.38f
+            p.color = if (i % 3 == 0) Color.White else if (i % 2 == 0) tier.primaryColor else element.color
+            p.glowColor = tier.glowColor
+            p.shape = if (i % 4 == 0) ParticleShape.GEAR_TOOTH_SHARD else ParticleShape.PIXEL_SQUARE
+            p.rotation = Random.nextFloat() * 360f
+            p.rotSpeed = 240f
+        }
+    }
+
+    private fun emitElementalImpact(element: ElementType, from: Offset, target: Offset, intensity: Float) {
+        val count = (52 * intensity).toInt().coerceIn(24, 90)
+        when (element) {
+            ElementType.GRASS -> {
+                // Rising vine pillars + fluttering emerald 4x4 pixel leaves
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    p.active = true
+                    val isVine = i < count / 3
+                    p.x = target.x + (Random.nextFloat() - 0.5f) * 86f
+                    p.y = if (isVine) target.y + 42f else target.y + (Random.nextFloat() - 0.5f) * 60f
+                    p.vx = if (isVine) (Random.nextFloat() - 0.5f) * 25f else (Random.nextFloat() - 0.5f) * 190f
+                    p.vy = if (isVine) -(150f + Random.nextFloat() * 110f) else -(40f + Random.nextFloat() * 130f)
+                    p.ax = (Random.nextFloat() - 0.5f) * 110f
+                    p.ay = if (isVine) 40f else 110f
+                    p.drag = 0.96f
+                    p.size = if (isVine) 6f else 5f
+                    p.life = 0f
+                    p.maxLife = 0.55f + Random.nextFloat() * 0.35f
+                    p.color = if (i % 3 == 0) Color(0xFFB3FFC2) else element.color
+                    p.glowColor = element.glowColor
+                    p.shape = ParticleShape.PIXEL_SQUARE
+                }
+            }
+
+            ElementType.EARTH -> {
+                // Heavy boulder rock chunks + ground quake fissures
+                spawnShockwave(target.x, target.y + 34f, 125f, 0.32f, element.color, element.glowColor, 12, 0.42f)
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    val a = -PI.toFloat() * Random.nextFloat()
+                    val spd = 110f + Random.nextFloat() * 210f
+                    p.active = true
+                    p.x = target.x + (Random.nextFloat() - 0.5f) * 60f
+                    p.y = target.y + 26f
+                    p.vx = cos(a) * spd
+                    p.vy = sin(a) * spd - 45f
+                    p.ax = 0f
+                    p.ay = 520f
+                    p.drag = 0.98f
+                    p.size = 6f + Random.nextFloat() * 6f
+                    p.life = 0f
+                    p.maxLife = 0.52f + Random.nextFloat() * 0.34f
+                    p.color = if (i % 3 == 0) Color(0xFF7A5329) else element.color
+                    p.glowColor = element.glowColor
+                    p.shape = ParticleShape.PIXEL_SQUARE
+                }
+            }
+
+            ElementType.FIRE -> {
+                // Turbulent blazing firestorm embers + flame shockwave
+                spawnShockwave(target.x, target.y, 115f, 0.85f, Color(0xFFFF5729), Color(0xFFFFE082), 18, 0.38f)
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    val a = Random.nextFloat() * 2f * PI.toFloat()
+                    val spd = 65f + Random.nextFloat() * 195f
+                    p.active = true
+                    p.x = target.x + cos(a) * 18f
+                    p.y = target.y + sin(a) * 18f
+                    p.vx = cos(a) * spd
+                    p.vy = sin(a) * spd - 95f
+                    p.ax = (Random.nextFloat() - 0.5f) * 90f
+                    p.ay = -180f
+                    p.drag = 0.96f
+                    p.size = 5f + Random.nextFloat() * 5.5f
+                    p.life = 0f
+                    p.maxLife = 0.44f + Random.nextFloat() * 0.40f
+                    p.color = when (i % 4) {
+                        0 -> Color(0xFFFFFFB3)
+                        1 -> Color(0xFFFFB733)
+                        else -> Color(0xFFFF4D1A)
+                    }
+                    p.glowColor = Color(0xFFFFD580)
+                    p.shape = ParticleShape.PIXEL_SQUARE
+                }
+            }
+
+            ElementType.ICE -> {
+                // Six-fold crystalline frost burst + sparkling ice shards
+                spawnShockwave(target.x, target.y, 110f, 0.92f, element.color, Color.White, 6, 0.44f)
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    val sector = (i % 6) * (PI.toFloat() / 3f) + (Random.nextFloat() - 0.5f) * 0.25f
+                    val spd = 90f + Random.nextFloat() * 210f
+                    p.active = true
+                    p.x = target.x
+                    p.y = target.y
+                    p.vx = cos(sector) * spd
+                    p.vy = sin(sector) * spd
+                    p.ax = 0f
+                    p.ay = 65f
+                    p.drag = 0.95f
+                    p.size = 5.5f + Random.nextFloat() * 4.5f
+                    p.life = 0f
+                    p.maxLife = 0.50f + Random.nextFloat() * 0.35f
+                    p.color = if (i % 3 == 0) Color.White else element.color
+                    p.glowColor = Color(0xFFE0FAFF)
+                    p.shape = ParticleShape.ICE_CRYSTAL
+                    p.rotation = Random.nextFloat() * 360f
+                    p.rotSpeed = 180f
+                }
+            }
+
+            ElementType.THUNDER -> {
+                // Jagged stepped pixel lightning chains + high-speed ionized sparks
+                repeat(3) { spawnLightning(from, target, Color(0xFFA78BFA)) }
+                spawnLightning(from, target, Color.White)
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    val a = Random.nextFloat() * 2f * PI.toFloat()
+                    val spd = 140f + Random.nextFloat() * 260f
+                    p.active = true
+                    p.x = target.x + (Random.nextFloat() - 0.5f) * 24f
+                    p.y = target.y + (Random.nextFloat() - 0.5f) * 24f
+                    p.vx = cos(a) * spd
+                    p.vy = sin(a) * spd
+                    p.ax = 0f
+                    p.ay = 0f
+                    p.drag = 0.92f
+                    p.size = 5f + Random.nextFloat() * 3.5f
+                    p.life = 0f
+                    p.maxLife = 0.28f + Random.nextFloat() * 0.26f
+                    p.color = if (i % 2 == 0) Color.White else element.color
+                    p.glowColor = element.glowColor
+                    p.shape = ParticleShape.PIXEL_SPARK_STREAK
+                }
+            }
+
+            ElementType.WIND -> {
+                // Horizontal slicing pixel wind blades + cyclone trails
+                repeat(3) { idx ->
+                    val dy = (idx - 1) * 26f
+                    spawnSlash(target.x - 75f, target.y + dy + 14f, target.x + 75f, target.y + dy - 14f, element.color, 6f)
+                }
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    p.active = true
+                    p.x = target.x - 70f + Random.nextFloat() * 50f
+                    p.y = target.y + (Random.nextFloat() - 0.5f) * 75f
+                    p.vx = 250f + Random.nextFloat() * 220f
+                    p.vy = (Random.nextFloat() - 0.5f) * 65f
+                    p.ax = 0f
+                    p.ay = 0f
+                    p.drag = 0.96f
+                    p.size = 5f + Random.nextFloat() * 4f
+                    p.life = 0f
+                    p.maxLife = 0.34f + Random.nextFloat() * 0.26f
+                    p.color = if (i % 3 == 0) Color.White else element.color
+                    p.glowColor = element.glowColor
+                    p.shape = ParticleShape.PIXEL_SPARK_STREAK
+                }
+            }
+
+            ElementType.METAL -> {
+                // Massive diagonal golden sword-qi slash beams + molten metal ricochet sparks
+                spawnSlash(target.x - 68f, target.y - 64f, target.x + 68f, target.y + 64f, Color(0xFFFFE082), 11f)
+                spawnSlash(target.x + 62f, target.y - 52f, target.x - 62f, target.y + 52f, Color.White, 7f)
+                triggerShake(11f * intensity, 0.24f)
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    val a = Random.nextFloat() * 2f * PI.toFloat()
+                    val spd = 160f + Random.nextFloat() * 290f
+                    p.active = true
+                    p.x = target.x
+                    p.y = target.y
+                    p.vx = cos(a) * spd
+                    p.vy = sin(a) * spd
+                    p.ax = 0f
+                    p.ay = 290f
+                    p.drag = 0.95f
+                    p.size = 5f + Random.nextFloat() * 4f
+                    p.life = 0f
+                    p.maxLife = 0.36f + Random.nextFloat() * 0.28f
+                    p.color = if (i % 2 == 0) Color(0xFFFFE082) else Color.White
+                    p.glowColor = element.glowColor
+                    p.shape = ParticleShape.PIXEL_SPARK_STREAK
+                }
+            }
+
+            ElementType.POISON -> {
+                // Bubbling toxic emerald/violet spheres + acid splash
+                spawnShockwave(target.x, target.y + 24f, 105f, 0.38f, Color(0xFF9B4DFF), Color(0xFF47D967), 14, 0.46f)
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    p.active = true
+                    p.x = target.x + (Random.nextFloat() - 0.5f) * 86f
+                    p.y = target.y + 28f - Random.nextFloat() * 32f
+                    p.vx = (Random.nextFloat() - 0.5f) * 60f
+                    p.vy = -(55f + Random.nextFloat() * 115f)
+                    p.ax = 0f
+                    p.ay = -25f
+                    p.drag = 0.97f
+                    p.size = 6f + Random.nextFloat() * 6f
+                    p.life = 0f
+                    p.maxLife = 0.55f + Random.nextFloat() * 0.42f
+                    p.color = if (i % 2 == 0) Color(0xFF9B4DFF) else Color(0xFF39C96E)
+                    p.glowColor = Color(0xFFD9FF80)
+                    p.shape = ParticleShape.PIXEL_RING_BUBBLE
+                }
+            }
+
+            ElementType.LIGHT -> {
+                // Descending golden holy pillar + drifting luminous pixel feathers
+                lightPillarTimer = 0.36f
+                lightPillarX = target.x
+                spawnShockwave(target.x, target.y + 30f, 130f, 0.35f, Color(0xFFFFEC8C), Color.White, 20, 0.48f)
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    p.active = true
+                    p.x = target.x + (Random.nextFloat() - 0.5f) * 90f
+                    p.y = target.y - 80f + Random.nextFloat() * 110f
+                    p.vx = (Random.nextFloat() - 0.5f) * 95f
+                    p.vy = -(20f + Random.nextFloat() * 85f)
+                    p.ax = 0f
+                    p.ay = 45f
+                    p.drag = 0.97f
+                    p.size = 5.5f + Random.nextFloat() * 4f
+                    p.life = 0f
+                    p.maxLife = 0.58f + Random.nextFloat() * 0.36f
+                    p.color = if (i % 2 == 0) Color(0xFFFFF4B3) else Color.White
+                    p.glowColor = Color(0xFFFFD859)
+                    p.shape = ParticleShape.FEATHER_PIXEL
+                    p.rotation = Random.nextFloat() * 360f
+                    p.rotSpeed = (Random.nextFloat() - 0.5f) * 180f
+                }
+            }
+
+            ElementType.DARK -> {
+                // Black-violet vortex implosion + retro CRT shadow vignette
+                darkVignetteTimer = 0.38f
+                spawnShockwave(target.x, target.y, 120f, 0.9f, Color(0xFF7B2CBF), Color(0xFFE0AAFF), 22, 0.45f)
+                for (i in 0 until count) {
+                    val p = acquireParticle()
+                    val a = Random.nextFloat() * 2f * PI.toFloat()
+                    val rad = 25f + Random.nextFloat() * 75f
+                    p.active = true
+                    p.x = target.x + cos(a) * rad
+                    p.y = target.y + sin(a) * rad
+                    // Tangential swirl + pull
+                    p.vx = -sin(a) * 165f - cos(a) * 65f
+                    p.vy = cos(a) * 165f - sin(a) * 65f
+                    p.ax = 0f
+                    p.ay = 0f
+                    p.drag = 0.95f
+                    p.size = 6f + Random.nextFloat() * 4f
+                    p.life = 0f
+                    p.maxLife = 0.45f + Random.nextFloat() * 0.32f
+                    p.color = if (i % 3 == 0) Color(0xFF1A0933) else Color(0xFFB566FF)
+                    p.glowColor = Color(0xFFE5B3FF)
+                    p.shape = ParticleShape.PIXEL_SQUARE
+                }
+            }
+        }
+    }
+
+    fun triggerShake(magnitude: Float, duration: Float) {
+        shakeMagnitude = maxOf(shakeMagnitude, magnitude)
+        shakeTimer = maxOf(shakeTimer, duration)
+    }
+
+    fun update(dtRaw: Float) {
+        val dt = dtRaw.coerceIn(0.001f, 0.05f)
+
+        if (shakeTimer > 0f) {
+            shakeTimer = (shakeTimer - dt).coerceAtLeast(0f)
+            if (shakeTimer == 0f) shakeMagnitude = 0f
+        }
+        if (enemyHitFlashTimer > 0f) enemyHitFlashTimer = (enemyHitFlashTimer - dt).coerceAtLeast(0f)
+        if (heroHitFlashTimer > 0f) heroHitFlashTimer = (heroHitFlashTimer - dt).coerceAtLeast(0f)
+        if (heroLungeTimer > 0f) heroLungeTimer = (heroLungeTimer - dt).coerceAtLeast(0f)
+        if (enemyLungeTimer > 0f) enemyLungeTimer = (enemyLungeTimer - dt).coerceAtLeast(0f)
+        if (darkVignetteTimer > 0f) darkVignetteTimer = (darkVignetteTimer - dt).coerceAtLeast(0f)
+        if (lightPillarTimer > 0f) lightPillarTimer = (lightPillarTimer - dt).coerceAtLeast(0f)
+        if (castRingTimer > 0f) {
+            castRingTimer = (castRingTimer - dt).coerceAtLeast(0f)
+            if (castRingTimer == 0f) activeCastRingIndex = -1
+        }
+
+        var count = 0
+        for (p in particles) {
+            if (!p.active) continue
+            p.life += dt
+            if (p.life >= p.maxLife) {
+                p.active = false
+                continue
+            }
+            p.vx += p.ax * dt
+            p.vy += p.ay * dt
+            // Frame-rate independent damping
+            val damp = if (dt < 0.02f) p.drag else p.drag * p.drag
+            p.vx *= damp
+            p.vy *= damp
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            p.rotation += p.rotSpeed * dt
+            count++
+        }
+        activeParticleCount = count
+
+        for (sw in shockwaves) {
+            if (!sw.active) continue
+            sw.life += dt
+            if (sw.life >= sw.maxLife) {
+                sw.active = false
+            } else {
+                val t = sw.life / sw.maxLife
+                val eased = 1f - (1f - t) * (1f - t)
+                sw.radius = sw.maxRadius * (0.15f + 0.85f * eased)
+                sw.rot += dt * 4.5f
+            }
+        }
+
+        for (arc in lightningArcs) {
+            if (!arc.active) continue
+            arc.life += dt
+            if (arc.life >= arc.maxLife) arc.active = false
+        }
+
+        for (b in slashBeams) {
+            if (!b.active) continue
+            b.life += dt
+            if (b.life >= b.maxLife) b.active = false
+        }
+    }
+
+    fun DrawScope.renderOverlay() {
+        // Holy light pillar backdrop if active
+        if (lightPillarTimer > 0f) {
+            val a = (lightPillarTimer / 0.36f).coerceIn(0f, 1f)
+            val w = 74f * (0.6f + 0.4f * a)
+            drawRect(
+                color = Color(0xFFFFEC8C).copy(alpha = 0.28f * a),
+                topLeft = Offset(lightPillarX - w / 2f, 0f),
+                size = Size(w, size.height)
+            )
+            drawRect(
+                color = Color.White.copy(alpha = 0.65f * a),
+                topLeft = Offset(lightPillarX - w * 0.22f, 0f),
+                size = Size(w * 0.44f, size.height)
+            )
+        }
+
+        // Dark CRT scanline压暗 vignette if active
+        if (darkVignetteTimer > 0f) {
+            val a = (darkVignetteTimer / 0.38f).coerceIn(0f, 1f)
+            drawRect(color = Color(0xFF140524).copy(alpha = 0.42f * a))
+            var y = 0f
+            while (y < size.height) {
+                drawRect(
+                    color = Color(0xFF000000).copy(alpha = 0.28f * a),
+                    topLeft = Offset(0f, y),
+                    size = Size(size.width, 3f)
+                )
+                y += 8f
+            }
+        }
+
+        // Expanding serrated gear shockwaves with additive luminous bloom
+        for (sw in shockwaves) {
+            if (!sw.active) continue
+            val alpha = (1f - sw.life / sw.maxLife).coerceIn(0f, 1f)
+            val path = SerratedGearRenderer.buildSerratedGearPath(
+                center = Offset(sw.x, sw.y),
+                outerRadiusX = sw.radius,
+                outerRadiusY = sw.radius * sw.tiltY,
+                toothDepthRatio = 0.17f,
+                toothCount = sw.teeth,
+                rotationRad = sw.rot
+            )
+            drawPath(
+                path = path,
+                color = sw.glowColor.copy(alpha = alpha * 0.62f),
+                style = Stroke(width = 8.5f * alpha + 1.8f, join = StrokeJoin.Miter),
+                blendMode = BlendMode.Plus
+            )
+            drawPath(
+                path = path,
+                color = sw.color.copy(alpha = alpha * 0.95f),
+                style = Stroke(width = 3.5f * alpha + 1.2f, join = StrokeJoin.Miter),
+                blendMode = BlendMode.Plus
+            )
+        }
+
+        // Stepped lightning arcs with electric additive bloom
+        for (arc in lightningArcs) {
+            if (!arc.active || arc.points.size < 2) continue
+            val alpha = (1f - arc.life / arc.maxLife).coerceIn(0f, 1f)
+            val p = Path()
+            p.moveTo(arc.points[0].x, arc.points[0].y)
+            for (i in 1 until arc.points.size) {
+                p.lineTo(arc.points[i].x, arc.points[i].y)
+            }
+            drawPath(p, color = arc.color.copy(alpha = alpha * 0.68f), style = Stroke(width = 9.5f, cap = StrokeCap.Square), blendMode = BlendMode.Plus)
+            drawPath(p, color = Color.White.copy(alpha = alpha), style = Stroke(width = 3.2f, cap = StrokeCap.Square), blendMode = BlendMode.Plus)
+        }
+
+        // Sword-qi / wind slash beams with incandescent bloom
+        for (b in slashBeams) {
+            if (!b.active) continue
+            val alpha = (1f - b.life / b.maxLife).coerceIn(0f, 1f)
+            drawLine(
+                color = b.color.copy(alpha = alpha * 0.58f),
+                start = Offset(b.x0, b.y0),
+                end = Offset(b.x1, b.y1),
+                strokeWidth = b.width * 2.2f * alpha,
+                cap = StrokeCap.Square,
+                blendMode = BlendMode.Plus
+            )
+            drawLine(
+                color = Color.White.copy(alpha = alpha),
+                start = Offset(b.x0, b.y0),
+                end = Offset(b.x1, b.y1),
+                strokeWidth = b.width * 0.72f * alpha,
+                cap = StrokeCap.Square,
+                blendMode = BlendMode.Plus
+            )
+        }
+
+        // High-FPS pixel particles (additive dual-pass bloom + sharp radiant core)
+        for (p in particles) {
+            if (!p.active) continue
+            val progress = (p.life / p.maxLife).coerceIn(0f, 1f)
+            val alpha = (1f - progress * progress).coerceIn(0f, 1f)
+            val s = p.size * scaleFactor * (1f - progress * 0.32f)
+            val px = if (p.snapToGrid) floor(p.x / 2f) * 2f else p.x
+            val py = if (p.snapToGrid) floor(p.y / 2f) * 2f else p.y
+
+            when (p.shape) {
+                ParticleShape.PIXEL_SQUARE -> {
+                    drawRect(
+                        color = p.glowColor.copy(alpha = alpha * 0.42f),
+                        topLeft = Offset(px - s * 1.15f, py - s * 1.15f),
+                        size = Size(s * 2.3f, s * 2.3f),
+                        blendMode = BlendMode.Plus
+                    )
+                    drawRect(
+                        color = p.color.copy(alpha = alpha),
+                        topLeft = Offset(px - s / 2f, py - s / 2f),
+                        size = Size(s, s),
+                        blendMode = BlendMode.Plus
+                    )
+                }
+
+                ParticleShape.PIXEL_SPARK_STREAK -> {
+                    val tx = px - p.vx * 0.032f
+                    val ty = py - p.vy * 0.032f
+                    drawLine(
+                        color = p.glowColor.copy(alpha = alpha * 0.55f),
+                        start = Offset(px, py),
+                        end = Offset(tx, ty),
+                        strokeWidth = s * 1.45f,
+                        cap = StrokeCap.Square,
+                        blendMode = BlendMode.Plus
+                    )
+                    drawLine(
+                        color = p.color.copy(alpha = alpha),
+                        start = Offset(px, py),
+                        end = Offset(tx, ty),
+                        strokeWidth = (s * 0.65f).coerceAtLeast(2f),
+                        cap = StrokeCap.Square,
+                        blendMode = BlendMode.Plus
+                    )
+                }
+
+                ParticleShape.PIXEL_RING_BUBBLE -> {
+                    drawRect(
+                        color = p.color.copy(alpha = alpha * 0.92f),
+                        topLeft = Offset(px - s / 2f, py - s / 2f),
+                        size = Size(s, s),
+                        style = Stroke(width = 2.2f),
+                        blendMode = BlendMode.Plus
+                    )
+                    drawRect(
+                        color = p.glowColor.copy(alpha = alpha * 0.7f),
+                        topLeft = Offset(px - s * 0.25f, py - s * 0.25f),
+                        size = Size(s * 0.3f, s * 0.3f),
+                        blendMode = BlendMode.Plus
+                    )
+                }
+
+                ParticleShape.GEAR_TOOTH_SHARD -> {
+                    withTransform({
+                        translate(px, py)
+                        rotate(p.rotation, Offset.Zero)
+                    }) {
+                        val shard = Path().apply {
+                            moveTo(-s * 0.65f, s * 0.55f)
+                            lineTo(0f, -s * 0.92f)
+                            lineTo(s * 0.72f, s * 0.15f)
+                            lineTo(s * 0.2f, s * 0.65f)
+                            close()
+                        }
+                        drawPath(shard, color = p.glowColor.copy(alpha = alpha * 0.55f), style = Stroke(width = 3.5f), blendMode = BlendMode.Plus)
+                        drawPath(shard, color = p.color.copy(alpha = alpha), blendMode = BlendMode.Plus)
+                    }
+                }
+
+                ParticleShape.ICE_CRYSTAL -> {
+                    drawRect(
+                        color = p.glowColor.copy(alpha = alpha * 0.52f),
+                        topLeft = Offset(px - s, py - s * 0.3f),
+                        size = Size(s * 2f, s * 0.6f),
+                        blendMode = BlendMode.Plus
+                    )
+                    drawRect(
+                        color = p.color.copy(alpha = alpha),
+                        topLeft = Offset(px - s * 0.3f, py - s),
+                        size = Size(s * 0.6f, s * 2f),
+                        blendMode = BlendMode.Plus
+                    )
+                    drawRect(
+                        color = Color.White.copy(alpha = alpha),
+                        topLeft = Offset(px - s * 0.35f, py - s * 0.35f),
+                        size = Size(s * 0.7f, s * 0.7f),
+                        blendMode = BlendMode.Plus
+                    )
+                }
+
+                ParticleShape.FEATHER_PIXEL -> {
+                    withTransform({
+                        translate(px, py)
+                        rotate(p.rotation, Offset.Zero)
+                    }) {
+                        drawRect(
+                            color = p.glowColor.copy(alpha = alpha * 0.50f),
+                            topLeft = Offset(-s * 0.9f, -s * 0.35f),
+                            size = Size(s * 1.8f, s * 0.7f),
+                            blendMode = BlendMode.Plus
+                        )
+                        drawRect(
+                            color = p.color.copy(alpha = alpha),
+                            topLeft = Offset(-s * 0.7f, -s * 0.25f),
+                            size = Size(s * 1.4f, s * 0.5f),
+                            blendMode = BlendMode.Plus
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

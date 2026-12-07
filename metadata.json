@@ -1,0 +1,6 @@
+{
+  "name": "逗罗神王",
+  "description": "《逗罗大陆：神王之路》16-bit复古像素风单机地牢肉鸽，搭载锯齿齿轮魂环与高帧率粒子战斗特效",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

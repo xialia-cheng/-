@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">逗罗神王</string>
+    <string name="game_full_title">逗罗大陆：神王之路</string>
+    <string name="game_subtitle">16-BIT 复古像素肉鸽地牢</string>
+    <string name="btn_new_awakening">武魂觉醒 · 开启新旅途</string>
+    <string name="btn_continue_run">继续神王之路</string>
+    <string name="btn_reincarnation">轮回神格天赋</string>
+    <string name="btn_save_export">存档码导入 / 导出</string>
+    <string name="tab_dungeon">地牢</string>
+    <string name="tab_rings">魂环殿</string>
+    <string name="tab_bones">魂骨</string>
+    <string name="tab_codex">共鸣</string>
+    <string name="cd_toggle_audio">切换8-bit音效静音</string>
+    <string name="cd_save_dialog">打开存档码窗口</string>
+    <string name="cd_back_button">返回上一页</string>
+    <string name="cd_spirit_rings">锯齿齿轮动态魂环展示</string>
+    <string name="cd_battle_stage">像素战斗舞台与高帧率粒子特效</string>
+</resources>
