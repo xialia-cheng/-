@@ -3,6 +3,8 @@ package com.example.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.AudioStyle
+import com.example.audio.BgmMood
 import com.example.audio.ChiptuneAudioEngine
 import com.example.data.GameData
 import com.example.data.SaveStorage
@@ -24,6 +26,9 @@ data class UiState(
     val hubTab: HubTab = HubTab.DUNGEON,
     val isMuted: Boolean = false,
     val isBgmEnabled: Boolean = true,
+    val bgmVolume: Float = 0.75f,
+    val sfxVolume: Float = 0.90f,
+    val audioStyle: AudioStyle = AudioStyle.XIANXIA_HYBRID,
     val hasSavedRun: Boolean = false,
     val talents: ReincarnationTalents = ReincarnationTalents(),
     val player: PlayerState = PlayerState(),
@@ -54,7 +59,7 @@ data class UiState(
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val storage = SaveStorage(application.applicationContext)
-    val audio = ChiptuneAudioEngine()
+    val audio = ChiptuneAudioEngine(application.applicationContext)
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
@@ -66,12 +71,43 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val loadedTalents = storage.loadTalents()
         val hasRun = storage.hasActiveRun()
         val loadedPlayer = storage.loadPlayer()
+        val storedAudio = storage.loadAudioSettings()
+        val restoredStyle = runCatching { AudioStyle.valueOf(storedAudio.styleName) }
+            .getOrDefault(AudioStyle.XIANXIA_HYBRID)
+
+        audio.bgmVolume = storedAudio.bgmVolume
+        audio.sfxVolume = storedAudio.sfxVolume
+        audio.audioStyle = restoredStyle
+        audio.isBgmEnabled = storedAudio.isBgmEnabled
+        audio.isMuted = storedAudio.isMuted
+
         _uiState.update {
             it.copy(
+                isMuted = storedAudio.isMuted,
+                isBgmEnabled = storedAudio.isBgmEnabled,
+                bgmVolume = storedAudio.bgmVolume,
+                sfxVolume = storedAudio.sfxVolume,
+                audioStyle = restoredStyle,
                 talents = loadedTalents,
                 hasSavedRun = hasRun && loadedPlayer != null,
                 player = loadedPlayer ?: PlayerState()
             )
+        }
+        viewModelScope.launch {
+            uiState.collect { st ->
+                val mood = when (st.screen) {
+                    GameScreen.TITLE, GameScreen.AWAKENING, GameScreen.REINCARNATION,
+                    GameScreen.CAMPFIRE, GameScreen.SPIRIT_SPRING,
+                    GameScreen.VICTORY_GOD_KING, GameScreen.DEFEAT -> BgmMood.TITLE_PEACE
+                    GameScreen.COMBAT -> {
+                        val isBoss = st.isGodTrialCombat || (st.combatEnemy?.template?.isBoss == true)
+                        if (isBoss) BgmMood.BOSS_EPIC else BgmMood.COMBAT
+                    }
+                    GameScreen.GOD_TRIAL_SELECT -> BgmMood.BOSS_EPIC
+                    else -> BgmMood.EXPLORE
+                }
+                audio.setBgmMood(mood)
+            }
         }
         audio.startBgm()
     }
@@ -95,10 +131,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         enemyTurnJob = null
     }
 
+    private fun persistAudioSettings(state: UiState) {
+        storage.saveAudioSettings(
+            isMuted = state.isMuted,
+            isBgmEnabled = state.isBgmEnabled,
+            bgmVolume = state.bgmVolume,
+            sfxVolume = state.sfxVolume,
+            styleName = state.audioStyle.name
+        )
+    }
+
     fun toggleMute() {
         val next = !_uiState.value.isMuted
         audio.isMuted = next
         _uiState.update { it.copy(isMuted = next) }
+        persistAudioSettings(_uiState.value)
         if (!next) audio.playUiTap()
     }
 
@@ -106,7 +153,38 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val next = !_uiState.value.isBgmEnabled
         audio.isBgmEnabled = next
         _uiState.update { it.copy(isBgmEnabled = next) }
+        persistAudioSettings(_uiState.value)
         audio.playUiTap()
+    }
+
+    fun setBgmVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        audio.bgmVolume = clamped
+        _uiState.update { it.copy(bgmVolume = clamped) }
+        persistAudioSettings(_uiState.value)
+    }
+
+    fun setSfxVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        audio.sfxVolume = clamped
+        _uiState.update { it.copy(sfxVolume = clamped) }
+        persistAudioSettings(_uiState.value)
+    }
+
+    fun setAudioStyle(style: AudioStyle) {
+        audio.audioStyle = style
+        _uiState.update { it.copy(audioStyle = style) }
+        persistAudioSettings(_uiState.value)
+        audio.playUiTap()
+    }
+
+    fun testAudioCue(cue: String) {
+        when (cue) {
+            "ATTACK" -> audio.playBasicAttack(ElementType.METAL, isCrit = false)
+            "SHATTER" -> audio.playRingShatter(RingTier.HUNDRED_THOUSAND_YEAR)
+            "MILLION" -> audio.playSpiritRingResonance(RingTier.MILLION_YEAR)
+            else -> audio.playUiTap()
+        }
     }
 
     fun playRingPreviewSound(tier: RingTier) {
@@ -273,7 +351,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             NodeType.BOSS -> startCombat(node, elite = true, boss = true)
 
             NodeType.SPIRIT_SPRING -> {
-                audio.playEventDiscover()
+                audio.playSpringHeal()
                 _uiState.update {
                     it.copy(
                         currentNodeId = node.id,
@@ -1000,6 +1078,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var updatedEnemy = enemy
         var extraEvasionTurns = state.evasionBoostTurns
 
+        audio.playSignatureArt(soul.id, RingTier.fromYears(topYears))
         when (soul.id) {
             "blue_silver_grass" -> {
                 val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(stats.atk, 1.55f, topYears, true, stats.skillDmgBonus, enemy.def, 0.10f, enemy.status.armorShredTurns > 0, stats.critChance, stats.critMultiplier)
@@ -1010,7 +1089,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 newMp = (newMp + mpGain).coerceAtMost(stats.maxMp)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg)
                 updatedEnemy = e2
-                audio.playRingSkillCast(RingTier.fromYears(topYears), ElementType.GRASS, isCrit)
                 emitVfx(VfxKind.ELEMENT_STRIKE, ElementType.GRASS, toEnemy = true, intensity = 1.4f)
                 emitPopup("蓝银领域 -$dealt", isOnEnemy = true, isCrit = isCrit, colorHex = 0xFF47D967)
                 appendLog("【蓝银领域 · 寄生缚杀】展开！造成 $dealt 伤害并定身敌人，回复 $heal 生命与 $mpGain 魂力！")
@@ -1022,7 +1100,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(stats.atk, 1.85f, topYears, true, stats.skillDmgBonus, enemy.def, 0.25f, true, stats.critChance, stats.critMultiplier)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg, extraShieldBreakMult = 1.4f)
                 updatedEnemy = e2
-                audio.playRingSkillCast(RingTier.fromYears(topYears), ElementType.EARTH, isCrit)
                 emitVfx(VfxKind.ELEMENT_STRIKE, ElementType.EARTH, toEnemy = true, intensity = 1.5f)
                 emitPopup("苍穹破 -$dealt", isOnEnemy = true, isCrit = isCrit, colorHex = 0xFFFFB74D)
                 appendLog("【泰坦苍穹破】凝结 $addShield 点厚盾并重力砸出 $dealt 伤害，附加 2 回合破甲！")
@@ -1034,7 +1111,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 newStatus = newStatus.copy(burnStacks = 2, burnAtkSnapshot = stats.atk)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg + detonateTrueDmg)
                 updatedEnemy = e2
-                audio.playRingSkillCast(RingTier.fromYears(topYears), ElementType.FIRE, true)
                 emitVfx(VfxKind.ELEMENT_STRIKE, ElementType.FIRE, toEnemy = true, intensity = 1.6f)
                 emitPopup("凤凰啸天 -$dealt!", isOnEnemy = true, isCrit = true, colorHex = 0xFFFF5729)
                 appendLog("【凤凰啸天击】引爆 $stacks 层灼烧（+$detonateTrueDmg 真伤）并轰出总计 $dealt 伤害，重燃 2 层邪火！")
@@ -1048,7 +1124,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(stats.atk, 1.95f, topYears, true, stats.skillDmgBonus + 0.30f, enemy.def, 0.30f, true, stats.critChance, stats.critMultiplier)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg)
                 updatedEnemy = e2
-                audio.playRingSkillCast(RingTier.fromYears(topYears), ElementType.ICE, isCrit)
                 emitVfx(VfxKind.ELEMENT_STRIKE, ElementType.ICE, toEnemy = true, intensity = 1.5f)
                 emitPopup("永冻之域 -$dealt", isOnEnemy = true, isCrit = isCrit, colorHex = 0xFF64E8FF)
                 appendLog("【永冻之域 · 冰帝之螯】穿透护甲斩出 $dealt 极寒伤${if (frozen) "，敌方彻底冻结！" else "，施加 2 回合破甲！"}")
@@ -1065,7 +1140,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 if (stunned) newStatus = newStatus.copy(stunnedTurns = 1)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), sum, extraShieldBreakMult = 1.75f)
                 updatedEnemy = e2
-                audio.playRingSkillCast(RingTier.fromYears(topYears), ElementType.THUNDER, critAny)
                 emitVfx(VfxKind.ELEMENT_STRIKE, ElementType.THUNDER, toEnemy = true, intensity = 1.6f)
                 emitPopup("真龙怒雷 -$dealt!", isOnEnemy = true, isCrit = critAny, colorHex = 0xFFB388FF)
                 appendLog("【雷霆万钧 · 真龙怒雷】3 段紫雷轰出 $dealt 破盾雷伤${if (stunned) "，敌方陷入麻痹！" else "！"}")
@@ -1083,7 +1157,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 extraEvasionTurns = 1
                 val (e2, dealt) = applyDamageToEnemy(enemy, sum)
                 updatedEnemy = e2
-                audio.playRingSkillCast(RingTier.fromYears(topYears), ElementType.WIND, critAny)
                 emitVfx(VfxKind.ELEMENT_STRIKE, ElementType.WIND, toEnemy = true, intensity = 1.45f)
                 emitPopup("疾风残影 -$dealt", isOnEnemy = true, isCrit = critAny, colorHex = 0xFF45E6C8)
                 appendLog("【疾风残影 · 瞬影连斩】极速 3 连斩出 $dealt 伤害，本回合闪避+45%并回聚 $mpGain 魂力！")
@@ -1094,7 +1167,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val poisonBurst = (enemy.maxHp * 0.035f * stacks * 1.30f).roundToInt().coerceAtLeast(stats.atk)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), poisonBurst)
                 updatedEnemy = e2
-                audio.playRingSkillCast(RingTier.fromYears(topYears), ElementType.POISON, true)
                 emitVfx(VfxKind.ELEMENT_STRIKE, ElementType.POISON, toEnemy = true, intensity = 1.5f)
                 emitPopup("万毒蚀骨 -$dealt", isOnEnemy = true, isCrit = true, colorHex = 0xFFB566FF)
                 appendLog("【碧磷毒阵 · 万毒蚀骨】剧毒飙升至 $stacks 层并立刻引爆 $dealt 无视护甲真伤！")
@@ -1106,7 +1178,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(stats.atk, 1.80f, topYears, true, stats.skillDmgBonus + 0.25f, enemy.def, 0.20f, enemy.status.armorShredTurns > 0, stats.critChance, stats.critMultiplier)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg)
                 updatedEnemy = e2
-                audio.playRingSkillCast(RingTier.fromYears(topYears), ElementType.LIGHT, isCrit)
                 emitVfx(VfxKind.ELEMENT_STRIKE, ElementType.LIGHT, toEnemy = true, intensity = 1.55f)
                 emitPopup("天使裁决 -$dealt", isOnEnemy = true, isCrit = isCrit, colorHex = 0xFFFFF59D)
                 appendLog("【天使领域 · 圣裁净化】圣辉回复 $heal 生命，降下 $dealt 神圣裁决并令敌方致盲 2 回合！")
@@ -1116,7 +1187,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 newStatus = newStatus.copy(blindTurns = 2, curseTurns = 2)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg)
                 updatedEnemy = e2
-                audio.playRingSkillCast(RingTier.fromYears(topYears), ElementType.DARK, true)
                 emitVfx(VfxKind.ELEMENT_STRIKE, ElementType.DARK, toEnemy = true, intensity = 1.55f)
                 emitPopup("灵魂冲击 -$dealt!", isOnEnemy = true, isCrit = true, colorHex = 0xFFDFB8FF)
                 appendLog("【灵魂冲击 · 命运洞穿】无视护甲精神必暴 $dealt 伤害，令敌方致盲并诅咒 2 回合！")
@@ -2692,7 +2762,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun handleDefeat(player: PlayerState) {
         cancelEnemyTurnJob()
-        audio.playFail()
+        audio.playDefeat()
         val baseEarned = (player.bossesSlain * 2 + player.level / 14).coerceAtLeast(1)
         val earned = (baseEarned * player.difficulty.divinityMult).roundToInt().coerceAtLeast(1)
         val newTalents = _uiState.value.talents.copy(divinityPoints = _uiState.value.talents.divinityPoints + earned)

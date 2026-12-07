@@ -1,6 +1,7 @@
 package com.example
 
 import android.graphics.Color
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -14,6 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.GameScreen
+import com.example.ui.components.AudioSettingsDialog
 import com.example.ui.components.SaveCodeDialog
 import com.example.ui.screens.*
 import com.example.ui.theme.DouluoPixelTheme
@@ -22,6 +24,7 @@ import com.example.viewmodel.GameViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -38,6 +41,7 @@ class MainActivity : ComponentActivity() {
 fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
+    var showAudioDialog by rememberSaveable { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -60,6 +64,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             isBgmEnabled = state.isBgmEnabled,
             onToggleMute = viewModel::toggleMute,
             onToggleBgm = viewModel::toggleBgm,
+            onOpenAudioSettings = { showAudioDialog = true },
             onPreviewRingSound = viewModel::playRingPreviewSound,
             onContinue = viewModel::continueSavedRun,
             onNewAwakening = { viewModel.goToScreen(GameScreen.AWAKENING) },
@@ -91,6 +96,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onNurtureRing = viewModel::nurtureRingWithHeritage,
             onToggleMute = viewModel::toggleMute,
             onToggleBgm = viewModel::toggleBgm,
+            onOpenAudioSettings = { showAudioDialog = true },
             onPreviewRingSound = viewModel::playRingPreviewSound,
             onOpenSaveDialog = { showSaveDialog = true },
             onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) }
@@ -104,7 +110,8 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onUseSignatureArt = viewModel::playerUseSignatureArt,
             onUsePotion = viewModel::playerUsePotion,
             onToggleMute = viewModel::toggleMute,
-            onToggleBgm = viewModel::toggleBgm
+            onToggleBgm = viewModel::toggleBgm,
+            onOpenAudioSettings = { showAudioDialog = true }
         )
 
         GameScreen.RING_ABSORB -> {
@@ -199,6 +206,23 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             exportCode = exportCode,
             onDismiss = { showSaveDialog = false },
             onImportCode = viewModel::importSaveCode
+        )
+    }
+
+    if (showAudioDialog) {
+        AudioSettingsDialog(
+            isMuted = state.isMuted,
+            isBgmEnabled = state.isBgmEnabled,
+            bgmVolume = state.bgmVolume,
+            sfxVolume = state.sfxVolume,
+            audioStyle = state.audioStyle,
+            onToggleMute = viewModel::toggleMute,
+            onToggleBgm = viewModel::toggleBgm,
+            onBgmVolumeChange = viewModel::setBgmVolume,
+            onSfxVolumeChange = viewModel::setSfxVolume,
+            onAudioStyleChange = viewModel::setAudioStyle,
+            onTestCue = viewModel::testAudioCue,
+            onDismiss = { showAudioDialog = false }
         )
     }
 }

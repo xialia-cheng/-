@@ -39,6 +39,7 @@ fun TitleScreen(
     isBgmEnabled: Boolean,
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
+    onOpenAudioSettings: () -> Unit = {},
     onPreviewRingSound: (RingTier) -> Unit,
     onContinue: () -> Unit,
     onNewAwakening: () -> Unit,
@@ -101,7 +102,8 @@ fun TitleScreen(
                     isMuted = isMuted,
                     isBgmEnabled = isBgmEnabled,
                     onToggleMute = onToggleMute,
-                    onToggleBgm = onToggleBgm
+                    onToggleBgm = onToggleBgm,
+                    onOpenAudioSettings = onOpenAudioSettings
                 )
                 GlassIconButton(
                     icon = Icons.Default.Save,

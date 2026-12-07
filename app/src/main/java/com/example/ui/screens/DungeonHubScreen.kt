@@ -50,6 +50,7 @@ fun DungeonHubScreen(
     onNurtureRing: (Int) -> Unit = {},
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
+    onOpenAudioSettings: () -> Unit = {},
     onPreviewRingSound: (RingTier) -> Unit,
     onOpenSaveDialog: () -> Unit,
     onReturnTitle: () -> Unit
@@ -104,6 +105,7 @@ fun DungeonHubScreen(
                                 isBgmEnabled = state.isBgmEnabled,
                                 onToggleMute = onToggleMute,
                                 onToggleBgm = onToggleBgm,
+                                onOpenAudioSettings = onOpenAudioSettings,
                                 buttonSize = 32.dp
                             )
                             GlassIconButton(
