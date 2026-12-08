@@ -44,31 +44,31 @@ object PixelSoulAndBoneArt {
     // =========================================================================
 
     private val SOUL_CLEAR_SKY_HAMMER = arrayOf(
-        ".........OOOOOO.........",
-        ".......OOGGGGGGOO.......",
-        "....OOOGGWWaaWWGGOOO....",
-        "..OOODDSSSSSSSSSSDDDOOO.",
-        ".OODDDSSWWWWWWWWSSDDDDO.",
-        "OODDDSSWAAAAAAAAWSSDDDDO",
-        "ODDssSWAAaGGGGaAAWSssDDO",
-        "ODDssSWAAaGWWGaAAWSssDDO",
-        "OODDDSSWAAAAAAAAWSSDDDDO",
-        ".OODDDSSDDDDDDDDSSDDDDO.",
-        "..OOODDSSSSSSSSSSDDDOOO.",
-        "....OOOGGDDDDDDGGOOO....",
-        ".......OOOGGGGGOO.......",
+        "........................",
+        "......OOOOOOOOOOOO......",
+        "....OODssssssssssDOO....",
+        "..OODDsSSSSSSSSSSsDDOO..",
+        ".ODDsSSWWGGGGGGWWSSsDDO.",
+        "ODDsSSWGAAaaaaAAGWSSsDDO",
+        "ODssSSWGAaWWWWaAGWSSssDO",
+        "ODssSSWGAAaaaaAAGWSSssDO",
+        "ODDsSSWGGAAAAAAAGWSSsDDO",
+        ".ODDsSSssGGGGGGssSSsDDO.",
+        "..OODDsddddddddddSDDOO..",
+        "....OODDDGGGGGGDDDOO....",
+        ".......OOOGGGGOOO.......",
         "..........OGGO..........",
-        "..........OSSO..........",
-        ".........OOGGOO.........",
-        "..........OSSO..........",
+        ".........OsSSsO.........",
         "..........OGGO..........",
-        "..........OSSO..........",
-        ".........OOGGOO.........",
+        ".........OsSSsO.........",
+        "..........OGGO..........",
+        ".........OsSSsO.........",
         "..........OGGO..........",
         ".........OGWWGO.........",
         "........OOGGGGGO........",
-        ".........OOOOOO........."
-    )
+        ".........OOOOOO.........",
+        "........................"
+    ).map { it.replace('d', 'D') }.toTypedArray()
 
     private val SOUL_BLUE_SILVER_GRASS = arrayOf(
         "..........OOOO..........",
@@ -125,15 +125,14 @@ object PixelSoulAndBoneArt {
     )
 
     private val SOUL_EVIL_PHOENIX = arrayOf(
-        "..........OOOO..........",
-        "....OO...OGWWGO...OO....",
-        "..OOaaO..OGaaGO..OaaOO..",
-        ".OaaWWaOOOGGGGOOOaWWaaO.",
-        "OaaWWAAaOOGaaGOOaAAWWaaO",
-        "OAAaaAAAOOAWWAOOAAAaaAAO",
-        "ODDAAAaAOOaWWaOOAaAAADDO",
-        ".ODDAAAaOOGGaaGOaAAADDO.",
-        "..ODDDAAOOGGGGOOAADDDO..",
+        "........................",
+        "..OO......OOOO......OO..",
+        ".OaaOO...OGWWGO...OOaaO.",
+        "OaaWAAO..OGaaGO..OAAWaaO",
+        "OAAaAAAO.OGGGGO.OAAAaAAO",
+        "ODDAAAaAOOGaaGOOAaAAADDO",
+        ".ODDAAAaOOAWWAOOaAAADDO.",
+        "..ODDDAAOOaEEaOOAADDDO..",
         "..OOODDDAAWWWWAAADDDOOO.",
         ".OaaODDDAAaaaaAAADDDaaO.",
         "OaaWO.ODDDDaaDDDDD.OWaaO",
@@ -143,11 +142,12 @@ object PixelSoulAndBoneArt {
         "...OAAO..OAGGGGO.OAAO...",
         "...OO...OAAaaAAO..OO....",
         ".......OAAO..OAAO.......",
-        "......OaaO....OaaO......",
-        ".....OAAO.OOOO.OAAO.....",
-        ".....OO..OGaaGO..OO.....",
-        "........OaaWWaaO........",
-        ".........OOOOOO.........",
+        "......OaaO.OO.OaaO......",
+        ".....OAAO.OaaO.OAAO.....",
+        ".....OO..OaaWWaO.OO.....",
+        ".........OAAaaAO........",
+        "..........OaaO..........",
+        "...........OO...........",
         "........................"
     )
 

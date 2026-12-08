@@ -116,6 +116,7 @@ fun PixelButton(
     contentColor: Color = ParchmentWhite,
     subtitle: String? = null,
     leadingIcon: ImageVector? = null,
+    compact: Boolean = false,
     testTag: String? = null
 ) {
     val shape = RoundedCornerShape(10.dp)
@@ -126,7 +127,7 @@ fun PixelButton(
     val textShadow = Shadow(color = Color(0xE0040712), offset = Offset(1f, 1.5f), blurRadius = 2f)
 
     val baseMod = modifier
-        .defaultMinSize(minHeight = 48.dp)
+        .defaultMinSize(minHeight = if (compact) 46.dp else 48.dp)
         .let { if (testTag != null) it.testTag(testTag) else it }
         .clip(shape)
         .background(Brush.verticalGradient(listOf(bgTop, bgBot)), shape)
@@ -136,7 +137,10 @@ fun PixelButton(
             shape = shape
         )
         .clickable(enabled = enabled, onClick = onClick)
-        .padding(horizontal = 12.dp, vertical = 10.dp)
+        .padding(
+            horizontal = if (compact) 6.dp else 12.dp,
+            vertical = if (compact) 7.dp else 10.dp
+        )
 
     Column(
         modifier = baseMod,
@@ -145,31 +149,40 @@ fun PixelButton(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
         ) {
             if (leadingIcon != null) {
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
                     tint = fg,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(if (compact) 14.dp else 16.dp)
                 )
             }
             Text(
                 text = text,
                 color = fg,
-                style = MaterialTheme.typography.labelLarge.merge(TextStyle(shadow = textShadow)),
+                style = if (compact) {
+                    TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = PixelMonoFont,
+                        shadow = textShadow
+                    )
+                } else {
+                    MaterialTheme.typography.labelLarge.merge(TextStyle(shadow = textShadow))
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
         if (!subtitle.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(if (compact) 1.dp else 2.dp))
             Text(
                 text = subtitle,
                 color = fg.copy(alpha = 0.90f),
                 style = TextStyle(
-                    fontSize = 10.sp,
+                    fontSize = if (compact) 9.5.sp else 10.sp,
                     fontFamily = PixelMonoFont,
                     shadow = textShadow
                 ),
@@ -652,12 +665,12 @@ fun RingTierTag(
             .clip(shape)
             .background(bgCol)
             .border(1.dp, borderCol.copy(alpha = 0.90f), shape)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 5.dp, vertical = 2.dp)
     ) {
         Text(
-            text = "${tier.shortName} · $label",
+            text = "${tier.shortName}·$label",
             color = tier.glowColor,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = PixelMonoFont
         )

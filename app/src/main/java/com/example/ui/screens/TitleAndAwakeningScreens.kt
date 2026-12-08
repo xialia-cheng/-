@@ -440,7 +440,21 @@ fun AwakeningScreen(
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(selectedSoul.description, style = MaterialTheme.typography.bodyMedium, color = ParchmentSecondary, maxLines = 2)
+                    Text(
+                        text = "特质 · ${selectedSoul.passiveTraitName}：${selectedSoul.passiveTraitDesc}",
+                        color = selectedSoul.element.glowColor,
+                        fontSize = 10.sp,
+                        fontFamily = PixelMonoFont,
+                        maxLines = 2
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "秘技 · ${selectedSoul.signatureArtName}：${selectedSoul.signatureArtDesc}",
+                        color = ParchmentSecondary,
+                        fontSize = 10.sp,
+                        fontFamily = PixelMonoFont,
+                        maxLines = 2
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -455,13 +469,6 @@ fun AwakeningScreen(
                 StatMetricChip("速度", "${selectedSoul.baseSpd}", ElemWind, Modifier.weight(1f))
                 StatMetricChip("暴击", "${(selectedSoul.baseCrit * 100).toInt()}%", DungeonGoldBright, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "✦ 形态特性：${selectedSoul.form.perkDesc}",
-                color = selectedSoul.element.glowColor,
-                fontSize = 11.sp,
-                fontFamily = PixelMonoFont
-            )
         }
 
         Spacer(Modifier.height(8.dp))

@@ -30,6 +30,7 @@ enum class VfxKind {
     ELEMENT_STRIKE,
     RING_CAST_RISE,
     RING_SHATTER,
+    SIGNATURE_ART,
     ENEMY_ATTACK,
     HEAL_BURST,
     SHIELD_UP,
@@ -52,7 +53,9 @@ data class VfxBurstEvent(
     val ringSlotIndex: Int = -1,
     val ringTier: RingTier? = null,
     val toEnemy: Boolean = true,
-    val intensity: Float = 1f
+    val intensity: Float = 1f,
+    val soulId: String = "",
+    val skillLabel: String = ""
 )
 
 object CombatEngine {
@@ -328,10 +331,10 @@ object CombatEngine {
         val effectiveAtkMult = 1f + (difficulty.enemyAtkMult - 1f) * earlyRamp
 
         val growth = 1f + levelBase * 0.18f + (levelBase * levelBase) * 0.0052f
-        val maxHp = (125f * growth * template.hpScale * tierHpMult * effectiveHpMult).roundToInt().coerceAtLeast(60)
-        val atk = (15f * growth * 0.64f * template.atkScale * tierAtkMult * effectiveAtkMult).roundToInt().coerceAtLeast(9)
-        val def = (9f * growth * 0.56f * template.defScale * tierDefMult).roundToInt().coerceAtLeast(5)
-        val initialShield = if (template.isBoss) (maxHp * 0.18f).roundToInt() else 0
+        val maxHp = (138f * growth * template.hpScale * tierHpMult * effectiveHpMult).roundToInt().coerceAtLeast(65)
+        val atk = (15f * growth * 0.71f * template.atkScale * tierAtkMult * effectiveAtkMult).roundToInt().coerceAtLeast(10)
+        val def = (9f * growth * 0.63f * template.defScale * tierDefMult).roundToInt().coerceAtLeast(6)
+        val initialShield = if (template.isBoss) (maxHp * 0.22f).roundToInt() else 0
 
         return CombatEnemy(
             template = template,
@@ -427,7 +430,7 @@ object CombatEngine {
         enemyCursed: Boolean,
         isEnraged: Boolean = false
     ): Int {
-        val atkMult = (if (isSpecial) 1.92f else 1.0f) *
+        val atkMult = (if (isSpecial) 2.02f else 1.0f) *
             (if (enemyCursed) 0.72f else 1f) *
             (if (isEnraged) 1.25f else 1f)
         val safeDef = playerDef.coerceAtLeast(0)

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.dp
 import com.example.model.ElementType
 import com.example.model.RingTier
 import com.example.model.SpiritRing
@@ -333,233 +334,90 @@ object SerratedGearRenderer {
         }
 
         // =====================================================================
-        // LAYER 5: SERRATED SAWTOOTH GEARS (SINGLE / DUAL / TRIPLE CRAFTSMANSHIP)
+        // LAYER 5: CLEAN SERRATED SAWTOOTH GEARS (SINGLE / DUAL / TRIPLE)
         // =====================================================================
         val toothCount = tier.toothCount
         buildSerratedGearPathInto(
             path = scratchOuterPath,
             center = center,
-            outerRadiusX = rx * 1.038f,
-            outerRadiusY = ry * 1.038f,
-            toothDepthRatio = if (isBlackRing) 0.10f else 0.088f,
+            outerRadiusX = rx * 1.028f,
+            outerRadiusY = ry * 1.028f,
+            toothDepthRatio = if (isBlackRing) 0.068f else 0.058f,
             toothCount = toothCount,
             rotationRad = rotRad,
-            sawtoothSkew = 0.30f * dir
+            sawtoothSkew = 0.24f * dir
         )
         if (isBlackRing) {
             drawPath(
                 path = scratchOuterPath,
                 color = Color(0xFF0A0714).copy(alpha = 0.94f * alphaScale),
-                style = Stroke(width = bandW * 1.15f, join = StrokeJoin.Miter)
+                style = Stroke(width = bandW * 0.95f, join = StrokeJoin.Miter)
             )
             drawPath(
                 path = scratchOuterPath,
-                color = bevelCol.copy(alpha = 0.72f * alphaScale * depthBright),
-                style = Stroke(width = (bandW * 0.42f).coerceAtLeast(0.8f), join = StrokeJoin.Miter)
+                color = bevelCol.copy(alpha = 0.78f * alphaScale * depthBright),
+                style = Stroke(width = (bandW * 0.38f).coerceAtLeast(0.8f), join = StrokeJoin.Miter)
             )
         } else {
             drawPath(
                 path = scratchOuterPath,
-                color = neonCol.copy(alpha = (0.48f + castBoost * 0.22f) * alphaScale * depthBright),
-                style = Stroke(width = bandW * 1.35f, join = StrokeJoin.Miter),
+                color = neonCol.copy(alpha = (0.44f + castBoost * 0.22f) * alphaScale * depthBright),
+                style = Stroke(width = bandW * 1.10f, join = StrokeJoin.Miter),
                 blendMode = BlendMode.Plus
             )
             drawPath(
                 path = scratchOuterPath,
-                color = coreCol.copy(alpha = 0.88f * alphaScale * depthBright),
-                style = Stroke(width = (bandW * 0.50f).coerceAtLeast(0.9f), join = StrokeJoin.Miter),
+                color = coreCol.copy(alpha = 0.86f * alphaScale * depthBright),
+                style = Stroke(width = (bandW * 0.44f).coerceAtLeast(0.85f), join = StrokeJoin.Miter),
                 blendMode = BlendMode.Plus
             )
         }
 
-        // Dual counter-rotating inner gear for 100k Red and 1M Gold
+        // Clean counter-rotating inner gear for 100k Red and 1M Gold
         if ((isRedRing || isGoldRing) && rx > 16f * density) {
             buildSerratedGearPathInto(
                 path = scratchInnerPath,
                 center = center,
-                outerRadiusX = rx * 0.885f,
-                outerRadiusY = ry * 0.885f,
-                toothDepthRatio = 0.095f,
+                outerRadiusX = rx * 0.905f,
+                outerRadiusY = ry * 0.905f,
+                toothDepthRatio = 0.062f,
                 toothCount = (toothCount * 3) / 4,
-                rotationRad = -rotRad * 1.35f,
-                sawtoothSkew = -0.32f * dir
+                rotationRad = -rotRad * 1.25f,
+                sawtoothSkew = -0.26f * dir
             )
             drawPath(
                 path = scratchInnerPath,
-                color = neonCol.copy(alpha = 0.72f * alphaScale * depthBright),
-                style = Stroke(width = (bandW * 0.72f).coerceAtLeast(1.0f), join = StrokeJoin.Miter),
+                color = neonCol.copy(alpha = 0.68f * alphaScale * depthBright),
+                style = Stroke(width = (bandW * 0.56f).coerceAtLeast(0.95f), join = StrokeJoin.Miter),
                 blendMode = BlendMode.Plus
             )
         }
 
-        // Tertiary divine filigree gear + crown halo for 1M Million-Year Gold ring
+        // Pure tertiary golden filigree halo for 1M Million-Year Gold ring
         if (isGoldRing && rx > 20f * density) {
             buildSerratedGearPathInto(
                 path = scratchTertiaryPath,
                 center = center,
-                outerRadiusX = rx * 1.095f,
-                outerRadiusY = ry * 1.095f,
-                toothDepthRatio = 0.06f,
+                outerRadiusX = rx * 1.072f,
+                outerRadiusY = ry * 1.072f,
+                toothDepthRatio = 0.045f,
                 toothCount = toothCount / 2,
-                rotationRad = rotRad * 0.55f,
-                sawtoothSkew = 0.15f * dir
+                rotationRad = rotRad * 0.50f,
+                sawtoothSkew = 0.14f * dir
             )
             drawPath(
                 path = scratchTertiaryPath,
-                color = Color(0xFFFFF8CC).copy(alpha = 0.65f * alphaScale * depthBright),
-                style = Stroke(width = (bandW * 0.42f).coerceAtLeast(0.9f), join = StrokeJoin.Miter),
+                color = Color(0xFFFFF8CC).copy(alpha = 0.62f * alphaScale * depthBright),
+                style = Stroke(width = (bandW * 0.36f).coerceAtLeast(0.85f), join = StrokeJoin.Miter),
                 blendMode = BlendMode.Plus
             )
-        }
-
-        // 4 Elemental Cardinal Pips orbiting on the ring body
-        if (isDetailed && rx > 22f * density) {
-            val pipR = (bandW * 1.15f).coerceIn(2.0f * density, 4.5f * density)
-            for (p in 0 until 4) {
-                val a = rotRad + p * (PI.toFloat() / 2f)
-                val px = center.x + cos(a) * rx
-                val py = center.y + sin(a) * ry
-                drawCircle(
-                    color = element.glowColor.copy(alpha = 0.88f * alphaScale * depthBright),
-                    radius = pipR * 1.4f,
-                    center = Offset(px, py),
-                    blendMode = BlendMode.Plus
-                )
-                drawCircle(
-                    color = if (isBlackRing) Color(0xFFD6B8FF) else element.color,
-                    radius = pipR * 0.75f,
-                    center = Offset(px, py),
-                    alpha = alphaScale * depthBright
-                )
-            }
-        }
-
-        // Delicate inward blade barbs along rim
-        if (isDetailed && rx > 24f * density) {
-            val barbCount = (toothCount / 2).coerceIn(8, 18)
-            val barbLen = rx * 0.060f
-            val barbStroke = (bandW * 0.55f).coerceAtLeast(0.9f * density)
-            val barbCol = if (isBlackRing) bevelCol.copy(alpha = 0.80f * alphaScale) else coreCol.copy(alpha = 0.82f * alphaScale * depthBright)
-            for (b in 0 until barbCount) {
-                val a = rotRad + (2.0 * PI * b / barbCount)
-                val cosA = cos(a).toFloat()
-                val sinA = sin(a).toFloat()
-                val baseX = center.x + cosA * rx * 0.99f
-                val baseY = center.y + sinA * ry * 0.99f
-                val tangAngle = a + 0.28f * dir
-                val tipX = baseX - cos(tangAngle).toFloat() * barbLen * 0.95f
-                val tipY = baseY - sin(tangAngle).toFloat() * barbLen * 0.95f * aspect
-                drawLine(barbCol, Offset(baseX, baseY), Offset(tipX, tipY), strokeWidth = barbStroke, cap = StrokeCap.Round, blendMode = blend)
-            }
-        }
-
-        // Floating Ancient Runes orbiting cleanly outside & inside the ring
-        if (isDetailed && rx > 28f * density) {
-            val runeCount = if (isGoldRing) 30 else 24
-            val runeSize = (rx * 0.044f).coerceIn(2.6f * density, 6.0f * density)
-            val runeStroke = (baseWireW * 0.60f).coerceIn(0.9f * density, 1.7f * density)
-            val runeColor = if (isBlackRing) {
-                bevelCol.copy(alpha = 0.78f * alphaScale * depthBright)
-            } else {
-                neonCol.copy(alpha = 0.78f * alphaScale * depthBright)
-            }
-            val runeHiColor = if (isBlackRing) coreCol.copy(alpha = 0.65f * alphaScale) else coreCol.copy(alpha = 0.65f * alphaScale * depthBright)
-
-            drawFloatingRuneCircle(
-                center = center,
-                rx = rx * 1.13f,
-                ry = ry * 1.13f,
-                count = runeCount,
-                rotationRad = rotRad * 0.70f,
-                glyphSize = runeSize,
-                aspect = aspect,
-                strokeW = runeStroke,
-                color = runeColor,
-                highlightColor = runeHiColor,
-                blend = blend
-            )
-            drawFloatingRuneCircle(
-                center = center,
-                rx = rx * 0.82f,
-                ry = ry * 0.82f,
-                count = (runeCount * 3) / 4,
-                rotationRad = -rotRad * 0.55f,
-                glyphSize = runeSize * 0.80f,
-                aspect = aspect,
-                strokeW = runeStroke * 0.85f,
-                color = runeColor.copy(alpha = runeColor.alpha * 0.72f),
-                highlightColor = runeHiColor.copy(alpha = runeHiColor.alpha * 0.58f),
-                blend = blend
-            )
-        }
-    }
-
-    private fun DrawScope.drawFloatingRuneCircle(
-        center: Offset,
-        rx: Float,
-        ry: Float,
-        count: Int,
-        rotationRad: Float,
-        glyphSize: Float,
-        aspect: Float,
-        strokeW: Float,
-        color: Color,
-        highlightColor: Color,
-        blend: BlendMode
-    ) {
-        for (i in 0 until count) {
-            val a = rotationRad + (2.0 * PI * i / count)
-            val cosA = cos(a).toFloat()
-            val sinA = sin(a).toFloat()
-            val gx = center.x + cosA * rx
-            val gy = center.y + sinA * ry
-
-            val tx = -sinA * glyphSize
-            val ty = cosA * glyphSize * aspect
-            val nx = cosA * glyphSize
-            val ny = sinA * glyphSize * aspect
-
-            val pTop = Offset(gx + nx * 0.55f, gy + ny * 0.55f)
-            val pBot = Offset(gx - nx * 0.55f, gy - ny * 0.55f)
-            val pLeft = Offset(gx - tx * 0.50f, gy - ty * 0.50f)
-            val pRight = Offset(gx + tx * 0.50f, gy + ty * 0.50f)
-            val pTopR = Offset(pTop.x + tx * 0.50f, pTop.y + ty * 0.50f)
-            val pBotR = Offset(pBot.x + tx * 0.50f, pBot.y + ty * 0.50f)
-
-            when (i % 6) {
-                0 -> {
-                    drawLine(color, pTop, pBot, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                    drawLine(highlightColor, pLeft, pRight, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                }
-                1 -> {
-                    drawLine(color, pTop, pBot, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                    drawLine(highlightColor, Offset(pTop.x - tx * 0.45f, pTop.y - ty * 0.45f), pTopR, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                }
-                2 -> {
-                    drawLine(color, pTop, pBot, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                    drawLine(highlightColor, pTop, pTopR, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                    drawLine(color, Offset(gx, gy), pRight, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                }
-                3 -> {
-                    drawLine(highlightColor, pTopR, pLeft, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                    drawLine(color, pLeft, pBotR, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                }
-                4 -> {
-                    drawLine(color, pTop, pBot, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                    drawLine(highlightColor, pBot, pBotR, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                }
-                else -> {
-                    drawLine(color, Offset(gx, gy), pBot, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                    drawLine(highlightColor, Offset(gx, gy), Offset(pTop.x - tx * 0.42f, pTop.y - ty * 0.42f), strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                    drawLine(highlightColor, Offset(gx, gy), pTopR, strokeWidth = strokeW, cap = StrokeCap.Round, blendMode = blend)
-                }
-            }
         }
     }
 
     /**
-     * Draws a dynamically spaced, tier-proportionally scaled stack of horizontal spirit rings.
-     * Each ring scales visibly by `ring.tier.visualScale` (0.80x -> 1.34x) and band width.
+     * Draws a cleanly spaced, tier-proportionally scaled stack of horizontal spirit rings.
+     * Preserves clear White < Yellow < Purple < Black < Red < Gold diameter & band differentiation
+     * while preventing 5-9 rings from tangling into each other.
      */
     fun DrawScope.drawRingStack(
         rings: List<SpiritRing>,
@@ -577,21 +435,22 @@ object SerratedGearRenderer {
         if (rings.isEmpty()) return
 
         val count = rings.size
-        // Weight y-spacing proportionally to tier.visualScale so thicker red/gold rings breathe cleanly
-        val weights = rings.map { it.tier.visualScale }
+        // Evenly spaced vertical slots with gentle tier weighting so every ring is individually countable
+        val weights = rings.map { 0.85f + it.tier.visualScale * 0.30f }
         val totalWeight = weights.sum().coerceAtLeast(0.1f)
         var accWeight = 0f
 
         rings.forEachIndexed { idx, ring ->
             val wFrac = weights[idx]
             if (idx !in shatteredSlots) {
-                val t = if (count == 1) 0.5f else (accWeight + wFrac * 0.5f) / totalWeight
+                val t = if (count == 1) 0.42f else (accWeight + wFrac * 0.5f) / totalWeight
                 val isFlaring = (idx == activeCastRingIndex && castProgress > 0.01f)
                 val yPos = baseCenter.y - (t * totalStackHeight)
 
-                val baseRx = minRadiusX + (maxRadiusX - minRadiusX) * (if (count == 1) 0.5f else idx.toFloat() / (count - 1).toFloat())
-                // Apply genuine tier visualScale while clamping cleanly within canvas bounds
-                val rx = (baseRx * ring.tier.visualScale).coerceAtMost(size.width * 0.46f)
+                val slotFrac = if (count == 1) 0.5f else idx.toFloat() / (count - 1).toFloat()
+                val baseRx = minRadiusX + (maxRadiusX - minRadiusX) * slotFrac
+                val tierScale = 0.86f + (ring.tier.visualScale - 0.80f) * 0.62f
+                val rx = (baseRx * tierScale).coerceAtMost(maxRadiusX * 1.24f)
                 val ry = rx * tiltY
 
                 drawSerratedSpiritRing(
@@ -604,7 +463,7 @@ object SerratedGearRenderer {
                     ringIndex = idx,
                     isCastFlaring = isFlaring,
                     castBoost = if (isFlaring) sin(castProgress * PI).toFloat() else 0f,
-                    isDetailed = true,
+                    isDetailed = count <= 4,
                     pass = pass
                 )
             }
@@ -751,22 +610,27 @@ fun SerratedGearShowcaseCanvas(
             }
         } else {
             val hasHero = heroElement != null && heroSpriteKey != null
-            val minRx = w * 0.22f
-            val maxRx = w * 0.31f
-            val totalH = h * (if (hasHero) 0.36f else 0.48f)
-            val stackBase = Offset(cx, h * (if (hasHero) 0.80f else 0.76f))
+            val minRx = w * 0.20f
+            val maxRx = w * 0.28f
+            val totalH = h * (if (hasHero) (if (rings.size >= 5) 0.56f else 0.42f) else 0.54f)
+            val stackBase = Offset(cx, h * (if (hasHero) 0.84f else 0.78f))
+            val showcaseTilt = 0.20f
 
             if (hasHero) {
-                val heroPx = (h * 0.029f).coerceIn(2.0f * density, 4.6f * density)
-                val heroCenter = Offset(cx, h * 0.47f)
+                val heroPx = (h * 0.028f).coerceIn(1.9f * density, 4.2f * density)
+                val heroCenter = Offset(cx, h * 0.50f)
+                val soulUnit = heroPx * 0.80f
+                val soulSize = soulUnit * 16.5f
+                val soulX = (cx - heroPx * 11.2f).coerceAtLeast(soulSize * 0.54f + 4.dp.toPx())
+                val soulY = (heroCenter.y - heroPx * 6.0f).coerceAtLeast(soulSize * 0.54f + 4.dp.toPx())
 
                 with(PixelSprites) {
                     drawMartialSoulPhantom(
-                        center = Offset(cx - heroPx * 13f, heroCenter.y - heroPx * 7f),
-                        pixelSize = heroPx * 0.82f,
-                        spriteKey = heroSpriteKey!!,
-                        element = heroElement!!,
-                        alpha = 0.90f,
+                        center = Offset(soulX, soulY),
+                        pixelSize = soulUnit,
+                        spriteKey = heroSpriteKey,
+                        element = heroElement,
+                        alpha = 0.92f,
                         soulId = heroSoulId,
                         isEvolved = isHeroEvolved,
                         animPhase = timeSec * 0.4f
@@ -778,7 +642,7 @@ fun SerratedGearShowcaseCanvas(
                         baseCenter = stackBase,
                         minRadiusX = minRx,
                         maxRadiusX = maxRx,
-                        tiltY = 0.27f,
+                        tiltY = showcaseTilt,
                         totalStackHeight = totalH,
                         timeSec = timeSec,
                         activeCastRingIndex = highlightIndex,
@@ -791,7 +655,7 @@ fun SerratedGearShowcaseCanvas(
                     drawHeroSprite(
                         center = heroCenter,
                         pixelSize = heroPx,
-                        element = heroElement!!,
+                        element = heroElement,
                         isEvolved = isHeroEvolved,
                         frameIndex = frameIdx,
                         animPhase = timeSec * 0.5f
@@ -803,7 +667,7 @@ fun SerratedGearShowcaseCanvas(
                         baseCenter = stackBase,
                         minRadiusX = minRx,
                         maxRadiusX = maxRx,
-                        tiltY = 0.27f,
+                        tiltY = showcaseTilt,
                         totalStackHeight = totalH,
                         timeSec = timeSec,
                         activeCastRingIndex = highlightIndex,
@@ -818,7 +682,7 @@ fun SerratedGearShowcaseCanvas(
                         baseCenter = stackBase,
                         minRadiusX = minRx,
                         maxRadiusX = maxRx,
-                        tiltY = 0.27f,
+                        tiltY = showcaseTilt,
                         totalStackHeight = totalH,
                         timeSec = timeSec,
                         activeCastRingIndex = highlightIndex,

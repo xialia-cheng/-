@@ -218,7 +218,7 @@ fun RingAbsorbScreen(
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PixelButton(
-                text = "放弃 (+15%底蕴)",
+                text = "放弃 (+8%底蕴)",
                 onClick = onDiscard,
                 modifier = Modifier.weight(0.95f),
                 containerColor = DungeonStoneMid,
@@ -407,8 +407,8 @@ fun CampfireScreen(
                     testTag = "camp_heal_btn"
                 )
                 PixelButton(
-                    text = "淬炼锯齿魂环 (+18%年限)",
-                    subtitle = "提升当前所有已装备锯齿魂环年限",
+                    text = "淬炼最低魂环 (+6%年限)",
+                    subtitle = "温养最低年限单环（单次上限+1,200年）",
                     leadingIcon = Icons.Default.Whatshot,
                     onClick = { onSelectAction("FORGE_RING") },
                     modifier = Modifier.fillMaxWidth(),
@@ -694,7 +694,7 @@ fun SpiritSpringScreen(
         )
         Spacer(Modifier.height(10.dp))
         PixelButton(
-            text = if (player.activeRings.isEmpty()) "凝练灵泉精气 (+魂环底蕴)" else "灵泉温养环阵 (全魂环年限 +20%)",
+            text = if (player.activeRings.isEmpty()) "凝练灵泉精气 (+魂环底蕴)" else "灵泉温养最低环 (+6% · 上限1500年)",
             leadingIcon = Icons.Default.Whatshot,
             onClick = { onSelectAction("NURTURE") },
             modifier = Modifier.fillMaxWidth(),

@@ -409,8 +409,8 @@ object GameEventsAndSkills {
             tone = EventTone.FORTUNE,
             flavorQuote = "“大机缘藏于古迹深处，静心者必有所获。”",
             options = listOf(
-                DungeonEventOption("altar_infuse", "将手探入漩涡淬炼魂环", "58%所有魂环年限暴涨+22%；42%漩涡炸裂损失26%生命！", isRisky = true),
-                DungeonEventOption("altar_pray", "只在外围静坐感应", "稳妥获得经验并回复20%生命与魂力", isRisky = false)
+                DungeonEventOption("altar_infuse", "探手引流温养最低魂环", "损血12%，最低年限单环 +5%（上限+1,500年）", isRisky = true),
+                DungeonEventOption("altar_pray", "汲取外围古战意精魄", "永久攻击+8、防御+5，并回复20%生命与魂力", isRisky = false)
             )
         )
 
@@ -435,7 +435,7 @@ object GameEventsAndSkills {
             tone = EventTone.FORTUNE,
             flavorQuote = "“天降神铁，得之可锻绝世环。”",
             options = listOf(
-                DungeonEventOption("meteor_grab", "顶着余热强行采掘星髓", "损失16%生命，必然提升魂环底蕴+4500年与吸收上限+10%", isRisky = true),
+                DungeonEventOption("meteor_grab", "顶着余热强行采掘星髓", "损失16%生命，获得魂环底蕴+1,800年与吸收上限+10%", isRisky = true),
                 DungeonEventOption("meteor_cool", "以魂力远程剥离碎屑", "安全获得95金魂币与1根恢复香肠", isRisky = false)
             )
         )
@@ -469,13 +469,13 @@ object GameEventsAndSkills {
         pool += DungeonEvent(
             id = "god_smith_furnace",
             title = "神匠楼高残炉",
-            description = "荒废铁匠铺中仍燃着一缕地火幽焰，案台留有神匠锻打魂导器与温养魂环的秘法残卷。",
+            description = "荒废铁匠铺中仍燃着一缕地火幽焰，案台留有神匠锻打魂导器与淬炼体魄的秘法残卷。",
             badge = "奇缘 · 神匠",
             tone = EventTone.FORTUNE,
             flavorQuote = "“百锻成钢，千锤成神。”",
             options = listOf(
-                DungeonEventOption("furnace_forge", "以地火温养所有已装备魂环", "所有已装备魂环年限提升 +15%！"),
-                DungeonEventOption("furnace_blade", "淬炼武魂锋芒", "永久攻击+6、暴击率+3%")
+                DungeonEventOption("furnace_forge", "借地火幽焰淬炼体魄", "生命上限永久+10%、防御+8，并回复25%生命"),
+                DungeonEventOption("furnace_blade", "以神匠秘法锻打武魂锋芒", "永久攻击+10、暴击率+2%")
             )
         )
 
@@ -519,7 +519,7 @@ object GameEventsAndSkills {
                 flavorQuote = "“百年难遇之双生武魂，注定俯瞰大陆！”",
                 options = listOf(
                     DungeonEventOption("awaken_twin", "觉醒第二武魂（昊天锤/六翼天使）", "解锁双生武魂切换与独立魂环槽，攻击+12%"),
-                    DungeonEventOption("refine_main", "散去虚影反哺主武魂", "底蕴年限+8500年，暴击率+6%")
+                    DungeonEventOption("refine_main", "散去虚影反哺主武魂", "底蕴年限+2,600年，暴击率+6%")
                 )
             )
         }
@@ -539,7 +539,7 @@ object GameEventsAndSkills {
             )
         }
 
-        if (stageIndex >= 3) {
+        if (stageIndex >= 5) {
             pool += DungeonEvent(
                 id = "beast_sacrifice",
                 title = "十万年魂兽献祭",
@@ -548,7 +548,7 @@ object GameEventsAndSkills {
                 tone = EventTone.FORTUNE,
                 flavorQuote = "“若有来世……愿不再为魂兽，与你共看人间星河。”",
                 options = listOf(
-                    DungeonEventOption("accept_sacrifice", "含泪承接十万年无痛献祭", "若当前有未满空槽则100%必成十万年红环，否则化为巨额底蕴！"),
+                    DungeonEventOption("accept_sacrifice", "含泪承接十万年无痛献祭", "若当前有未满空槽则100%必成十万年红环，否则化为魂环底蕴！"),
                     DungeonEventOption("save_beast", "散尽半数魂力护其生机放行", "消耗50%当前魂力，获赠十万年魂骨1件 + 280金魂币")
                 )
             )
@@ -685,7 +685,7 @@ object GameEventsAndSkills {
                 tone = EventTone.MYSTERY,
                 flavorQuote = "“人类，能在吾之龙威下站着不倒，便饶你不死。”",
                 options = listOf(
-                    DungeonEventOption("ditian_endure", "咬牙盘膝硬抗龙威悟道", "损失25%当前生命，但安全吸收上限+20%、底蕴+8000年！", isRisky = true),
+                    DungeonEventOption("ditian_endure", "咬牙盘膝硬抗龙威悟道", "损失25%当前生命，安全吸收上限+16%、底蕴+3,200年！", isRisky = true),
                     DungeonEventOption("ditian_bow", "收起杀意屏息敬畏退避", "全身而退，感悟森罗法则获得大量修炼经验")
                 )
             )
@@ -695,12 +695,12 @@ object GameEventsAndSkills {
             pool += DungeonEvent(
                 id = "bosaixi_sea_light",
                 title = "波赛西 · 海神之光阶梯",
-                description = "大祭司波赛西立于九天霓虹之下，金色海神之光倾泻如瀑。顶着威压登阶可大幅淬炼魂环年限！",
+                description = "大祭司波赛西立于九天霓虹之下，金色海神之光倾泻如瀑。顶着威压登阶可稳步淬炼魂环年限！",
                 badge = "海神之光",
                 tone = EventTone.FORTUNE,
                 flavorQuote = "“穿过海神之光，你的魂环将沾染神界气息。”",
                 options = listOf(
-                    DungeonEventOption("bosaixi_climb", "顶压登阶淬炼全部魂环", "损失15%生命，全魂环年限暴涨+12%且获海量经验！", isRisky = true),
+                    DungeonEventOption("bosaixi_climb", "顶压登阶淬炼魂环", "损血20%，全魂环年限+5%（单环上限+3,000年）并获海量经验", isRisky = true),
                     DungeonEventOption("bosaixi_bless", "沐浴圣光疗伤净体", "清除所有反噬并回满生命与魂力")
                 )
             )
@@ -713,7 +713,125 @@ object GameEventsAndSkills {
                 flavorQuote = "“杀戮并非沉沦，以剑心御杀气，方可破境成神！”",
                 options = listOf(
                     DungeonEventOption("tangchen_accept", "引修罗剑意入体洗礼", "损失18%生命，永久攻击+28、暴击率+5%", isRisky = true),
-                    DungeonEventOption("tangchen_meditate", "碑前静坐参悟神级魂力", "魂力上限+240并获得海量修炼经验")
+                    DungeonEventOption("tangchen_meditate", "碑前静坐参悟神级魂力", "魂力上限+180并获得海量修炼经验")
+                )
+            )
+        }
+
+        // ======================== 8 NEW ZERO-INFLATION DOULUO CANON EVENTS ========================
+        if (stageIndex in 0..2) {
+            pool += DungeonEvent(
+                id = "tang_san_hidden_weapons",
+                title = "唐门暗器坊 · 奇巧匣",
+                description = "青石巷深处飘出冷冽精铁寒气，案上摆着诸葛神弩图纸与无声袖箭机括，匠师正寻觅身手敏捷的试器者。",
+                badge = "唐门 · 暗器",
+                tone = EventTone.FORTUNE,
+                flavorQuote = "“暗器之道，贵在出其不意，攻其无备。”",
+                options = listOf(
+                    DungeonEventOption("tang_buy_weapon", "花 90 金魂币购入机括袖箭", "永久攻击+9、暴击率+3%"),
+                    DungeonEventOption("tang_study_mech", "耗费魂力拆解诸葛神弩机括", "消耗25%当前魂力，永久速度+4并获丰厚经验")
+                )
+            )
+        }
+
+        if (stageIndex in 0..3) {
+            pool += DungeonEvent(
+                id = "qibao_glaze_support",
+                title = "七宝琉璃宗商队试炼",
+                description = "七宝琉璃宗弟子手托七彩宝塔在林间布阵护镖，见远方匪影逼近，急邀你并肩一战或先受宝塔增幅。",
+                badge = "七宝 · 增幅",
+                tone = EventTone.FORTUNE,
+                flavorQuote = "“七宝转出有琉璃，一曰力，二曰速，三曰魂！”",
+                options = listOf(
+                    DungeonEventOption("qibao_buff", "接受七宝琉璃塔体魄增幅", "生命上限永久+32、防御+6，并回复25%生命"),
+                    DungeonEventOption("qibao_defend", "护镖迎战伏击悍匪", "触发精英伏击战，胜后额外赏金 +185 金魂币！", isRisky = true)
+                )
+            )
+        }
+
+        if (stageIndex in 1..4) {
+            pool += DungeonEvent(
+                id = "clear_sky_trial_cliff",
+                title = "昊天宗重力铁索崖",
+                description = "云雾缭绕的绝壁间悬着玄铁锁链，每踏出一步皆承受数倍重力压迫，乃是昊天弟子磨砺筋骨的绝地。",
+                badge = "昊天 · 试炼",
+                tone = EventTone.FORTUNE,
+                flavorQuote = "“负重前行者，方能挥出乱披风之势。”",
+                options = listOf(
+                    DungeonEventOption("cliff_climb", "负重攀登铁索绝壁", "损失16%生命，永久攻击+11、防御+7", isRisky = true),
+                    DungeonEventOption("cliff_wind", "借峡谷罡风轻身巧渡", "永久速度+5并回复35%魂力")
+                )
+            )
+        }
+
+        if (stageIndex in 2..5) {
+            pool += DungeonEvent(
+                id = "polar_blizzard_cave",
+                title = "极北暴雪冰窟",
+                description = "凛冽暴风雪骤然封山，刺骨寒潮顺着冰洞裂隙倒灌而来，稍有不慎便会冻伤经脉。",
+                badge = "极北 · 寒潮",
+                tone = EventTone.CALAMITY,
+                flavorQuote = "“极北之地，连魂力都会在风雪中冻结。”",
+                options = listOf(
+                    DungeonEventOption("blizzard_push", "运功硬扛寒潮锻骨突围", "损失18%生命与25%魂力，永久防御+10、生命上限+28", isRisky = true),
+                    DungeonEventOption("blizzard_sausage", "食用 1 根恢复香肠御寒休整", "消耗1根香肠无伤度过，魂力回满并回复25%生命")
+                )
+            )
+        }
+
+        if (stageIndex in 1..5) {
+            pool += DungeonEvent(
+                id = "soul_bone_black_market",
+                title = "暗市魂骨拍卖会",
+                description = "幽暗地下黑市灯火摇曳，拍卖师掀开红布露出一截微光流转的兽骨，场下却已有蒙面劫匪蠢蠢欲动。",
+                badge = "黑市 · 竞拍",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“黑市无规矩，价高者得，力强者夺。”",
+                options = listOf(
+                    DungeonEventOption("black_market_bid", "出价 160 金魂币竞拍魂骨", "直接拍得当前章节高阶魂骨 1 件"),
+                    DungeonEventOption("black_market_ambush", "暗中截杀黑市夺宝悍匪", "触发精英战，胜后额外赏金 +140 金魂币并高几率夺骨！", isRisky = true)
+                )
+            )
+            pool += DungeonEvent(
+                id = "star_dou_beast_duel",
+                title = "星斗双兽争霸残局",
+                description = "古木倾倒的谷地中，两头强横魂兽血战至两败俱伤，一头已遁走，另一头浑身浴血仍在低吼戒备。",
+                badge = "星斗 · 残局",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“鹬蚌相争，正是猎魂良机。”",
+                options = listOf(
+                    DungeonEventOption("duel_strike", "趁其重伤突袭收割", "迎战半血精英魂兽，胜后额外赏金 +120 金魂币！", isRisky = true),
+                    DungeonEventOption("duel_gather", "绕后采摘谷畔灵草离去", "安全回复35%生命与30%魂力，并获1根恢复香肠")
+                )
+            )
+        }
+
+        if (stageIndex >= 3) {
+            pool += DungeonEvent(
+                id = "angel_statue_resonance",
+                title = "武魂城天使神像共鸣",
+                description = "巍峨六翼天使雕像矗立在圣殿广场，金辉倾泻而下，既可净化暗伤，亦能以神威淬炼神识。",
+                badge = "圣殿 · 神像",
+                tone = EventTone.FORTUNE,
+                flavorQuote = "“沐浴圣光者得新生，直视神威者见锋芒。”",
+                options = listOf(
+                    DungeonEventOption("angel_pray", "供奉 120 金魂币祈祷净体", "清除所有反噬，生命上限永久+45并回满生命"),
+                    DungeonEventOption("angel_gaze", "直视天使双眸硬抗神威", "损失18%生命，永久暴击率+4%、安全吸收上限+14%", isRisky = true)
+                )
+            )
+        }
+
+        if (stageIndex >= 4) {
+            pool += DungeonEvent(
+                id = "abyssal_tide_whirlpool",
+                title = "魔鲸海域暗流漩涡",
+                description = "漆黑海面陡然裂开巨型漩涡，深海魔兽趁乱搅动暗流扑来，船舷在狂涛中吱呀作响！",
+                badge = "魔鲸 · 漩涡",
+                tone = EventTone.AMBUSH,
+                flavorQuote = "“怒海无情，唯破浪者生。”",
+                options = listOf(
+                    DungeonEventOption("tide_break", "燃烧魂力强行破浪突围", "消耗35%当前魂力脱险，永久速度+6、防御+6"),
+                    DungeonEventOption("tide_fight", "立于船头斩杀深海凶兽", "触发精英海兽战，胜后额外赏金 +240 金魂币！", isRisky = true)
                 )
             )
         }

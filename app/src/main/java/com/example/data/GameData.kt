@@ -12,17 +12,17 @@ object GameData {
             evolvedName = "蓝银皇",
             form = SoulForm.PLANT,
             element = ElementType.GRASS,
-            title = "缠绕寄生 · 皇者血脉",
-            description = "世人皆嘲废武魂，却不知其根系潜藏太古皇者血脉。藤蔓缠杀、生机不绝，觉醒蓝银皇后足以号令百草。",
+            title = "缠绕续航 · 皇者血脉",
+            description = "回合末自动回血回蓝，控制命中+15%，续航与控场兼备。",
             baseHp = 195, baseMp = 115, baseAtk = 22, baseDef = 16, baseSpd = 16, baseCrit = 0.10f,
             spriteKey = "grass",
             passiveTraitName = "春风吹又生",
-            passiveTraitDesc = "每回合末自动回复3.5%生命与2.5%魂力；控制命中+15%",
+            passiveTraitDesc = "回合末回3.5%血/2.5%魂 · 控制+15%",
             signatureArtName = "蓝银领域",
-            signatureArtDesc = "展开蓝银领域定身敌人1回合，回复14%生命与14%魂力（耗12%魂力）",
+            signatureArtDesc = "定身1回合 · 回14%血与14%魂（耗12%魂）",
             signatureCooldown = 4,
-            innateSkillName = "蓝银缠绕 · 雏形",
-            innateSkillDesc = "催动本命蓝银藤蔓抽击并尝试束缚敌方"
+            innateSkillName = "蓝银缠绕",
+            innateSkillDesc = "藤蔓抽击并尝试束缚敌方"
         ),
         MartialSoul(
             id = "titan_ape",
@@ -31,16 +31,16 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.EARTH,
             title = "厚盾反伤 · 重力震慑",
-            description = "星斗森林二明血脉显化，举手投足自带重力领域。铜皮铁骨、厚盾难撼，一拳砸下便令万兽俯首。",
+            description = "天生减伤12%并反弹防御真伤，攻守稳健的重装兽武魂。",
             baseHp = 240, baseMp = 95, baseAtk = 25, baseDef = 22, baseSpd = 12, baseCrit = 0.10f,
             spriteKey = "earth",
             passiveTraitName = "重力泥沼",
-            passiveTraitDesc = "天生减伤12%，受击反弹22%自身防御的真实伤害",
+            passiveTraitDesc = "减伤12% · 受击反伤22%防御",
             signatureArtName = "泰坦苍穹破",
-            signatureArtDesc = "立刻凝聚32%最大生命厚盾并重力砸击，附加2回合破甲（耗24%魂力）",
+            signatureArtDesc = "获32%最大生命厚盾并破甲2回合（耗24%魂）",
             signatureCooldown = 4,
             innateSkillName = "巨猿重拳",
-            innateSkillDesc = "裹挟重力挥出沉重一拳并生成少量护盾"
+            innateSkillDesc = "重力重拳砸击并凝结护盾"
         ),
         MartialSoul(
             id = "evil_phoenix",
@@ -49,16 +49,16 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.FIRE,
             title = "叠层灼烧 · 浴火重生",
-            description = "草鸡血脉逆天变异而成的顶级邪火凤影。烈焰焚尽八荒，濒死更能浴火涅槃一次，越战越狂。",
+            description = "灼烧伤害+25%，每局濒死浴火重生一次，持续爆发极强。",
             baseHp = 185, baseMp = 115, baseAtk = 29, baseDef = 13, baseSpd = 17, baseCrit = 0.16f,
             spriteKey = "fire",
             passiveTraitName = "浴火涅槃",
-            passiveTraitDesc = "每局濒死触发1次浴火重生(回50%血)；灼烧伤害+25%",
+            passiveTraitDesc = "每局复活1次(50%血) · 灼烧+25%",
             signatureArtName = "凤凰啸天击",
-            signatureArtDesc = "引爆敌方全部灼烧层数造成高额真伤，并附加2层新灼烧（耗24%魂力）",
+            signatureArtDesc = "引爆全部灼烧真伤并重燃2层（耗24%魂）",
             signatureCooldown = 4,
             innateSkillName = "邪火羽箭",
-            innateSkillDesc = "喷射炙热邪火灼伤目标并附加1层灼烧"
+            innateSkillDesc = "邪火射杀并叠加1层灼烧"
         ),
         MartialSoul(
             id = "ice_scorpion",
@@ -67,16 +67,16 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.ICE,
             title = "极致之冰 · 冰冻破防",
-            description = "极北冰原十大凶兽之首降世，举手间霜雪封天。极致寒意贯穿护甲，令再凶悍的霸主也冻僵当场。",
+            description = "对冰冻/破甲目标增伤30%，擅长强控与穿甲斩杀。",
             baseHp = 188, baseMp = 120, baseAtk = 27, baseDef = 16, baseSpd = 18, baseCrit = 0.15f,
             spriteKey = "ice",
             passiveTraitName = "极致之冰",
-            passiveTraitDesc = "对冰冻/破甲目标伤害+30%，寒意天生穿透护甲",
+            passiveTraitDesc = "对冰冻/破甲目标增伤30%",
             signatureArtName = "永冻之域",
-            signatureArtDesc = "高概率冰冻敌人1回合、施加2回合破甲并打出穿甲寒斩（耗24%魂力）",
+            signatureArtDesc = "高概率冰冻1回合+破甲2回合（耗24%魂）",
             signatureCooldown = 4,
             innateSkillName = "冰碧寒螯",
-            innateSkillDesc = "挥动极寒蝎螯刺击敌方并尝试冻结"
+            innateSkillDesc = "极寒蝎螯刺击并尝试冰冻"
         ),
         MartialSoul(
             id = "blue_lightning_dragon",
@@ -84,17 +84,17 @@ object GameData {
             evolvedName = "雷霆圣龙",
             form = SoulForm.BEAST,
             element = ElementType.THUNDER,
-            title = "天下第一兽武魂 · 雷霆龙化",
-            description = "雷光贯体、龙化九霄，傲立上三宗之巅的天下第一兽武魂。每30级解锁一重龙化，紫电连锁摧枯拉朽。",
+            title = "雷霆龙化 · 破盾连锁",
+            description = "每30级解锁一重龙化增攻（最高+25%），破盾雷伤凌厉。",
             baseHp = 205, baseMp = 105, baseAtk = 30, baseDef = 16, baseSpd = 18, baseCrit = 0.18f,
             spriteKey = "thunder",
             passiveTraitName = "雷霆龙化",
-            passiveTraitDesc = "每满30级解锁一重龙化(30/60/90级攻击+8%/+16%/+25%)",
+            passiveTraitDesc = "30/60/90级攻击+8%/16%/25%",
             signatureArtName = "真龙怒雷",
-            signatureArtDesc = "3段必中连锁紫雷轰击，击破敌方护盾并高概率麻痹（耗24%魂力）",
+            signatureArtDesc = "3段连锁紫雷破盾并概率麻痹（耗24%魂）",
             signatureCooldown = 4,
             innateSkillName = "雷霆龙爪",
-            innateSkillDesc = "龙爪裹挟电弧撕裂目标"
+            innateSkillDesc = "雷弧双爪撕裂目标"
         ),
         MartialSoul(
             id = "swift_swallow",
@@ -103,16 +103,16 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.WIND,
             title = "极速先手 · 疾风连斩",
-            description = "敏之一族傲视大陆的极速之翼，身如流风影似流星。抢占先手多段连斩，敌未出招已身中数刃。",
+            description = "天生高闪避+14%，先手压制可获额外暴击与伤害加成。",
             baseHp = 170, baseMp = 110, baseAtk = 25, baseDef = 12, baseSpd = 26, baseCrit = 0.20f,
             spriteKey = "wind",
             passiveTraitName = "极速先手",
-            passiveTraitDesc = "天生闪避+14%，速度高于敌方时额外获得暴击与伤害加成",
+            passiveTraitDesc = "闪避+14% · 先手享额外暴击增伤",
             signatureArtName = "疾风残影",
-            signatureArtDesc = "高速3连斩且本回合闪避+45%（消耗18%魂力）",
+            signatureArtDesc = "极速3连斩且本回合闪避+45%（耗18%魂）",
             signatureCooldown = 3,
             innateSkillName = "燕翼风刃",
-            innateSkillDesc = "极速掠过连续劈出2道风刃"
+            innateSkillDesc = "极速连续劈出2道风刃"
         ),
         MartialSoul(
             id = "clear_sky_hammer",
@@ -120,17 +120,17 @@ object GameData {
             evolvedName = "修罗昊天锤",
             form = SoulForm.TOOL,
             element = ElementType.METAL,
-            title = "天下第一器武魂 · 乱披风炸环",
-            description = "乌光沉重如山岳，霸气凌绝九重天。天下第一强攻器武魂，独享昊天宗秘技「大须弥炸环」与「乱披风蓄势」！",
+            title = "乱披风蓄势 · 大须弥炸环",
+            description = "连击叠攻（最高+50%）+穿甲18%，独享无消耗爆发炸环。",
             baseHp = 200, baseMp = 100, baseAtk = 33, baseDef = 15, baseSpd = 15, baseCrit = 0.22f,
             spriteKey = "metal",
             passiveTraitName = "乱披风蓄势",
-            passiveTraitDesc = "连续攻击叠层(每层+10%攻，上限5层)+天生无视18%防御",
+            passiveTraitDesc = "连击叠攻+10%/层(5层) · 穿甲18%",
             signatureArtName = "大须弥炸环",
-            signatureArtDesc = "【昊天锤独享】震碎当前最高年限魂环，2回合攻击×1.85并轰出毁灭重击",
+            signatureArtDesc = "震碎最高年限魂环，轰出重击且2回合攻×1.85",
             signatureCooldown = 0,
             innateSkillName = "乱披风 · 起势",
-            innateSkillDesc = "抡动乌黑重锤砸击敌方，无视部分防御并叠加乱披风"
+            innateSkillDesc = "重锤破防砸击并叠加乱披风"
         ),
         MartialSoul(
             id = "jade_phosphor_serpent",
@@ -139,16 +139,16 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.POISON,
             title = "剧毒真伤 · 毒雾蚀骨",
-            description = "一念碧磷漫天，十里生机断绝。剧毒层层渗透造成无视护甲的真实伤害，乃铁壁重甲Boss的天然克星。",
+            description = "所有攻击自动叠毒，剧毒真伤无视防御且额外+30%。",
             baseHp = 185, baseMp = 120, baseAtk = 24, baseDef = 15, baseSpd = 18, baseCrit = 0.13f,
             spriteKey = "poison",
             passiveTraitName = "剧毒侵蚀",
-            passiveTraitDesc = "所有攻击自动叠1层中毒；剧毒真伤无视防御且额外+30%",
+            passiveTraitDesc = "攻击自动叠毒 · 毒伤+30%无视防御",
             signatureArtName = "碧磷毒阵",
-            signatureArtDesc = "瞬间叠加3层剧毒并立刻结算一次剧毒爆发真伤（耗24%魂力）",
+            signatureArtDesc = "叠3层剧毒并立刻引爆真伤（耗24%魂）",
             signatureCooldown = 4,
             innateSkillName = "碧磷毒牙",
-            innateSkillDesc = "喷吐腐蚀毒雾侵蚀目标并叠毒"
+            innateSkillDesc = "腐蚀毒雾侵蚀目标并叠毒"
         ),
         MartialSoul(
             id = "six_winged_angel",
@@ -157,16 +157,16 @@ object GameData {
             form = SoulForm.SPECIAL,
             element = ElementType.LIGHT,
             title = "神圣净化 · 天使领域",
-            description = "神界传承之神级武魂，降生即沐金色圣晖。圣光既可净化万般邪咒，亦能裁决黑暗、护佑不败之身。",
+            description = "开战自带12%圣光护盾，对暗/毒目标增伤25%，攻防兼备。",
             baseHp = 205, baseMp = 130, baseAtk = 28, baseDef = 17, baseSpd = 20, baseCrit = 0.16f,
             spriteKey = "light",
             passiveTraitName = "天使神辉",
-            passiveTraitDesc = "对暗/毒目标伤害+25%，开战自带12%最大生命圣光护盾",
+            passiveTraitDesc = "开战12%圣盾 · 对暗/毒增伤25%",
             signatureArtName = "天使领域",
-            signatureArtDesc = "回复22%生命并降下神圣裁决伤害，附加2回合致盲（耗24%魂力）",
+            signatureArtDesc = "回22%血+圣裁重击并致盲2回合（耗24%魂）",
             signatureCooldown = 4,
             innateSkillName = "圣光剑芒",
-            innateSkillDesc = "挥洒金色圣晖斩击并略微疗愈自身"
+            innateSkillDesc = "金色圣辉斩击并小幅回血"
         ),
         MartialSoul(
             id = "spirit_eyes",
@@ -174,17 +174,17 @@ object GameData {
             evolvedName = "命运灵眸",
             form = SoulForm.SPECIAL,
             element = ElementType.DARK,
-            title = "精神震荡 · 暗影致命",
-            description = "万中无一的本体精神武魂，双瞳可洞察弱点与命运丝线。越级吸收魂环得天独厚，精神绝杀暴击惊人。",
+            title = "精神洞察 · 暗影必暴",
+            description = "暴击+10%/暴伤+20%，魂环吸收安全上限+18%，爆发凌厉。",
             baseHp = 180, baseMp = 130, baseAtk = 27, baseDef = 13, baseSpd = 22, baseCrit = 0.24f,
             spriteKey = "dark",
-            passiveTraitName = "精神探测共享",
-            passiveTraitDesc = "暴击+10%、暴伤+20%，魂环安全吸收上限天生+18%",
+            passiveTraitName = "精神探测",
+            passiveTraitDesc = "暴击+10%/暴伤+20% · 吸环上限+18%",
             signatureArtName = "灵魂冲击",
-            signatureArtDesc = "高穿甲精神必暴打击，附加2回合致盲与诅咒（耗24%魂力）",
+            signatureArtDesc = "高穿甲必暴精神打击+致盲诅咒2回合（耗24%魂）",
             signatureCooldown = 4,
             innateSkillName = "精神干扰",
-            innateSkillDesc = "以精神射线洞穿识海，高暴击并干扰敌方攻击"
+            innateSkillDesc = "精神射线高暴击洞穿敌方"
         )
     )
 
@@ -556,6 +556,6 @@ object GameData {
         MerchantItem("pot", "香肠大叔恢复香肠 x2", "战斗中立即回复40%生命与38%魂力（受难度影响）", 75 + stageIndex * 8, "POTION"),
         MerchantItem("herb_limit", "鲸胶淬体膏", "永久提升魂环安全吸收上限 +18%", 110 + stageIndex * 28, "HERB_LIMIT"),
         MerchantItem("bone_box", "神秘万年魂骨匣", "随机开出一件符合当前章节的高年份常规魂骨", 145 + stageIndex * 42, "BONE"),
-        MerchantItem("polish", "锯齿魂环锻造石", "当前所有已装备魂环年限暴涨 +25%", 135 + stageIndex * 46, "RING_POLISH")
+        MerchantItem("polish", "锯齿魂环锻造石", "温养最低年限单环 +8%（单次上限+1,800年）", 175 + stageIndex * 55, "RING_POLISH")
     )
 }

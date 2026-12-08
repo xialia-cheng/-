@@ -138,7 +138,7 @@ fun PixelBattleStage(
             val time = elapsedSec.floatValue
             val w = size.width
             val h = size.height
-            val floorY = h * 0.70f
+            val floorY = h * 0.72f
 
             // Stepped pixel screen shake on heavy impact
             val shakeX = if (engine.shakeTimer > 0f) {
@@ -161,61 +161,72 @@ fun PixelBattleStage(
                 -sin(enemyLungeT * PI).toFloat() * (w * 0.13f)
             } else 0f
 
-            val heroBaseX = w * 0.27f + shakeX
+            // Grounded pixel proportions anchored to heroFootY / enemyFootY
+            val heroPx = (h * 0.0195f).coerceIn(1.6f * density, 3.6f * density)
+            val enemyPx = heroPx * (if (enemy.template.isBoss) 1.22f else 1.06f)
+
+            val heroBaseX = w * 0.28f + shakeX
             val heroX = heroBaseX + heroLungeX
-            val heroFootY = h * 0.78f + shakeY
-            val heroCenterY = h * 0.54f + shakeY
+            val heroFootY = h * 0.85f + shakeY
+            val heroCenterY = heroFootY - heroPx * 11.8f
 
             val enemyX = w * 0.74f + enemyLungeX + shakeX
-            val enemyFootY = h * 0.77f + shakeY
-            val enemyCenterY = h * 0.53f + shakeY
-
-            val heroPx = (h * 0.0205f).coerceIn(1.8f * density, 4.2f * density)
-            val enemyPx = heroPx * (if (enemy.template.isBoss) 1.24f else 1.06f)
+            val enemyFootY = h * 0.84f + shakeY
+            val enemyCenterY = enemyFootY - enemyPx * 10.6f
 
             val castProgress = if (engine.castRingTimer > 0f) {
                 1f - (engine.castRingTimer / engine.castRingDuration)
             } else 0f
-            val ringBaseY = heroCenterY + heroPx * 10.2f
-            val ringSpanH = heroPx * 11.2f
-            val minRingRx = w * 0.128f
-            val maxRingRx = w * (if (player.activeRings.size >= 4) 0.175f else 0.155f)
+            val ringCount = player.activeRings.size
+            val ringBaseY = heroFootY - heroPx * 0.8f
+            val ringSpanH = when {
+                ringCount <= 2 -> heroPx * 8.5f
+                ringCount <= 5 -> heroPx * 15.8f
+                else -> heroPx * 20.8f
+            }
+            val minRingRx = w * 0.118f
+            val maxRingRx = w * (if (ringCount >= 4) 0.158f else 0.142f)
+            val heroRingTilt = 0.19f
 
             val enemyTier = RingTier.fromYears(enemy.ringYears)
-            val enemyRx = w * (if (enemy.template.isBoss) 0.155f else 0.132f) * enemyTier.visualScale.coerceAtMost(1.26f)
-            val enemyRingCenter = Offset(enemyX, enemyCenterY + enemyPx * 8.5f)
+            val enemyRx = w * (if (enemy.template.isBoss) 0.148f else 0.126f) * enemyTier.visualScale.coerceAtMost(1.22f)
+            val enemyRingCenter = Offset(enemyX, enemyFootY - enemyPx * 1.1f)
 
-            // Grounded shadow + projected ring/soul light on floor under Hero & Enemy
+            // Grounded shadow + projected ring/soul light directly under Hero & Enemy feet
             val auraLightCol = player.activeRings.maxByOrNull { it.years }?.tier?.glowColor ?: soul.element.glowColor
             drawOval(
                 brush = Brush.radialGradient(
                     colors = listOf(auraLightCol.copy(alpha = 0.26f), Color.Transparent),
-                    center = Offset(heroX, heroFootY + 1.dp.toPx()),
-                    radius = heroPx * 13.5f
+                    center = Offset(heroX, heroFootY),
+                    radius = heroPx * 13.0f
                 ),
-                topLeft = Offset(heroX - heroPx * 13.5f, heroFootY - 7.dp.toPx()),
-                size = Size(heroPx * 27f, 16.dp.toPx()),
+                topLeft = Offset(heroX - heroPx * 13.0f, heroFootY - 7.dp.toPx()),
+                size = Size(heroPx * 26f, 15.dp.toPx()),
                 blendMode = BlendMode.Plus
             )
             drawOval(
-                color = Color(0x48050712),
-                topLeft = Offset(heroX - heroPx * 9f, heroFootY - 4.dp.toPx()),
-                size = Size(heroPx * 18f, 10.dp.toPx())
+                color = Color(0x52050712),
+                topLeft = Offset(heroX - heroPx * 8.5f, heroFootY - 3.5.dp.toPx()),
+                size = Size(heroPx * 17f, 9.dp.toPx())
             )
             drawOval(
-                color = Color(0x48050712),
-                topLeft = Offset(enemyX - enemyPx * 9.5f, enemyFootY - 4.dp.toPx()),
-                size = Size(enemyPx * 19f, 10.dp.toPx())
+                color = Color(0x52050712),
+                topLeft = Offset(enemyX - enemyPx * 9.5f, enemyFootY - 3.5.dp.toPx()),
+                size = Size(enemyPx * 19f, 9.dp.toPx())
             )
 
-            // 2. PASS A — Martial Soul Phantom + BACK HALF of Spirit Rings
+            // 2. PASS A — Martial Soul Phantom (clamped safely inside canvas!) + BACK HALF of Spirit Rings
+            val soulUnit = heroPx * 0.88f
+            val soulRenderSize = soulUnit * 16.5f
+            val soulCenterX = (heroX - heroPx * 10.5f).coerceIn(soulRenderSize * 0.54f + 4.dp.toPx(), w * 0.34f)
+            val soulCenterY = (heroCenterY - heroPx * 5.8f).coerceAtLeast(h * 0.29f + soulRenderSize * 0.12f)
             with(PixelSprites) {
                 drawMartialSoulPhantom(
-                    center = Offset(heroX - heroPx * 13.2f, heroCenterY - heroPx * 6.5f),
-                    pixelSize = heroPx * 0.90f,
+                    center = Offset(soulCenterX, soulCenterY),
+                    pixelSize = soulUnit,
                     spriteKey = soul.spriteKey,
                     element = soul.element,
-                    alpha = 0.92f,
+                    alpha = 0.94f,
                     soulId = soul.id,
                     isEvolved = player.isEvolved,
                     animPhase = time * 0.45f
@@ -228,7 +239,7 @@ fun PixelBattleStage(
                     baseCenter = Offset(heroX, ringBaseY),
                     minRadiusX = minRingRx,
                     maxRadiusX = maxRingRx,
-                    tiltY = 0.27f,
+                    tiltY = heroRingTilt,
                     totalStackHeight = ringSpanH,
                     timeSec = time,
                     activeCastRingIndex = engine.activeCastRingIndex,
@@ -239,17 +250,17 @@ fun PixelBattleStage(
                 drawSerratedSpiritRing(
                     center = enemyRingCenter,
                     radiusX = enemyRx,
-                    radiusY = enemyRx * 0.27f,
+                    radiusY = enemyRx * 0.20f,
                     tier = enemyTier,
                     element = enemy.template.element,
                     timeSec = time * 0.9f,
                     ringIndex = 1,
-                    alphaScale = if (enemy.template.isBoss) 0.95f else 0.78f,
+                    alphaScale = if (enemy.template.isBoss) 0.95f else 0.80f,
                     pass = RingPass.BACK_HALF
                 )
             }
 
-            // 3. PASS B — 2-layer Lunge Afterimages + 32x32 4-frame Hero + 24x24 2-frame Enemy
+            // 3. PASS B — 2-layer Lunge Afterimages + 32x32 4-frame Hero + 28x28 2-frame Enemy
             val heroFrameIdx = floor(time * 4.5f).toInt() % 4
             val enemyFrameIdx = floor(time * 2.8f).toInt() % 2
 
@@ -302,14 +313,14 @@ fun PixelBattleStage(
                 )
             }
 
-            // 4. PASS C — FRONT HALF of Spirit Rings sweeping smoothly across character waists
+            // 4. PASS C — FRONT HALF of Spirit Rings sweeping smoothly across character lower bodies
             with(SerratedGearRenderer) {
                 drawRingStack(
                     rings = player.activeRings,
                     baseCenter = Offset(heroX, ringBaseY),
                     minRadiusX = minRingRx,
                     maxRadiusX = maxRingRx,
-                    tiltY = 0.27f,
+                    tiltY = heroRingTilt,
                     totalStackHeight = ringSpanH,
                     timeSec = time,
                     activeCastRingIndex = engine.activeCastRingIndex,
@@ -320,27 +331,49 @@ fun PixelBattleStage(
                 drawSerratedSpiritRing(
                     center = enemyRingCenter,
                     radiusX = enemyRx,
-                    radiusY = enemyRx * 0.27f,
+                    radiusY = enemyRx * 0.20f,
                     tier = enemyTier,
                     element = enemy.template.element,
                     timeSec = time * 0.9f,
                     ringIndex = 1,
-                    alphaScale = if (enemy.template.isBoss) 0.95f else 0.78f,
+                    alphaScale = if (enemy.template.isBoss) 0.95f else 0.80f,
                     pass = RingPass.FRONT_HALF
                 )
             }
 
-            // 5. PASS D — High-FPS Additive Particles, Lightning & Slashes
+            // 5. PASS D — High-FPS Additive Particles, Pillars, Speed-Lines, Lightning & Slashes
             with(engine) {
                 renderOverlay()
             }
         }
 
-        // Floating Pixel Damage & Status Popups with staggered vertical lanes
+        // Fleeting Ultimate Skill / Signature Art Callout Banner (upper-center safe zone)
+        if (engine.calloutTimer > 0f && engine.calloutText.isNotBlank()) {
+            val calloutAlpha = (engine.calloutTimer / 0.35f).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xDC080C1C).copy(alpha = calloutAlpha * 0.92f))
+                    .border(1.2.dp, engine.calloutAccent.copy(alpha = calloutAlpha), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "✦ ${engine.calloutText} ✦",
+                    color = engine.calloutAccent.copy(alpha = calloutAlpha),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = PixelMonoFont
+                )
+            }
+        }
+
+        // Floating Pixel Damage & Status Popups with staggered vertical lanes (below slim top bar)
         floatingNumbers.forEach { pop ->
             val lane = ((pop.id % 3L).toInt() + 3) % 3
-            val laneTop = (74 + lane * 26).dp
-            val laneSidePad = (36 + (if (lane == 1) 18 else 0)).dp
+            val laneTop = (38 + lane * 24).dp
+            val laneSidePad = (26 + (if (lane == 1) 16 else 0)).dp
             FloatingDamagePopup(
                 event = pop,
                 modifier = Modifier
@@ -353,39 +386,73 @@ fun PixelBattleStage(
             )
         }
 
-        // Top-left Synchronized Real-Time Protagonist Status & Live Spirit Ring Configuration HUD
-        HeroLiveStatusHud(
-            player = player,
-            talents = talents,
-            shatteredSlots = shatteredSlots,
-            shatterBuffTurns = shatterBuffTurns,
-            compact = true,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(7.dp)
-                .widthIn(max = 250.dp)
-        )
-
-        // Top-right Live FPS & Particle Counter Telemetry Pill
+        // Slim Single-Line Top Stage Strip (Zero sprite/soul occlusion!)
+        val derivedAtk = remember(player, talents, shatterBuffTurns) {
+            com.example.engine.CombatEngine.computeDerivedStats(player, talents, shatterBuffTurns).atk
+        }
+        val soulName = if (player.isEvolved) soul.evolvedName else soul.name
         Row(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(8.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xC80A0F24))
-                .border(1.dp, DungeonGold.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .background(Color(0xB8080D1F))
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = soulName,
+                    color = DungeonGoldBright,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = PixelMonoFont,
+                    maxLines = 1
+                )
+                Text(
+                    text = "Lv.${player.level}",
+                    color = if (player.isLevelLocked) DangerRedBright else ParchmentWhite,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = PixelMonoFont
+                )
+                Text(
+                    text = "攻$derivedAtk",
+                    color = ElemFire,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = PixelMonoFont
+                )
+                if (player.activeRings.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        player.activeRings.forEach { ring ->
+                            val shattered = ring.slotIndex in shatteredSlots
+                            val dotCol = if (shattered) Color(0xFF4A2535) else if (ring.tier == RingTier.TEN_THOUSAND_YEAR) ring.tier.edgeColor else ring.tier.primaryColor
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(dotCol)
+                                    .border(0.8.dp, if (shattered) DangerRed else ring.tier.glowColor.copy(alpha = 0.85f), androidx.compose.foundation.shape.CircleShape)
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (player.isLevelLocked) "待猎环" else "0/9环",
+                        color = if (player.isLevelLocked) DungeonGold else ParchmentMuted,
+                        fontSize = 9.sp,
+                        fontFamily = PixelMonoFont
+                    )
+                }
+            }
             Text(
                 text = "${fpsDisplay.intValue}FPS",
                 color = HpGreen,
-                fontSize = 9.sp,
-                fontFamily = PixelDisplayFont
-            )
-            Text(
-                text = "P:${engine.activeParticleCount}",
-                color = DungeonGoldBright,
                 fontSize = 9.sp,
                 fontFamily = PixelDisplayFont
             )

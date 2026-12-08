@@ -290,12 +290,13 @@ class DouluoBalanceAndCanonTest {
         val sprites = com.example.ui.vfx.PixelSprites.allHeroAndEnemyMatrices()
         assertEquals(24, sprites.size)
         sprites.forEach { (id, mat) ->
-            val expected = if (id.startsWith("hero_")) 32 else 24
+            val expected = if (id.startsWith("hero_")) 32 else 28
             assertEquals("Sprite $id row count mismatch", expected, mat.size)
             mat.forEachIndexed { r, row ->
                 assertEquals("Sprite $id row $r width mismatch", expected, row.length)
             }
         }
+        assertTrue(com.example.engine.VfxKind.entries.contains(com.example.engine.VfxKind.SIGNATURE_ART))
     }
 
     @Test
@@ -386,8 +387,38 @@ class DouluoBalanceAndCanonTest {
         val shuraStage0 = CombatEngine.spawnEnemy(tpl, playerLevel = 8, stageIndex = 0, difficulty = GameDifficulty.SHURA)
         val ratio = shuraStage0.maxHp.toFloat() / normalStage0.maxHp.toFloat()
         assertTrue(
-            "Stage 0 SHURA HP should be softened (~1.19x, not full 1.38x), was $ratio",
-            ratio in 1.10f..1.26f
+            "Stage 0 SHURA HP should be softened (~1.23x, not full 1.46x), was $ratio",
+            ratio in 1.14f..1.30f
         )
+    }
+
+    @Test
+    fun `expanded Douluo event catalog includes all 8 new zero-inflation events and gates sacrifice late`() {
+        val newEventIds = setOf(
+            "tang_san_hidden_weapons",
+            "qibao_glaze_support",
+            "clear_sky_trial_cliff",
+            "polar_blizzard_cave",
+            "soul_bone_black_market",
+            "star_dou_beast_duel",
+            "angel_statue_resonance",
+            "abyssal_tide_whirlpool"
+        )
+        val seenAcrossChapters = mutableSetOf<String>()
+        val stage3Seen = mutableSetOf<String>()
+
+        for (stage in 0..6) {
+            val basePlayer = PlayerState(level = 10 + stage * 12, currentStageIndex = stage)
+            repeat(120) {
+                val evt = GameEventsAndSkills.generateRandomEvent(stage, basePlayer)
+                assertTrue("Event ${evt.id} must have options", evt.options.isNotEmpty())
+                seenAcrossChapters += evt.id
+                if (stage == 3) stage3Seen += evt.id
+            }
+        }
+        newEventIds.forEach { id ->
+            assertTrue("Expected new event $id to be reachable across chapters 0..6", id in seenAcrossChapters)
+        }
+        assertFalse("beast_sacrifice should no longer appear at stage 3 (gated to stage >= 5)", "beast_sacrifice" in stage3Seen)
     }
 }

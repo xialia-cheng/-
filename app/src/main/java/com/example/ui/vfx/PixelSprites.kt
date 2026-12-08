@@ -14,718 +14,808 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * High-craft 16-bit JRPG pixel art renderer for:
- * - 32x32 4-frame animated Hero sprite + evolved golden crown & barrier shield
- * - 10 distinct 24x24 2-frame Douluo Spirit Beasts & Boss families
+ * High-craft 16-bit JRPG pixel art renderer (v9.1):
+ * - 32x32 4-frame 3/4-stance Douluo Hero facing right (flowing ponytail, sculpted face,
+ *   sleek gold-trimmed tunic, dynamic waving cloak, grounded boots on row 30)
+ * - 10 distinct 28x28 2-frame side-profile Douluo Spirit Beasts & Bosses facing left
+ *   (grounded feet on rows 25-26 so shadows & spirit rings hug the base)
  * - Martial Soul phantom delegation to [PixelSoulAndBoneArt]
  * - Crisp pixel status overlays (freeze, stun, root, burn, poison, enrage, shield)
  */
 object PixelSprites {
 
+    private val scratchShieldPath = Path()
+
     // Palette keys:
-    // '.' transparent, 'O' obsidian outline (#07060E)
-    // 'H' dark hair, 'h' hair highlight
-    // 'S' warm skin, 's' skin shadow
-    // 'R' robe/body mid, 'r' robe dark shadow, 'L' robe light/trim
-    // 'G' molten gold armor/trim, 'g' deep gold shadow
+    // '.' transparent, 'O' obsidian outline (#070712)
+    // 'H' dark indigo-black hair, 'h' hair specular highlight
+    // 'S' warm fair skin, 's' skin contour shadow, 'F' bright skin highlight
+    // 'R' robe/body mid, 'r' robe/body deep shadow, 'L' robe/body light highlight
+    // 'C' cloak/membrane accent mid, 'c' cloak/membrane deep fold
+    // 'M' cold steel / silver / fang / claw, 'm' steel dark shadow
+    // 'G' forged gold trim, 'g' bronze gold shadow
     // 'A' element primary accent, 'a' element bright glow
-    // 'W' pure white specular / eye glint, 'E' glowing eye accent
+    // 'W' pure white specular / eye glint, 'E' glowing iris / eye accent
 
     // =========================================================================
-    // HERO — 32 x 32 across 4 animation frames
-    // 32 cols guide:
-    //  01234567890123456789012345678901
+    // HERO — 32 x 32 across 4 animation frames (3/4 stance facing RIGHT)
+    // 32 cols: 01234567890123456789012345678901
     // =========================================================================
 
     private val HERO_FRAME_0 = arrayOf(
         "................................",
-        "............OOOOOOOO............",
-        "..........OOHHHHHHHHOO..........",
-        ".........OHHhhhHHHHhhHO.........",
-        "........OHHhhHHHHHHHHhHO........",
-        "........OHHhhHHHHHHHHhHO........",
-        "........OHHHHHOOOOOHHHHO........",
-        "........OHHSSSssssSSSHHO........",
-        "........OHHSSWWEEWWSSHHO........",
-        ".........OHSSWWEEWWSSHO.........",
-        ".........O.OSSSSSSSSO.O.........",
-        "..........O.OOsSSsOO.O..........",
-        ".......OOOOGGGAAAAGGGGOOO.......",
-        "......OGRRRGgGGaaGGgGRRRGO......",
-        ".....OGGLLRRGGGGGGGGRRLLGGO.....",
-        ".....OGRLLRRROOaaOORRRLLRGO.....",
-        "....OGRrRRRRGGAAAAAGGRRRRrGO....",
-        "....OGrRRRROgGGGGGGgORRRRrrO....",
-        "....OOORrRRROOOaaOOORRRrROOO....",
-        ".....OORrRRRRGaaaaGRRRRrROO.....",
-        ".....ORrRRRRRRaaaaRRRRRRrRO.....",
-        "....OORrRRRROOOOOOOORRRRrROO....",
-        "....ORrrRRRRRO....ORRRRRrrRO....",
-        "...OORrRRRRRO......ORRRRRrROO...",
-        "...OrrRRRRRRO......ORRRRRRrrO...",
-        "...OOrRRRRRO........ORRRRRrOO...",
-        "....OOrRRRRO........ORRRRrrO....",
-        ".....OGGGGGO........OGGGGGO.....",
-        ".....OGWWGGO........OGGWWGO.....",
-        ".....OOGGGOO........OOGGGOO.....",
-        ".....OOOOOOO........OOOOOOO.....",
+        ".............OOOOOO.............",
+        "...........OOHHhhHHOO...........",
+        ".........OOHHhHHHHHHHO..........",
+        "......OO.OHhHHHHhhHHHHO.........",
+        "....OOHHOOHHHGGGGGGHHHO.........",
+        "...OHhHHOOHHHOOOOOOHHHO.........",
+        "...OHO.OOHHSSFFFFFFSSHO.........",
+        "....O...OHSSWOESSWEOFHO.........",
+        "........OHSSWOESSWEOFHO.........",
+        "........OOHSSFFFFSSSHOO.........",
+        ".........O.OOsSSSSsOO...........",
+        "........OOOCCOGGGGGOOO..........",
+        ".......OCCcCRRGaaGRRRLO.........",
+        "......OCccCRLLGAaAGLLRGO........",
+        ".....OCccCRrRRGGGGGRRRrGO.......",
+        ".....OCcCRrRRLRaaRRLRRrMO.......",
+        "....OCccCRrRRRRGGGRRRRrMO.......",
+        "....OCcC.ORrRRGGGGGRRrSMO.......",
+        "...OCccO.ORrRLGaaGLRrROO........",
+        "...OCcO..ORrrRRRRRRrrRO.........",
+        "....OO...ORrRLROORLRrRO.........",
+        ".........ORrRRO..ORRrRO.........",
+        ".........ORrRO....ORrRO.........",
+        "........OrrRRO....ORrrRO........",
+        "........OrrRO......ORrrO........",
+        "........OGrGO......OGrGO........",
+        "........OGrGO......OGrGO........",
+        ".......OOGGGO.....OOGGGOO.......",
+        ".......OGGMWO.....OGGMWWO.......",
+        ".......OOOOOO.....OOOOOOO.......",
         "................................"
     )
 
     private val HERO_FRAME_1 = arrayOf(
         "................................",
-        "............OOOOOOOO............",
-        "..........OOHHHHHHHHOO..........",
-        ".........OHHhhhHHHHhhHO.........",
-        "........OHHhhHHHHHHHHhHO........",
-        "........OHHhhHHHHHHHHhHO........",
-        "........OHHHHHOOOOOHHHHO........",
-        "........OHHSSSssssSSSHHO........",
-        "........OHHSSWWEEWWSSHHO........",
-        ".........OHSSWWEEWWSSHO.........",
-        ".........O.OSSSSSSSSO.O.........",
-        "..........O.OOsSSsOO.O..........",
-        ".......OOOOGGGAAAAGGGGOOO.......",
-        ".....OOGRRRGgGGaaGGgGRRRGOO.....",
-        "....OGGLLRRRGGGGGGGGRRRLLGGO....",
-        "....OGRLLRRRROOaaOORRRRLLRGO....",
-        "...OGRrRRRRRGGAAAAAGGRRRRRrGO...",
-        "...OGrRRRRROgGGGGGGgORRRRRrrO...",
-        "...OOORrRRRROOOaaOOORRRRRrROOO..",
-        "....OORrRRRRRGaaaaGRRRRRRrROO...",
-        "....ORrRRRRRRRaaaaRRRRRRRRrRO...",
-        "...OORrRRRRROOOOOOOORRRRRrROO...",
-        "...ORrrRRRRRRO....ORRRRRRrrRO...",
-        "..OORrRRRRRRO......ORRRRRRrROO..",
-        "..OrrRRRRRRRO......ORRRRRRRrrO..",
-        "...OOrRRRRRRO......ORRRRRRrOO...",
-        "....OOrRRRRRO......ORRRRRrrO....",
-        ".....OGGGGGGO......OGGGGGGO.....",
-        ".....OGWWGGGO......OGGGWWGO.....",
-        ".....OOGGGGOO......OOGGGGOO.....",
-        ".....OOOOOOOO......OOOOOOOO.....",
+        ".............OOOOOO.............",
+        "...........OOHHhhHHOO...........",
+        ".........OOHHhHHHHHHHO..........",
+        ".....OO..OHhHHHHhhHHHHO.........",
+        "...OOHHHOOHHHGGGGGGHHHO.........",
+        "..OHhHHHOOHHHOOOOOOHHHO.........",
+        "..OHO..OOHHSSFFFFFFSSHO.........",
+        "...O....OHSSWOESSWEOFHO.........",
+        "........OHSSWOESSWEOFHO.........",
+        "........OOHSSFFFFSSSHOO.........",
+        ".........O.OOsSSSSsOO...........",
+        ".......OOOOCCOGGGGGOOO..........",
+        "......OCCcCRRGaaGRRRLO..........",
+        ".....OCccCRLLGAaAGLLRGO.........",
+        "....OCccCRrRRGGGGGRRRrGO........",
+        "...OCccCRrRRLRaaRRLRRrMO........",
+        "...OCcC.ORrRRRRGGGRRRRrMO.......",
+        "..OCccO..ORrRRGGGGGRRrSMO.......",
+        "..OCcO...ORrRLGaaGLRrROO........",
+        "...OO....ORrrRRRRRRrrRO.........",
+        ".........ORrRLROORLRrRO.........",
+        ".........ORrRRO..ORRrRO.........",
+        ".........ORrRO....ORrRO.........",
+        "........OrrRRO....ORrrRO........",
+        "........OrrRO......ORrrO........",
+        "........OGrGO......OGrGO........",
+        "........OGrGO......OGrGO........",
+        ".......OOGGGO.....OOGGGOO.......",
+        ".......OGGMWO.....OGGMWWO.......",
+        ".......OOOOOO.....OOOOOOO.......",
         "................................"
     )
 
     private val HERO_FRAME_2 = arrayOf(
         "................................",
-        "............OOOOOOOO............",
-        "..........OOHHHHHHHHOO..........",
-        ".........OHHhhHHHHHhhhHO........",
-        "........OHHhhHHHHHHHHhhO........",
-        "........OHHhhHHHHHHHHhhO........",
-        "........OHHHHHOOOOOHHHHO........",
-        "........OHHSSSssssSSSHHO........",
-        "........OHHSSWWaaWWSSHHO........",
-        ".........OHSSWWEEWWSSHO.........",
-        ".........O.OSSSSSSSSO.O.........",
-        "..........O.OOsSSsOO.O..........",
-        "......OOOOOGGGAAAAGGGGOOOOO.....",
-        ".....OGGRRRGgGaaaaGgGRRRGGO.....",
-        "....OGGLLRRRGGGGGGGGRRRLLGGO....",
-        "...OGRLLRRRRROOaaOORRRRRLLRGO...",
-        "...OGRrRRRRRGGAAAAAGGRRRRRrGO...",
-        "...OGrRRRRROgGGGGGGgORRRRRrrO...",
-        "...OOORrRRRROOOaaOOORRRRRrROOO..",
-        "....OORrRRRRRGaaaaGRRRRRRrROO...",
-        "....ORrRRRRRRRaaaaRRRRRRRRrRO...",
-        "...OORrRRRRROOOOOOOORRRRRrROO...",
-        "..OORrrRRRRRRO....ORRRRRRrrROO..",
-        "..OrrRRRRRRRRO....ORRRRRRRRrrO..",
-        "..OOrRRRRRRRRO....ORRRRRRRRrOO..",
-        "...OOrRRRRRRO......ORRRRRRrOO...",
-        "....OOrRRRRRO......ORRRRRrrO....",
-        ".....OGGGGGGO......OGGGGGGO.....",
-        ".....OGWWGGGO......OGGGWWGO.....",
-        ".....OOGGGGOO......OOGGGGOO.....",
-        ".....OOOOOOOO......OOOOOOOO.....",
+        "................................",
+        ".............OOOOOO.............",
+        "...........OOHHhhHHOO...........",
+        ".....OO..OOHHhHHHHHHHO..........",
+        "...OOHHHOOHhHHHHhhHHHHO.........",
+        "..OHhHHO.OHHHGGGGGGHHHO.........",
+        "...OO..OOHHHHOOOOOOHHHO.........",
+        "........OHHSSFFFFFFSSHO.........",
+        "........OHSSWOESSWEOFHO.........",
+        "........OHSSWOESSWEOFHO.........",
+        "........OOHSSFFFFSSSHOO.........",
+        ".......OOOCCOOsSSSSsOO..........",
+        "......OCCcCRROGGGGGOOO..........",
+        ".....OCccCRLLRGaaGRRRLO.........",
+        "....OCccCRrRLGAaAGLLRGO.........",
+        "....OCcCRrRRRGGGGGRRRrGO........",
+        "...OCccORrRRLRaaRRLRRrMO........",
+        "...OCcO..ORrRRRGGGRRRrSMO.......",
+        "....OO...ORrRLGaaGLRrROO........",
+        ".........ORrrRRRRRRrrRO.........",
+        ".........ORrRLROORLRrRO.........",
+        ".........ORrRRO..ORRrRO.........",
+        "........OrrRRO....ORrrRO........",
+        "........OrrRRO....ORrrRO........",
+        "........OrrRO......ORrrO........",
+        "........OGrGO......OGrGO........",
+        "........OGrGO......OGrGO........",
+        ".......OOGGGO.....OOGGGOO.......",
+        ".......OGGMWO.....OGGMWWO.......",
+        ".......OOOOOO.....OOOOOOO.......",
         "................................"
     )
 
     private val HERO_FRAME_3 = arrayOf(
         "................................",
-        "............OOOOOOOO............",
-        "..........OOHHHHHHHHOO..........",
-        ".........OHHhhhHHHHhhHO.........",
-        "........OHHhhHHHHHHHHhHO........",
-        "........OHHhhHHHHHHHHhHO........",
-        "........OHHHHHOOOOOHHHHO........",
-        "........OHHSSSssssSSSHHO........",
-        "........OHHSSWWEEWWSSHHO........",
-        ".........OHSSWWEEWWSSHO.........",
-        ".........O.OSSSSSSSSO.O.........",
-        "..........O.OOsSSsOO.O..........",
-        ".......OOOOGGGAAAAGGGGOOO.......",
-        "......OGRRRGgGGaaGGgGRRRGO......",
-        ".....OGGLLRRGGGGGGGGRRLLGGO.....",
-        "....OGRLLRRRROOaaOORRRRLLRGO....",
-        "...OGRrRRRRRGGAAAAAGGRRRRRrGO...",
-        "...OGrRRRRROgGGGGGGgORRRRRrrO...",
-        "....OOORrRRROOOaaOOORRRrROOO....",
-        ".....OORrRRRRGaaaaGRRRRrROO.....",
-        ".....ORrRRRRRRaaaaRRRRRRrRO.....",
-        "....OORrRRRROOOOOOOORRRRrROO....",
-        "....ORrrRRRRRO....ORRRRRrrRO....",
-        "...OORrRRRRRO......ORRRRRrROO...",
-        "...OrrRRRRRRO......ORRRRRRrrO...",
-        "....OOrRRRRRO......ORRRRRrOO....",
-        "....OOrRRRRO........ORRRRrrO....",
-        ".....OGGGGGO........OGGGGGO.....",
-        ".....OGWWGGO........OGGWWGO.....",
-        ".....OOGGGOO........OOGGGOO.....",
-        ".....OOOOOOO........OOOOOOO.....",
+        ".............OOOOOO.............",
+        "...........OOHHhhHHOO...........",
+        ".........OOHHhHHHHHHHO..........",
+        ".......OOOHhHHHHhhHHHHO.........",
+        ".....OOHHOHHHGGGGGGHHHO.........",
+        "....OHhHHOHHHOOOOOOHHHO.........",
+        "....OHO.OOHSSFFFFFFSSHO.........",
+        ".....O...OHSSWOESSWEOFHO........",
+        "........OHSSWOESSWEOFHO.........",
+        "........OOHSSFFFFSSSHOO.........",
+        ".........O.OOsSSSSsOO...........",
+        "........OOOCCOGGGGGOOO..........",
+        ".......OCCcCRRGaaGRRRLO.........",
+        "......OCccCRLLGAaAGLLRGO........",
+        ".....OCccCRrRRGGGGGRRRrGO.......",
+        ".....OCcCRrRRLRaaRRLRRrMO.......",
+        ".....OCcORrRRRRGGGRRRRrMO.......",
+        "....OCcO.ORrRRGGGGGRRrSMO.......",
+        "....OOO..ORrRLGaaGLRrROO........",
+        ".........ORrrRRRRRRrrRO.........",
+        ".........ORrRLROORLRrRO.........",
+        ".........ORrRRO..ORRrRO.........",
+        ".........ORrRO....ORrRO.........",
+        "........OrrRRO....ORrrRO........",
+        "........OrrRO......ORrrO........",
+        "........OGrGO......OGrGO........",
+        "........OGrGO......OGrGO........",
+        ".......OOGGGO.....OOGGGOO.......",
+        ".......OGGMWO.....OGGMWWO.......",
+        ".......OOOOOO.....OOOOOOO.......",
         "................................"
     )
 
     // =========================================================================
-    // 10 BEAST FAMILIES — 24 x 24 x 2 Frames (Frame A & Frame B)
-    // 24 cols guide:
-    //  012345678901234567890123
+    // 10 BEAST FAMILIES — 28 x 28 x 2 Frames (Natively facing LEFT toward Hero)
+    // Feet/base grounded on rows 25-26 so shadows & spirit rings hug the ground.
+    // 28 cols: 0123456789012345678901234567
     // =========================================================================
 
-    private val SPIDER_BOSS_A = arrayOf(
-        "........................",
-        "...OO..............OO...",
-        "..OAAO............OAAO..",
-        ".OAaO..OO......OO..OaAO.",
-        ".OAO..OAO..OO..OAO..OAO.",
-        "OAO..OAO.OrrrrO.OAO..OAO",
-        "OO..OAO.OrRRRRrO.OAO..OO",
-        "....OO.OrRWWWWrrO.OO....",
-        "......OrRWOOOOwRrO......",
-        ".....OrRREEOOEERRrO.....",
-        "...OOOrRRrAAAArRRrOOO...",
-        "..OAAORrRRAaaARRrROAAO..",
-        ".OAaO.ORrrRRRRrrRO.OaAO.",
-        ".OAO...OrrRRRRrrO...OAO.",
-        "OAO...OAOOrRRRROAO...OAO",
-        "OO...OAO..OOOO..OAO...OO",
-        "....OAO..OAOOAO..OAO....",
-        "...OAO..OAO..OAO..OAO...",
-        "..OAO..OAO....OAO..OAO..",
-        "..OO...OO......OO...OO..",
-        "........................",
-        "........................",
-        "........................",
-        "........................"
-    ).map { it.replace('w', 'W') }.toTypedArray()
-
-    private val SPIDER_BOSS_B = arrayOf(
-        "..OO................OO..",
-        ".OAAO..............OAAO.",
-        "OAaO...OO......OO...OaAO",
-        "OAO...OAO..OO..OAO...OAO",
-        "OO...OAO.OrrrrO.OAO...OO",
-        "....OAO.OrRRRRrO.OAO....",
-        "....OO.OrRWWWWrrO.OO....",
-        "......OrRWOOOOwRrO......",
-        ".....OrRREEOOEERRrO.....",
-        "...OOOrRRrAAAArRRrOOO...",
-        "..OAAORrRRAaaARRrROAAO..",
-        ".OAaO.ORrrRRRRrrRO.OaAO.",
-        ".OAO...OrrRRRRrrO...OAO.",
-        "OAO..OAOOrRRRRrOAO...OAO",
-        "OO..OAO...OOOO..OAO...OO",
-        "...OAO...OAOOAO..OAO....",
-        "..OAO...OAO..OAO..OAO...",
-        "..OO...OAO....OAO..OO...",
-        ".......OO......OO.......",
-        "........................",
-        "........................",
-        "........................",
-        "........................",
-        "........................"
-    ).map { it.replace('w', 'W') }.toTypedArray()
-
-    private val BEAR_BOSS_A = arrayOf(
-        "....OOO..........OOO....",
-        "...OGGGO........OGGGO...",
-        "...OGrGOOOOOOOOOOGrGO...",
-        "..OGRRRRRRRRRRRRRRRRGO..",
-        "..ORRrRLLLLLLLLLLRrRRO..",
-        ".ORrRRREEOORRRREEOORRrO.",
-        ".ORrRRRRRRRRRRRRRRRRRrO.",
-        ".ORrrRRROGGGGGGORRRrrRO.",
-        "..ORrrRROGGWWGGORRrrRO..",
-        "..OORrrRROOOOOORRrRROO..",
-        ".OGGGRrRRAAAAAAARrRGGGO.",
-        "OGGGGRrRRAaaaaAARrRGGGGO",
-        "OGaaGRrRRRAAAARRRrRGaaGO",
-        "OGGGORrRRRRRRRRRRrROGGGO",
-        ".OO.OrrRRRRRRRRRRrrO.OO.",
-        "....OrrRRRROORRRRrrO....",
-        "....OrrRRRO..ORRRrrO....",
-        "....OrrRRRO..ORRRrrO....",
-        "...OGrRRRRO..ORRRRrGO...",
-        "...OGGGRRRO..ORRRGGGO...",
-        "...OGWGGGO....OGGGWGO...",
-        "....OOOOO......OOOOO....",
-        "........................",
-        "........................"
-    )
-
-    private val BEAR_BOSS_B = arrayOf(
-        "........................",
-        "....OOO..........OOO....",
-        "...OGGGO........OGGGO...",
-        "...OGrGOOOOOOOOOOGrGO...",
-        "..OGRRRRRRRRRRRRRRRRGO..",
-        "..ORRrRLLLLLLLLLLRrRRO..",
-        ".ORrRRREEOORRRREEOORRrO.",
-        ".ORrRRRRRRRRRRRRRRRRRrO.",
-        ".ORrrRRROGGGGGGORRRrrRO.",
-        "..ORrrRROGGWWGGORRrrRO..",
-        ".OOORrrRROOOOOORRrRROOO.",
-        "OGGGGRrRRAAAAAAARrRGGGGO",
-        "OGaaGRrRRAaaaaAARrRGaaGO",
-        "OGGGGRrRRRAAAARRRrRGGGGO",
-        ".OO.OrrRRRRRRRRRRrrO.OO.",
-        "....OrrRRRROORRRRrrO....",
-        "....OrrRRRO..ORRRrrO....",
-        "...OGrRRRRO..ORRRRrGO...",
-        "...OGGGRRRO..ORRRGGGO...",
-        "...OGWGGGO....OGGGWGO...",
-        "....OOOOO......OOOOO....",
-        "........................",
-        "........................",
-        "........................"
-    )
-
-    private val DRAGON_BOSS_A = arrayOf(
-        "......OO........OO......",
-        ".....OaaO......OaaO.....",
-        "....OAAaO..OO..OaAAO....",
-        "....OAAAO.OaaO.OAAAO....",
-        ".....OAAOOAAAAOOAAO.....",
-        "....OGRRRRRRRRRRRRGO....",
-        "...OGRrRLLLLLLLLRrRGO...",
-        "..OGRrREEOORRRREEOORGO..",
-        "..ORrRRRRRRRRRRRRRRRrO..",
-        ".OAAORrrRRGGGGGRRrrOAAO.",
-        "OAaaO.OrrRGGGGGRrrO.OaaO",
-        "OAAO...OrRRAAARRrO...OAO",
-        ".OO....OrRRAaARRrO....OO",
-        "......OrrRRAAARRrrO.....",
-        ".....OrrRRRRRRRRrrO.....",
-        "....OrrRRRGaaGRRRrrO....",
-        "...OrrRRRGO..OGRRRrrO...",
-        "...OrRRRGO....OGRRRrO...",
-        "....ORRRGO....OGRRRO....",
-        "....OAAAGO....OGAAAO....",
-        ".....OOOO......OOOO.....",
-        "........................",
-        "........................",
-        "........................"
-    )
-
-    private val DRAGON_BOSS_B = arrayOf(
-        ".....OO..........OO.....",
-        "....OaaO........OaaO....",
-        "...OAAaO...OO...OaAAO...",
-        "....OAAAO.OaaO.OAAAO....",
-        ".....OAAOOAAAAOOAAO.....",
-        "....OGRRRRRRRRRRRRGO....",
-        "...OGRrRLLLLLLLLRrRGO...",
-        "..OGRrREEOORRRREEOORGO..",
-        ".OAAORrRRRRRRRRRRRRrOAO.",
-        "OAaaOORrrRGGGGGRRrrOOaaO",
-        "OAAO..OrrRGGGGGRrrO..OAO",
-        ".OO....OrRRAAARRrO....OO",
-        ".......OrRRAaARRrO......",
-        "......OrrRRAAARRrrO.....",
-        ".....OrrRRRRRRRRrrO.....",
-        "....OrrRRRGaaGRRRrrO....",
-        "...OrrRRRGO..OGRRRrrO...",
-        "...OrRRRGO....OGRRRrO...",
-        "....ORRRGO....OGRRRO....",
-        "....OAAAGO....OGAAAO....",
-        ".....OOOO......OOOO.....",
-        "........................",
-        "........................",
-        "........................"
-    )
-
-    private val EMPRESS_BOSS_A = arrayOf(
-        ".........O.GG.O.........",
-        "........OAGaaGAO........",
-        ".......OAAWWWWAAO.......",
-        "......OOHHHHHHHHOO......",
-        ".....OHHSSssssSSHHO.....",
-        ".....OHSWESSSSEWSHO.....",
-        "..OO..OOSSSSSSSSOO..OO..",
-        ".OaaO..OOGGaaGGOO..OaaO.",
-        "OAaaAO.OGRRaaRRGO.OAaaAO",
-        "OAAaAAOORrRaaRrROOAAaAAO",
-        "OAAaAAOORrGaaGrROOAAaAAO",
-        ".OAAAO.ORrrAArrRO.OAAAO.",
-        "..OAO..ORrRRRRrRO..OAO..",
-        "...O..OOrRRRRRRrOO..O...",
-        ".....OOrRRRaaRRRrOO.....",
-        "....OOrRRRRaaRRRRrOO....",
-        "....OrrRRRROORRRRrrO....",
-        "....OrrRRRO..ORRRrrO....",
-        ".....OrRRO....ORRrO.....",
-        ".....OAAO......OAAO.....",
-        "......OO........OO......",
-        "........................",
-        "........................",
-        "........................"
-    )
-
-    private val EMPRESS_BOSS_B = arrayOf(
-        ".........O.GG.O.........",
-        "........OAGaaGAO........",
-        ".......OAAWWWWAAO.......",
-        "......OOHHHHHHHHOO......",
-        ".....OHHSSssssSSHHO.....",
-        ".OO..OHSWESSSSEWSHO..OO.",
-        "OaaO..OOSSSSSSSSOO..OaaO",
-        "OAaaAO.OOGGaaGGOO.OAaaAO",
-        "OAAaAAOOGRRaaRRGOOAAaAAO",
-        ".OAAaAAORrRaaRrROAAaAAO.",
-        "..OAAAOORrGaaGrROOAAAO..",
-        "...OAO.ORrrAArrRO.OAO...",
-        "....O..ORrRRRRrRO..O....",
-        "......OOrRRRRRRrOO......",
-        ".....OOrRRRaaRRRrOO.....",
-        "....OOrRRRRaaRRRRrOO....",
-        "....OrrRRRROORRRRrrO....",
-        "....OrrRRRO..ORRRrrO....",
-        ".....OrRRO....ORRrO.....",
-        ".....OAAO......OAAO.....",
-        "......OO........OO......",
-        "........................",
-        "........................",
-        "........................"
-    )
-
+    // 1. WOLF (Flame / Wind / Shadow Dire Wolf — crouching pounce profile facing left!)
     private val BEAST_WOLF_A = arrayOf(
-        "........................",
-        "....OO............OO....",
-        "...OAO............OAO...",
-        "..OARO............ORAO..",
-        "..OARROOOOOOOOOOORRAO...",
-        "..ORRRRRRRRRRRRRRRRRO...",
-        ".ORrRRREEOORRRREEOORrO..",
-        ".ORrRRRRRRLLLLRRRRRRrO..",
-        "..ORrrRRROWWWWORRRrrO...",
-        "...ORrRRRRRRRRRRRRrO....",
-        "...OGRrRRRAAAARRRrGO....",
-        "..OGRrRRRAaaaaARRRrGO...",
-        "..ORrRRRRRAAAARRRRRrO...",
-        "..ORrrRRRRRRRRRRRRrrO...",
-        "...OrrRRROOOOOORRRrrO...",
-        "...OrrRRO......ORRrrO...",
-        "...OrrRRO......ORRrrO...",
-        "..OAAARRO......ORRAAAO..",
-        "..OOOOOO........OOOOOO..",
-        "........................",
-        "........................",
-        "........................",
-        "........................",
-        "........................"
+        "............................",
+        "............................",
+        "............................",
+        ".......OO...OO..............",
+        "......OAO..OAO..............",
+        "......ORAOORAO..............",
+        ".....ORLLRRRRRO........OO...",
+        "....ORLLRRRRAAAO......OaaO..",
+        "..OORREWRRRAaaAAO....OAaaO..",
+        ".ORRRROORRRAaAAAAO..OAaAAO..",
+        "ORMMWWMRRRRAAAAARROOAAaAO...",
+        "OOMOWOMRRRRAaARRRRRRAaAO....",
+        "..OOOOORrRRRRRRRRRRRRAO.....",
+        "......ORrrRRRRLLRRRRrRO.....",
+        "......ORrRRRRRRRRRRRrRO.....",
+        "......OrrRRLRRRRRRrRrRO.....",
+        ".....OrrRROORRRRRrORrRO.....",
+        "....OrrRRO..OrrrrO.ORrRO....",
+        "....OrRRO....OOOO..OrrRO....",
+        "...OrrRO............ORrRO...",
+        "...OrRRO............OrrRO...",
+        "..OrrRO..............ORrRO..",
+        "..OrRO................ORrO..",
+        ".OMMRO................ORMMO.",
+        ".OWMOO................OOMWO.",
+        ".OOOO..................OOOO.",
+        "............................",
+        "............................"
     )
 
     private val BEAST_WOLF_B = arrayOf(
-        "........................",
-        "....OO............OO....",
-        "...OAO............OAO...",
-        "..OARO............ORAO..",
-        "..OARROOOOOOOOOOORRAO...",
-        "..ORRRRRRRRRRRRRRRRRO...",
-        ".ORrRRREEOORRRREEOORrO..",
-        ".ORrRRRRRRLLLLRRRRRRrO..",
-        "..ORrrRRROWWWWORRRrrO...",
-        "...ORrRRRRRRRRRRRRrO....",
-        "..OGRrRRRRAAAARRRRrGO...",
-        "..OGRrRRRAaaaaARRRrGO...",
-        "..ORrRRRRRAAAARRRRRrO...",
-        "...ORrrRRRRRRRRRRrrO....",
-        "...OrrRRROOOOOORRRrrO...",
-        "..OrrRRO........ORRrrO..",
-        "..OrrRRO........ORRrrO..",
-        ".OAAARRO........ORRAAAO.",
-        ".OOOOOO..........OOOOOO.",
-        "........................",
-        "........................",
-        "........................",
-        "........................",
-        "........................"
+        "............................",
+        "............................",
+        "............................",
+        ".......OO...OO.........OO...",
+        "......OAO..OAO........OaaO..",
+        "......ORAOORAO.......OAaaO..",
+        ".....ORLLRRRRRO.....OAaAAO..",
+        "....ORLLRRRRAAAO...OAAaAO...",
+        "..OORREWRRRAaaAAO..OAaAO....",
+        ".ORRRROORRRAaAAAAOOAAAO.....",
+        "ORMMWWMRRRRAAAAARRRRAO......",
+        "OOMOWOMRRRRAaARRRRRrRO......",
+        "..OOOOORrRRRRRRRRRRrRO......",
+        "......ORrrRRRRLLRRRrRO......",
+        "......ORrRRRRRRRRRRrRO......",
+        ".....OrrRRLRRRRRRrRrRO......",
+        "....OrrRROORRRRRrORrRO......",
+        "...OrrRRO..OrrrrO.ORrRO.....",
+        "...OrRRO....OOOO...ORrRO....",
+        "..OrrRO.............ORrRO...",
+        "..OrRRO..............OrrRO..",
+        "..OrRO................ORrO..",
+        "..OrRO................ORrO..",
+        ".OMMRO................ORMMO.",
+        ".OWMOO................OOMWO.",
+        ".OOOO..................OOOO.",
+        "............................",
+        "............................"
     )
 
+    // 2. SERPENT (Mandala / Jade Phosphor Viper — coiled body, flared hood & forked tongue!)
     private val BEAST_SERPENT_A = arrayOf(
-        ".........OOOOOO.........",
-        ".......OORRRRRROO.......",
-        "......ORrRLLLLRrRO......",
-        ".....ORrREEOOEERRrO.....",
-        ".....ORrRRRRRRRRRrO.....",
-        "......ORrrROORrrRO......",
-        ".......OOrAWWArOO.......",
-        "........OORaaROO........",
-        ".......OOrRaaRrOO.......",
-        "......OrrRRaaRRrrO......",
-        ".....OrrRRROORRRrrO.....",
-        ".....OrrRRO..ORRrrO.....",
-        "......OrrRRO..ORrRO.....",
-        ".......OrrRROOORrRO.....",
-        ".......OrrRRRRRRrrO.....",
-        "......OrrRRAAAARRrrO....",
-        ".....OrrRRAaaaaARrrO....",
-        ".....OrrRRROOOORRrRO....",
-        "......OOOOO....OOOOO....",
-        "........................",
-        "........................",
-        "........................",
-        "........................",
-        "........................"
+        "............................",
+        "............................",
+        "........OOOOOO..............",
+        "......OORLLLLROO............",
+        ".....ORLLRRRRAAAO...........",
+        "....ORREWRRRAaaAAO..........",
+        "....ORRRROORRAAAaO..........",
+        "..OOOMMWWMRRRAAaAO..........",
+        ".OEEOOMMMRRRRRAAO...........",
+        "..O..OOORrrRRRRRO...........",
+        "........OrrRRAAAO...........",
+        ".........OrrRAaaAO..........",
+        "..........OrrRAAAO..........",
+        ".........OrrRRRRrRO.........",
+        ".......OOrRRLLRRRRrOO.......",
+        ".....OOrRRRRAAARRRRRrOO.....",
+        "....OrrRRRAaaaaARRRRRrrO....",
+        "....OrrRRRRAAAAARRRRRrrO....",
+        ".....OrrRRRRRRRRRRRRrrO.....",
+        "....OrrRRROOOOOOOORRRrrO....",
+        "...OrrRRLLRRRRRRRRLLRRrrO...",
+        "..OrrRRRAAAARRRRAAAARRRrrO..",
+        "..OrrRRRAaaARRRRAaaARRRrrO..",
+        "...OrrrRRRRRRRRRRRRRRrrrO...",
+        "....OOrrrrrrrrrrrrrrrrOO....",
+        "......OOOOOOOOOOOOOOOO......",
+        "............................",
+        "............................"
     )
 
     private val BEAST_SERPENT_B = arrayOf(
-        "........OOOOOO..........",
-        "......OORRRRRROO........",
-        ".....ORrRLLLLRrRO.......",
-        "....ORrREEOOEERRrO......",
-        "....ORrRRRRRRRRRrO......",
-        ".....ORrrROORrrRO.......",
-        "......OOrAWWArOO........",
-        ".......OORaaROO.........",
-        ".......OOrRaaRrOO.......",
-        "......OrrRRaaRRrrO......",
-        ".....OrrRRROORRRrrO.....",
-        ".....OrrRRO..ORRrrO.....",
-        "......OrrRRO..ORrRO.....",
-        "......OrrRRROOORrRO.....",
-        ".......OrrRRRRRRrrO.....",
-        "......OrrRRAAAARRrrO....",
-        ".....OrrRRAaaaaARrrO....",
-        ".....OrrRRROOOORRrRO....",
-        "......OOOOO....OOOOO....",
-        "........................",
-        "........................",
-        "........................",
-        "........................",
-        "........................"
+        "............................",
+        "............................",
+        ".......OOOOOO...............",
+        ".....OORLLLLROO.............",
+        "....ORLLRRRRAAAO............",
+        "...ORREWRRRAaaAAO...........",
+        "...ORRRROORRAAAaO...........",
+        ".OOOMMWWMRRRAAaAO...........",
+        "OEEO.OMMMRRRRRAAO...........",
+        ".O...OOORrrRRRRRO...........",
+        "........OrrRRAAAO...........",
+        ".........OrrRAaaAO..........",
+        "..........OrrRAAAO..........",
+        ".........OrrRRRRrRO.........",
+        ".......OOrRRLLRRRRrOO.......",
+        ".....OOrRRRRAAARRRRRrOO.....",
+        "....OrrRRRAaaaaARRRRRrrO....",
+        "....OrrRRRRAAAAARRRRRrrO....",
+        ".....OrrRRRRRRRRRRRRrrO.....",
+        "....OrrRRROOOOOOOORRRrrO....",
+        "...OrrRRLLRRRRRRRRLLRRrrO...",
+        "..OrrRRRAAAARRRRAAAARRRrrO..",
+        "..OrrRRRAaaARRRRAaaARRRrrO..",
+        "...OrrrRRRRRRRRRRRRRRrrrO...",
+        "....OOrrrrrrrrrrrrrrrrOO....",
+        "......OOOOOOOOOOOOOOOO......",
+        "............................",
+        "............................"
     )
 
-    // 4 NEW DEDICATED 24x24x2 BEAST FAMILIES
-    // 1. WHALE_BOSS (Deep Sea Demonic Whale King)
-    private val WHALE_BOSS_A = arrayOf(
-        ".......OO......OO.......",
-        "......OaaO....OaaO......",
-        ".....OAAAOO..OOAAAO.....",
-        "...OOOGGGGGGGGGGGGOOO...",
-        "..OGRRLLLLLLLLLLLLRRGO..",
-        ".OGRRLLLLWWWWWWLLLLRRGO.",
-        "OGRrRRAAAAaaaaAAAARRRrGO",
-        "ORrRREEOORRRRRREEOORRRrO",
-        "ORrRRWWOORRRRRROOWWRRRrO",
-        "OrrRRRRRRGGGGGGGRRRRRrrO",
-        "OrrRRROOOGGWWGGOOORRRrrO",
-        ".OrrROWWWWWWWWWWWWORrrO.",
-        ".OrrROWOOOOOOOOOOWORrrO.",
-        "..OrrRRRRGGGGGGGRRRRrrO.",
-        "..OAAORrrrrrrrrrrROAAO..",
-        ".OAaO.OOrrrrrrrrrOO.OaAO",
-        ".OAO...OOORRRRROOO...OAO",
-        ".OO......OORRRRO......OO",
-        "........OAAaaAAO........",
-        ".......OAAO..OAAO.......",
-        "......OaaO....OaaO......",
-        "......OOO......OOO......",
-        "........................",
-        "........................"
+    // 3. SPIDER (Man-Faced Demon Spider — high venomous abdomen, crimson eyes & 8 jagged spears!)
+    private val BEAST_SPIDER_A = arrayOf(
+        "............................",
+        "............................",
+        "............OOOOOO..........",
+        "..........OORRRRRROO........",
+        ".........ORRAAaaAARRO.......",
+        "....OO..ORRAaWWWWaARRO..OO..",
+        "...OAAO.ORRAAaaaaAARRO.OAAO.",
+        "..OAaO..OrrRRRRRRRRrrO..OaAO",
+        "..OAO..OOrRRLLRRRRRRrOO..OAO",
+        ".OAO..OAOORRRRRRRRRROOAO..OA",
+        ".OO..OAOORREEROOEERRO.OAO.OO",
+        "....OAO.ORRRRROORRRRO..OAO..",
+        "...OAO..OOMWMO..OMWMO...OAO.",
+        "..OAO..OAOOrrRRRRrrOOAO..OAO",
+        ".OAO..OAO.OrrRAArrRO.OAO..OA",
+        ".OO..OAO..OrrRAarrRO..OAO.OO",
+        "....OAO..OAOrrRRrrOAO..OAO..",
+        "...OAO..OAO.OrrrrO.OAO..OAO.",
+        "..OAO..OAO...OOOO...OAO..OAO",
+        "..OAO..OAO..........OAO..OAO",
+        ".OAO..OAO............OAO..OA",
+        ".OAO..OAO............OAO..OA",
+        ".OAO..OAO............OAO..OA",
+        ".OAO..OAO............OAO..OA",
+        ".OMO..OMO............OMO..OM",
+        ".OO...OO..............OO..OO",
+        "............................",
+        "............................"
     )
 
-    private val WHALE_BOSS_B = arrayOf(
-        "......OO........OO......",
-        ".....OaaO......OaaO.....",
-        "....OAAAOO....OOAAAO....",
-        "...OOOGGGGGGGGGGGGOOO...",
-        "..OGRRLLLLLLLLLLLLRRGO..",
-        ".OGRRLLLLWWWWWWLLLLRRGO.",
-        "OGRrRRAAAAaaaaAAAARRRrGO",
-        "ORrRREEOORRRRRREEOORRRrO",
-        "ORrRRWWOORRRRRROOWWRRRrO",
-        "OrrRRRRRRGGGGGGGRRRRRrrO",
-        "OrrRRROOOGGaaGGOOORRRrrO",
-        ".OrrROWWWWWWWWWWWWORrrO.",
-        ".OrrROWOOOOOOOOOOWORrrO.",
-        "..OrrRRRRGGGGGGGRRRRrrO.",
-        "..OAAORrrrrrrrrrrROAAO..",
-        ".OAaO..OOrrrrrrrrrO.OaAO",
-        ".OAO....OORRRRROOO...OAO",
-        ".OO......OORRRRO......OO",
-        "........OAAaaAAO........",
-        "......OOAAO..OAAOO......",
-        ".....OaaO......OaaO.....",
-        ".....OOO........OOO.....",
-        "........................",
-        "........................"
+    private val BEAST_SPIDER_B = arrayOf(
+        "............................",
+        "............OOOOOO..........",
+        "..........OORRRRRROO........",
+        ".........ORRAAaaAARRO.......",
+        "...OO...ORRAaWWWWaARRO...OO.",
+        "..OAAO..ORRAAaaaaAARRO..OAAO",
+        ".OAaO...OrrRRRRRRRRrrO...OaA",
+        ".OAO...OOrRRLLRRRRRRrOO...OA",
+        "OAO...OAOORRRRRRRRRROOAO..OO",
+        "OO...OAOORREEROOEERRO.OAO...",
+        "....OAO.ORRRRROORRRRO..OAO..",
+        "...OAO..OOMWMO..OMWMO...OAO.",
+        "..OAO..OAOOrrRRRRrrOOAO..OAO",
+        ".OAO..OAO.OrrRAArrRO.OAO..OA",
+        ".OO..OAO..OrrRAarrRO..OAO.OO",
+        "....OAO..OAOrrRRrrOAO..OAO..",
+        "...OAO..OAO.OrrrrO.OAO..OAO.",
+        "..OAO..OAO...OOOO...OAO..OAO",
+        "..OAO..OAO..........OAO..OAO",
+        ".OAO..OAO............OAO..OA",
+        ".OAO..OAO............OAO..OA",
+        ".OAO..OAO............OAO..OA",
+        ".OAO..OAO............OAO..OA",
+        ".OAO..OAO............OAO..OA",
+        ".OMO..OMO............OMO..OM",
+        ".OO...OO..............OO..OO",
+        "............................",
+        "............................"
     )
 
-    // 2. GOLEM_KNIGHT (Armored Rune Sword Golem / Crimson Blade Warden)
-    private val GOLEM_KNIGHT_A = arrayOf(
-        ".........OOOOOO.........",
-        ".......OOGGGGGGOO.......",
-        "......OGRRLLLLRRGO......",
-        ".....ORrRROaaORRrrO.....",
-        ".....ORrREEOOEERRrO.....",
-        ".....OrrRRGGGGGRrrO.....",
-        "...OOOGGGGGaaGGGGGOOO...",
-        "..OGRRRGGAAAAAAAGGRRGO..",
-        ".OGLLRRRGGGGGGGGGRRLLGO.",
-        ".ORrRRROOOAAAAOOORRRrRO.",
-        "OORrRRRO.OGGGGO.ORRRrROO",
-        "OrrRRRO..OGRRGO..ORRRrrO",
-        "OAAaAO...OGRRGO...OAAaAO",
-        ".OAAO....OGRRGO....OAAO.",
-        ".OSSO...OrrRRrrO...OSSO.",
-        ".OSSO...OrrRRrrO...OSSO.",
-        ".OGGO..OrrROORrrO..OGGO.",
-        ".OSSO..OrrO..OrrO..OSSO.",
-        ".OSSO..OrRO..ORrO..OSSO.",
-        ".OWWO..OGGO..OGGO..OWWO.",
-        "..OO...OOOO..OOOO...OO..",
-        "........................",
-        "........................",
-        "........................"
+    // 4. BEAR / TITAN (Dark Gold Terrorclaw Bear / Titan Ape — hulking muscular side-brawler!)
+    private val BEAST_BEAR_A = arrayOf(
+        "............................",
+        "............................",
+        "........OOO....OOO..........",
+        ".......OGRROOOORRGO.........",
+        "......OGRRLLLLLLRRGO........",
+        ".....ORRRREWOOWERRRRO.......",
+        "....ORrRRRRRRRRRRRRrRO......",
+        "....ORrRRGWWWWWWGRRrRO......",
+        "...OORrRROOOOOOOORRrROO.....",
+        "..OGGRrRRRRGGGGGRRRRrGGO....",
+        ".OGRLLRRRRGAAAAAGRRRRLLGO...",
+        ".ORrRRRRRRGAaaaaAGRRRRRrRO..",
+        "OOrRRRRRRRGAAAAAGRRRRRRRrOO.",
+        "OrrRRRLRRRRGGGGGRRRRLRRRRrrO",
+        "OrrRRRRRRRRRRRRRRRRRRRRRRrrO",
+        "OrrRROORrRRRRRRRRRRrROORRrrO",
+        "OrrRO..ORrRRRRRRRRrRO..ORrrO",
+        "OMMRO..ORrRRRrrRRRrRO..ORMMO",
+        "OWWMO..ORrrRROORrrRRO..OMWWO",
+        ".OOOO..OrrRRO..ORrrRO..OOOO.",
+        ".......OrrRO....ORrrO.......",
+        ".......OrrRO....ORrrO.......",
+        "......OrrRRO....ORrrRO......",
+        "......OGGRRO....ORRGGO......",
+        ".....OMMWGGO....OGGWMMO.....",
+        ".....OOOOOOO....OOOOOOO.....",
+        "............................",
+        "............................"
     )
 
-    private val GOLEM_KNIGHT_B = arrayOf(
-        ".........OOOOOO.........",
-        ".......OOGGGGGGOO.......",
-        "......OGRRLLLLRRGO......",
-        ".....ORrRROaaORRrrO.....",
-        ".....ORrREEOOEERRrO.....",
-        ".....OrrRRGGGGGRrrO.....",
-        "..OOOOGGGGGaaGGGGGOOOO..",
-        ".OGRRRRGGAAAAAAAGGRRRGO.",
-        "OGLLRRRGGGGGGGGGGGRRLLGO",
-        "ORrRRROOOOAAAAOOOORRRrRO",
-        "OORrRRO..OGGGGO..ORRRrOO",
-        ".OrrRRO..OGRRGO..ORRRrO.",
-        ".OAAaAO..OGRRGO..OAAaAO.",
-        "..OAAO...OGRRGO...OAAO..",
-        "..OSSO..OrrRRrrO..OSSO..",
-        "..OSSO..OrrRRrrO..OSSO..",
-        "..OGGO..OrrROORrO.OGGO..",
-        "..OSSO..OrrO..OrrO.OSSO.",
-        "..OSSO..OrRO..ORrO.OSSO.",
-        "..OWWO..OGGO..OGGO.OWWO.",
-        "...OO...OOOO..OOOO..OO..",
-        "........................",
-        "........................",
-        "........................"
+    private val BEAST_BEAR_B = arrayOf(
+        "............................",
+        "........OOO....OOO..........",
+        ".......OGRROOOORRGO.........",
+        "......OGRRLLLLLLRRGO........",
+        ".....ORRRREWOOWERRRRO.......",
+        "....ORrRRRRRRRRRRRRrRO......",
+        "....ORrRRGWWWWWWGRRrRO......",
+        "...OORrRROOOOOOOORRrROO.....",
+        "..OGGRrRRRRGGGGGRRRRrGGO....",
+        ".OGRLLRRRRGAAAAAGRRRRLLGO...",
+        "OORrRRRRRRGAaaaaAGRRRRRrROO.",
+        "OrrRRRRRRRGAAAAAGRRRRRRRRrrO",
+        "OrrRRRLRRRRGGGGGRRRRLRRRRrrO",
+        "OrrRRRRRRRRRRRRRRRRRRRRRRrrO",
+        "OrrRROORrRRRRRRRRRRrROORRrrO",
+        "OMMRO..ORrRRRRRRRRrRO..ORMMO",
+        "OWWMO..ORrRRRrrRRRrRO..OMWWO",
+        ".OOOO..ORrrRROORrrRRO..OOOO.",
+        ".......OrrRRO..ORrrRO.......",
+        ".......OrrRO....ORrrO.......",
+        ".......OrrRO....ORrrO.......",
+        ".......OrrRO....ORrrO.......",
+        "......OrrRRO....ORrrRO......",
+        "......OGGRRO....ORRGGO......",
+        ".....OMMWGGO....OGGWMMO.....",
+        ".....OOOOOOO....OOOOOOO.....",
+        "............................",
+        "............................"
     )
 
-    // 3. SCORPION_BEAST (Ice Jade Scorpion / Earth King)
-    private val SCORPION_BEAST_A = arrayOf(
-        "..OOO..............OOO..",
-        ".OAAWO............OWAAO.",
-        "OAAaAAO....OO....OAAaAAO",
-        "OAaAAAOO..OaaO..OOAAAaAO",
-        ".OOAAaAO.OAAaAO.OAaAAOO.",
-        "...OOAAO.OAaaAO.OAAOO...",
-        "....OAAO.OrrrrO.OAAO....",
-        ".....OOrRROaaORRrOO.....",
-        ".....OrRREEOOEERRrO.....",
-        "....OrrRRRAAAARRRrrO....",
-        "...OrrRRRRaaaaRRRRrrO...",
-        "..OAOOrRRRRRRRRRRrOOAO..",
-        ".OAO..OrrRRRRRRrrO..OAO.",
-        "OAO...OAOOrRRRROAO...OAO",
-        "OO...OAO..OOOO..OAO...OO",
-        "....OAO..OOGGGO..OAO....",
-        "...OO...OAAaAAaO..OO....",
-        ".......OAAWWAAWWO.......",
-        "........OOAAAAaAO.......",
-        ".........OORRRaaO.......",
-        "..........OOWWaO........",
-        "...........OaaO.........",
-        "............OO..........",
-        "........................"
+    // 5. DRAGON (Azure Bull Python / Thunder Dragon — winged side-profile wyrm facing left!)
+    private val BEAST_DRAGON_A = arrayOf(
+        "............................",
+        ".........OO........OOO......",
+        "........OGGO.....OOCCCO.....",
+        ".......OGaGO...OOCCaCCCO....",
+        "....OOOGGGGO..OCcCCaaCCCO...",
+        "...ORLLRRRRGO.OCcCAAAaCCO...",
+        "..ORREWRRRRROOCcCAAaaACCO...",
+        ".ORRRRROORRRROCCcCAAAACCO...",
+        "ORMMWWMRRRRRRROCCcCCCCCO....",
+        ".OOMOWORrRRRRRROOOCCCCO.....",
+        "...OOOOORrRGGGRRRROOOO......",
+        ".......ORrRGaaGRRRRRO.......",
+        ".......ORrRGGGRRRRRrRO..OO..",
+        "......ORrRGGGRRRRRRRrO.OaaO.",
+        "......ORrRGGGRRRRRRRrOOAAaO.",
+        ".....ORrRGGGRRRRRRRRRRAAaO..",
+        ".....ORrRGGGRRRRRRRRRRAAO...",
+        ".....ORrrRGRRRRRRRRRRrRO....",
+        "......ORrrRRRRRRRRRRrrO.....",
+        "......OrrRROOOOOOORrrRO.....",
+        ".....OrrRRO......OrrRRO.....",
+        ".....OrrRO........OrrRO.....",
+        "....OrrRO..........OrrRO....",
+        "....OMMRO..........ORMMO....",
+        "...OWWMOO..........OOMWWO...",
+        "...OOOOO............OOOOO...",
+        "............................",
+        "............................"
     )
 
-    private val SCORPION_BEAST_B = arrayOf(
-        ".OOO................OOO.",
-        "OAAWO..............OWAAO",
-        "OAaAAO.....OO.....OAAaAO",
-        ".OOaAAO...OaaO...OAaAOO.",
-        "..OOAAaO.OAAaAO.OaAAOO..",
-        "...OOAAO.OAaaAO.OAAOO...",
-        "....OAAO.OrrrrO.OAAO....",
-        ".....OOrRROaaORRrOO.....",
-        ".....OrRREEOOEERRrO.....",
-        "....OrrRRRAAAARRRrrO....",
-        "...OrrRRRRaaaaRRRRrrO...",
-        "..OAOOrRRRRRRRRRRrOOAO..",
-        ".OAO..OrrRRRRRRrrO..OAO.",
-        "OAO..OAOOrRRRRrOAO...OAO",
-        "OO..OAO...OOOO..OAO...OO",
-        "...OAO...OOGGGO..OAO....",
-        "...OO...OAAaAAaO..OO....",
-        ".......OAAWWAAWWO.......",
-        "........OOAAAAaAO.......",
-        ".........OORRRaaO.......",
-        "..........OOWWaO........",
-        "...........OaaO.........",
-        "............OO..........",
-        "........................"
+    private val BEAST_DRAGON_B = arrayOf(
+        "............................",
+        "..................OOO.......",
+        ".........OO.....OOCCCO......",
+        "........OGGO..OOCCaCCCO.....",
+        ".......OGaGO.OCcCCaaCCCO....",
+        "....OOOGGGGO.OCcCAAAaCCO....",
+        "...ORLLRRRRGOOCcCAAaaACCO...",
+        "..ORREWRRRRROOCCcCAAAACCO...",
+        ".ORRRRROORRRROOCCcCCCCCO....",
+        "ORMMWWMRRRRRRROOOCCCCOO.....",
+        ".OOMOWORrRRRRRRO.OOOO...OO..",
+        "...OOOOORrRGGGRRO......OaaO.",
+        ".......ORrRGaaGRRO....OAAaO.",
+        "......ORrRGGGRRRRRRO..OAAO..",
+        "......ORrRGGGRRRRRrROOAAO...",
+        ".....ORrRGGGRRRRRRRRrRAO....",
+        ".....ORrRGGGRRRRRRRRRrRO....",
+        ".....ORrrRGRRRRRRRRRRrO.....",
+        "......ORrrRRRRRRRRRRrrO.....",
+        "......OrrRROOOOOOORrrRO.....",
+        ".....OrrRRO......OrrRRO.....",
+        ".....OrrRO........OrrRO.....",
+        "....OrrRO..........OrrRO....",
+        "....OMMRO..........ORMMO....",
+        "...OWWMOO..........OOMWWO...",
+        "...OOOOO............OOOOO...",
+        "............................",
+        "............................"
     )
 
-    // 4. SPIRIT_PLANT (Bamboo / Pink Lady / Thunder Hell Vine / Emerald Tree)
-    private val SPIRIT_PLANT_A = arrayOf(
-        ".......OO......OO.......",
-        "......OaaO....OaaO......",
-        "....OOOAAOOOOOOAAOOO....",
-        "...OaaAAAAAAAAAAAAaaO...",
-        "..OAAWWAAAAAAAAaAWWAAO..",
-        "..OAaOORRRRRRRRRROOaAO..",
-        "...OOOrRRLLLLLLRRrOOO...",
-        "....OrRREEOOOOEERRrO....",
-        "....OrRRRRAAAARRRRrO....",
-        ".....OrrRRaaaaRRrrO.....",
-        "..OO..OrrRRaaRRrrO..OO..",
-        ".OaaO..OOrRRRRrOO..OaaO.",
-        "OAAaOO..OORaaROO..OOaAAO",
-        "OAaAAaOOOrrRRrrOOOaaAAaO",
-        ".OOAAaAOrRRRRRRrOAaAAOO.",
-        "...OOAAOrRRRRRRrOAAOO...",
-        ".....OOOrrRRRRrrOOO.....",
-        "......OrrRROORrrO.......",
-        ".....OrrRRO..ORrrO......",
-        "....OrrRRO....ORrrO.....",
-        "....OAAAO......OAAAO....",
-        ".....OOO........OOO.....",
-        "........................",
-        "........................"
+    // 6. WHALE (Deep Sea Demonic Whale King — streamlined leviathan facing left!)
+    private val BEAST_WHALE_A = arrayOf(
+        "............................",
+        "............................",
+        ".............OO....OO.......",
+        "............OGaO..OGaO......",
+        "..........OOGGGGOOGGGO......",
+        ".......OOORLLLLLLLLRRROO....",
+        ".....OORLLLLWWWWLLLLRRRRO...",
+        "....ORLLRRRRAAAAaaaaRRRrrO..",
+        "...ORRRREWRRRAAaWWaAARRRrO..",
+        "..ORRRRRROORRRAAAAAAARRRrRO.",
+        ".ORRRRRRRRRRRGGGGGGGGRRRrRO.",
+        "ORMWWMWWMWWMRRGGaaGGRRRrRO..",
+        "OOMOOOOOOOMORRRGGGGRRRrRO...",
+        ".OORRRRRRRRRRRRRRRRRRrRO.OO.",
+        "..OORrRRRRRRRRRRRRRRrRO.OaaO",
+        "....OOrRRCCCCCCCCRRrRO.OAaAO",
+        ".....OOrrRCCCCCCrrrROOOAAaO.",
+        ".......OOrrrrrrrrrROOAAAaO..",
+        "........OAAOOOOOOAAOOAAaO...",
+        ".......OAAaO....OaAAOOAO....",
+        "......OaaAO......OAaaOO.....",
+        "....OOAAaO...OO...OaAAOO....",
+        "..OOaWWaO..OaaWO..OaWWaOO...",
+        ".OaaAAAAaOOaWWAAaOOAAAAaaO..",
+        ".OAAaaaaAAAAaaAAAAaaaaAAAO..",
+        "..OOOOOOOOOOOOOOOOOOOOOOO...",
+        "............................",
+        "............................"
     )
 
-    private val SPIRIT_PLANT_B = arrayOf(
-        "......OO........OO......",
-        ".....OaaO......OaaO.....",
-        "...OOOAAOOOOOOOOAAOOO...",
-        "..OaaAAAAAAAAAAAAAAaaO..",
-        "..OAAWWAAAAAAAAaAWWAAO..",
-        "..OAaOORRRRRRRRRROOaAO..",
-        "...OOOrRRLLLLLLRRrOOO...",
-        "....OrRREEOOOOEERRrO....",
-        "....OrRRRRAAAARRRRrO....",
-        ".....OrrRRaaaaRRrrO.....",
-        ".OO...OrrRRaaRRrrO...OO.",
-        "OaaO...OOrRRRRrOO...OaaO",
-        "OAAaOO..OORaaROO..OOaAAO",
-        ".OOaAAaOOrrRRrrOOaAAaOO.",
-        "..OOAAaAOrRRRRrOAaAAOO..",
-        "...OOAAOrrRRRRrrOAAOO...",
-        ".....OOOrrRRRRrrOOO.....",
-        "......OrrRROORrrO.......",
-        ".....OrrRRO..ORrrO......",
-        "....OrrRRO....ORrrO.....",
-        "....OAAAO......OAAAO....",
-        ".....OOO........OOO.....",
-        "........................",
-        "........................"
+    private val BEAST_WHALE_B = arrayOf(
+        "............................",
+        ".............OO....OO.......",
+        "............OGaO..OGaO......",
+        "..........OOGGGGOOGGGO......",
+        ".......OOORLLLLLLLLRRROO....",
+        ".....OORLLLLWWWWLLLLRRRRO...",
+        "....ORLLRRRRAAAAaaaaRRRrrO..",
+        "...ORRRREWRRRAAaWWaAARRRrO..",
+        "..ORRRRRROORRRAAAAAAARRRrRO.",
+        ".ORRRRRRRRRRRGGGGGGGGRRRrRO.",
+        "ORMWWMWWMWWMRRGGaaGGRRRrRO..",
+        "OOMOOOOOOOMORRRGGGGRRRrRO.OO",
+        ".OORRRRRRRRRRRRRRRRRRrRO.Oaa",
+        "..OORrRRRRRRRRRRRRRRrRO.OAaA",
+        "....OOrRRCCCCCCCCRRrRO.OAAaO",
+        ".....OOrrRCCCCCCrrrROOOAAaO.",
+        ".......OOrrrrrrrrrROOAAAaO..",
+        "........OAAOOOOOOAAO.OOAO...",
+        ".......OAAaO....OaAAO..O....",
+        "......OaaAO......OAaaO......",
+        "...OOOAAaO...OO...OaAAOOO...",
+        "..OaWWaaO..OaaWO..OaaWWaO...",
+        ".OaaAAAAaOOaWWAAaOOAAAAaaO..",
+        ".OAAaaaaAAAAaaAAAAaaaaAAAO..",
+        "..OOOOOOOOOOOOOOOOOOOOOOO...",
+        "............................",
+        "............................",
+        "............................"
+    )
+
+    // 7. SCORPION (Ice Jade Scorpion — giant front pincers + segmented arched venom tail!)
+    private val BEAST_SCORPION_A = arrayOf(
+        "............................",
+        "............................",
+        ".............OOOO...........",
+        "...........OOaWWaO..........",
+        "..........OaAAaAAO..........",
+        "..........OAAO.OAAO.........",
+        "...........OO...OAAO........",
+        ".................OAAO.......",
+        "...OOO............OAAO......",
+        "..OaaAO...........OAAO......",
+        ".OAaWAAO.........OAAaO......",
+        "OAAaAAAO........OAAaAO......",
+        "OAAOOAAO..OOOO.OAAaAO.......",
+        ".OO..OAAOORLLROOAAaO........",
+        "......OAORREWRROAAO.........",
+        ".....OAAORRRRROAAO..........",
+        "....OAaAORRRRRRRO...........",
+        "....OAAORrRAAaRRrO..........",
+        ".....OO.ORrRAAaRRrO.........",
+        "........OrrRRRRRrrO.........",
+        ".......OAOrrRRRrrOAO........",
+        "......OAO.OrrrrrO.OAO.......",
+        ".....OAO..OAO.OAO..OAO......",
+        "....OAO..OAO...OAO..OAO.....",
+        "....OMO..OMO...OMO..OMO.....",
+        "....OO...OO.....OO...OO.....",
+        "............................",
+        "............................"
+    )
+
+    private val BEAST_SCORPION_B = arrayOf(
+        "............................",
+        "............OOOO............",
+        "..........OOaWWaO...........",
+        ".........OaAAaAAO...........",
+        ".........OAAO.OAAO..........",
+        "..........OO...OAAO.........",
+        "................OAAO........",
+        "..OOO............OAAO.......",
+        ".OaaAO...........OAAO.......",
+        "OAaWAAO.........OAAaO.......",
+        "OAAaAAAO.......OAAaAO.......",
+        "OAAOOAAO..OOOO.OAAaO........",
+        ".OO..OAAOORLLROOAAO.........",
+        "......OAORREWRROAAO.........",
+        ".....OAAORRRRROAAO..........",
+        "....OAaAORRRRRRRO...........",
+        "....OAAORrRAAaRRrO..........",
+        ".....OO.ORrRAAaRRrO.........",
+        "........OrrRRRRRrrO.........",
+        ".......OAOrrRRRrrOAO........",
+        "......OAO.OrrrrrO.OAO.......",
+        ".....OAO..OAO.OAO..OAO......",
+        "....OAO..OAO...OAO..OAO.....",
+        "....OAO..OAO...OAO..OAO.....",
+        "....OMO..OMO...OMO..OMO.....",
+        "....OO...OO.....OO...OO.....",
+        "............................",
+        "............................"
+    )
+
+    // 8. GOLEM KNIGHT (Armored Rune Sword Warden — wielding glowing greatsword facing left!)
+    private val BEAST_GOLEM_A = arrayOf(
+        "............................",
+        "....OO......................",
+        "...OWMO.......OOOOOO........",
+        "...OAMO.....OOGGGGGGOO......",
+        "...OAMO....OGRRLLLLRRGO.....",
+        "...OAMO...ORrRROaaORRrRO....",
+        "...OAMO...ORrREEOOEERRrO....",
+        "...OAMO...OrrRRGGGGGRrrO....",
+        "...OAMO..OOGGGGAAAAAGGGOO...",
+        "..OGGGGOOGRRRGGaWWaGGRRRGO..",
+        "...OGGOOGRLLRRGGGGGGGRRLLGO.",
+        "...OAMOORrRRROOOaaOOORRRrRO.",
+        "...OAMOORrRRRO.OGGO.ORRRrRO.",
+        "....OO.OrrRRO..OGGO..ORrrRO.",
+        ".......OrrRO..OGRRGO..ORrrO.",
+        ".......OMMO...OGRRGO...OMMO.",
+        "........OO...OrrRRrrO...OO..",
+        ".............OrrRRrrO.......",
+        "............OrrROORrrO......",
+        "............OrrO..OrrO......",
+        "...........OrrRO..ORrrO.....",
+        "...........OrrO....OrrO.....",
+        "...........OGGO....OGGO.....",
+        "..........OGGGO....OGGGO....",
+        ".........OMMWGO....OGWMMO...",
+        ".........OOOOOO....OOOOOO...",
+        "............................",
+        "............................"
+    )
+
+    private val BEAST_GOLEM_B = arrayOf(
+        "............................",
+        "............................",
+        "...OO.........OOOOOO........",
+        "..OWMO......OOGGGGGGOO......",
+        "..OAMO.....OGRRLLLLRRGO.....",
+        "..OAMO....ORrRROaaORRrRO....",
+        "..OAMO....ORrREEOOEERRrO....",
+        "..OAMO....OrrRRGGGGGRrrO....",
+        "..OAMO...OOGGGGAAAAAGGGOO...",
+        ".OGGGGO.OGRRRGGaWWaGGRRRGO..",
+        "..OGGO.OGRLLRRGGGGGGGRRLLGO.",
+        "..OAMO.ORrRRROOOaaOOORRRrRO.",
+        "..OAMO.ORrRRRO.OGGO.ORRRrRO.",
+        "...OO..OrrRRO..OGGO..ORrrRO.",
+        ".......OrrRO..OGRRGO..ORrrO.",
+        ".......OMMO...OGRRGO...OMMO.",
+        "........OO...OrrRRrrO...OO..",
+        ".............OrrRRrrO.......",
+        "............OrrROORrrO......",
+        "............OrrO..OrrO......",
+        "...........OrrRO..ORrrO.....",
+        "...........OrrO....OrrO.....",
+        "...........OGGO....OGGO.....",
+        "..........OGGGO....OGGGO....",
+        ".........OMMWGO....OGWMMO...",
+        ".........OOOOOO....OOOOOO...",
+        "............................",
+        "............................"
+    )
+
+    // 9. EMPRESS / ANGEL (Snow Empress / Holy Seraph — flowing gown, luminous wings & staff!)
+    private val BEAST_EMPRESS_A = arrayOf(
+        "............................",
+        "...........O.GG.O...........",
+        "..........OAGaaGAO..........",
+        ".........OAAWWWWAAO.........",
+        "........OOHHhhHHHHOO........",
+        ".......OHhHSSFFSSHHHO.......",
+        "...OO..OHSSWESSWESSHO..OO...",
+        "..OaaO..OOSSFFFFSSOO..OaaO..",
+        ".OAaaAO..OOGGaaGGOO..OAaaAO.",
+        "OAAaAAAO.OGRRaaRRGO.OAAAaAAO",
+        "OAAaAAAOORrRGaaGRrROOAAAaAAO",
+        ".OAAaAAOORrrGaaGrrROOAAaAAO.",
+        "..OAAAO..ORrRaaRrRO..OAAAO..",
+        "...OAO..OOrRRaaRRrOO..OAO...",
+        "....O...OOrRRRRRRrOO...O....",
+        ".......OOrRRRaaRRRrOO.......",
+        "......OOrRRRRaaRRRRrOO......",
+        "......OrrRRRGGGGGRRRrrO.....",
+        ".....OrrRRRRGaaGRRRRrrO.....",
+        ".....OrrRRRRRRRRRRRRrrO.....",
+        "....OrrRRRRLLaaLLRRRRrrO....",
+        "....OrrRRRRRRRRRRRRRRrrO....",
+        "....OrrrRRRRRaaRRRRRrrrO....",
+        ".....OrrrRRRRRRRRRRrrrO.....",
+        "......OOGGGAAaaAAGGGOO......",
+        ".......OOOOOOOOOOOOOO.......",
+        "............................",
+        "............................"
+    )
+
+    private val BEAST_EMPRESS_B = arrayOf(
+        "............................",
+        "...........O.GG.O...........",
+        "..........OAGaaGAO..........",
+        ".........OAAWWWWAAO.........",
+        "........OOHHhhHHHHOO........",
+        "..OO...OHhHSSFFSSHHHO...OO..",
+        ".OaaO..OHSSWESSWESSHO..OaaO.",
+        "OAaaAO..OOSSFFFFSSOO..OAaaAO",
+        "OAAaAAAO.OOGGaaGGOO.OAAAaAAO",
+        "OAAaAAAO.OGRRaaRRGO.OAAAaAAO",
+        ".OAAaAAOORrRGaaGRrROOAAaAAO.",
+        "..OAAAO.ORrrGaaGrrRO.OAAAO..",
+        "...OAO...ORrRaaRrRO...OAO...",
+        "....O...OOrRRaaRRrOO...O....",
+        "........OOrRRRRRRrOO........",
+        ".......OOrRRRaaRRRrOO.......",
+        "......OOrRRRRaaRRRRrOO......",
+        "......OrrRRRGGGGGRRRrrO.....",
+        ".....OrrRRRRGaaGRRRRrrO.....",
+        ".....OrrRRRRRRRRRRRRrrO.....",
+        "....OrrRRRRLLaaLLRRRRrrO....",
+        "....OrrRRRRRRRRRRRRRRrrO....",
+        "....OrrrRRRRRaaRRRRRrrrO....",
+        ".....OrrrRRRRRRRRRRrrrO.....",
+        "......OOGGGAAaaAAGGGOO......",
+        ".......OOOOOOOOOOOOOO.......",
+        "............................",
+        "............................"
+    )
+
+    // 10. SPIRIT PLANT (Demon-Faced Vine / Ancient Spirit Lotus — open maw petals + coiled roots!)
+    private val BEAST_PLANT_A = arrayOf(
+        "............................",
+        "............................",
+        "..........OO....OO..........",
+        "........OOaAO..OAaOO........",
+        ".......OaaAAOOOOAAaaO.......",
+        "......OAAaAARRRRAAaAAO......",
+        ".....OAAaRRRLLLLRRRaAAO.....",
+        "....OAAaRREEOOOOEERRaAAO....",
+        "....OAAaRRROWWWWORRRaAAO....",
+        ".....OAAaRROWOOOWORRaAAO....",
+        "......OAAaRRROOORRRaAAO.....",
+        ".......OOAAaRRRRaAAOO.......",
+        "....OO...OOORaaROOO...OO....",
+        "...OaaO....ORaaRO....OaaO...",
+        "..OAaAAO...ORaaRO...OAAaAO..",
+        "..OAAO.OO..ORRRRO..OO.OAAO..",
+        "...OO...OO.ORrrRO.OO...OO...",
+        "..........OORrrROO..........",
+        ".........OrrRRRRrrO.........",
+        "........OrrRRaaRRrrO........",
+        ".......OrrRRROORRRrrO.......",
+        "......OrrRRO....ORrrRO......",
+        ".....OrrRRO..OO..ORrrRO.....",
+        "....OrrRRO..OaaO..ORrrRO....",
+        "....OAAAO...OAAO...OAAAO....",
+        "....OOOO.....OO.....OOOO....",
+        "............................",
+        "............................"
+    )
+
+    private val BEAST_PLANT_B = arrayOf(
+        "............................",
+        "..........OO....OO..........",
+        "........OOaAO..OAaOO........",
+        ".......OaaAAOOOOAAaaO.......",
+        "......OAAaAARRRRAAaAAO......",
+        ".....OAAaRRRLLLLRRRaAAO.....",
+        "....OAAaRREEOOOOEERRaAAO....",
+        "....OAAaRRROWWWWORRRaAAO....",
+        ".....OAAaRROWOOOWORRaAAO....",
+        "......OAAaRRROOORRRaAAO.....",
+        "...OO..OOAAaRRRRaAAOO..OO...",
+        "..OaaO...OOORaaROOO...OaaO..",
+        ".OAaAAO....ORaaRO....OAAaAO.",
+        ".OAAO..OO..ORaaRO..OO..OAAO.",
+        "..OO....OO.ORRRRO.OO....OO..",
+        "..........OORrrROO..........",
+        ".........OOrRrrRrOO.........",
+        ".........OrrRRRRrrO.........",
+        "........OrrRRaaRRrrO........",
+        ".......OrrRRROORRRrrO.......",
+        "......OrrRRO....ORrrRO......",
+        ".....OrrRRO..OO..ORrrRO.....",
+        "....OrrRRO..OaaO..ORrrRO....",
+        "....OrrRO...OAAO...ORrrO....",
+        "....OAAAO...OAAO...OAAAO....",
+        "....OOOO.....OO.....OOOO....",
+        "............................",
+        "............................"
     )
 
     fun allHeroAndEnemyMatrices(): Map<String, Array<String>> = mapOf(
@@ -733,26 +823,26 @@ object PixelSprites {
         "hero_1" to HERO_FRAME_1,
         "hero_2" to HERO_FRAME_2,
         "hero_3" to HERO_FRAME_3,
-        "spider_a" to SPIDER_BOSS_A,
-        "spider_b" to SPIDER_BOSS_B,
-        "bear_a" to BEAR_BOSS_A,
-        "bear_b" to BEAR_BOSS_B,
-        "dragon_a" to DRAGON_BOSS_A,
-        "dragon_b" to DRAGON_BOSS_B,
-        "empress_a" to EMPRESS_BOSS_A,
-        "empress_b" to EMPRESS_BOSS_B,
+        "spider_a" to BEAST_SPIDER_A,
+        "spider_b" to BEAST_SPIDER_B,
+        "bear_a" to BEAST_BEAR_A,
+        "bear_b" to BEAST_BEAR_B,
+        "dragon_a" to BEAST_DRAGON_A,
+        "dragon_b" to BEAST_DRAGON_B,
+        "empress_a" to BEAST_EMPRESS_A,
+        "empress_b" to BEAST_EMPRESS_B,
         "wolf_a" to BEAST_WOLF_A,
         "wolf_b" to BEAST_WOLF_B,
         "serpent_a" to BEAST_SERPENT_A,
         "serpent_b" to BEAST_SERPENT_B,
-        "whale_a" to WHALE_BOSS_A,
-        "whale_b" to WHALE_BOSS_B,
-        "golem_a" to GOLEM_KNIGHT_A,
-        "golem_b" to GOLEM_KNIGHT_B,
-        "scorpion_a" to SCORPION_BEAST_A,
-        "scorpion_b" to SCORPION_BEAST_B,
-        "plant_a" to SPIRIT_PLANT_A,
-        "plant_b" to SPIRIT_PLANT_B
+        "whale_a" to BEAST_WHALE_A,
+        "whale_b" to BEAST_WHALE_B,
+        "golem_a" to BEAST_GOLEM_A,
+        "golem_b" to BEAST_GOLEM_B,
+        "scorpion_a" to BEAST_SCORPION_A,
+        "scorpion_b" to BEAST_SCORPION_B,
+        "plant_a" to BEAST_PLANT_A,
+        "plant_b" to BEAST_PLANT_B
     )
 
     fun DrawScope.drawHeroSprite(
@@ -769,17 +859,16 @@ object PixelSprites {
     ) {
         val accent = if (isEvolved) Color(0xFFFFD859) else element.color
         val glow = if (isEvolved) Color(0xFFFFF8CC) else element.glowColor
-        // Adjust pixel size to keep visual silhouette clean against 32x32 resolution (32px * 0.75 = 24px world equivalent)
-        val unit = pixelSize * 0.78f
+        val unit = pixelSize * 0.80f
 
-        // Luminous rim aura behind hero
+        // Soft rim aura behind hero
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(accent.copy(alpha = 0.28f * alpha), Color.Transparent),
+                colors = listOf(accent.copy(alpha = 0.24f * alpha), Color.Transparent),
                 center = center,
-                radius = unit * 18f
+                radius = unit * 17f
             ),
-            radius = unit * 18f,
+            radius = unit * 17f,
             center = center,
             blendMode = BlendMode.Plus
         )
@@ -791,27 +880,32 @@ object PixelSprites {
             else -> HERO_FRAME_0
         }
 
+        val cloakMid = if (isEvolved) Color(0xFF7A2842) else Color(0xFF3E245E)
+        val cloakDark = if (isEvolved) Color(0xFF471225) else Color(0xFF211238)
+
         drawMatrix(
             matrix = heroMatrix,
             center = center,
             pixelSize = unit,
-            robeMid = Color(0xFF282442),
-            robeDark = Color(0xFF151226),
-            robeLight = Color(0xFF4C4575),
+            robeMid = Color(0xFF262A4C),
+            robeDark = Color(0xFF14172E),
+            robeLight = Color(0xFF4D588C),
+            cloakMid = cloakMid,
+            cloakDark = cloakDark,
             accent = accent,
             accentGlow = glow,
-            eyeColor = glow,
+            eyeColor = Color(0xFF38C4FF),
             hitFlashWhite = hitFlashWhite,
             flipX = false,
             globalAlpha = alpha
         )
 
-        // Evolved golden pixel crown + floating halo orbs
+        // Evolved golden pixel diadem crown above hair
         if (isEvolved && !hitFlashWhite) {
-            val crownY = center.y - 16.5f * unit
-            val cpx = unit * 1.1f
+            val crownY = center.y - 15.2f * unit
+            val cpx = unit * 1.05f
             listOf(-3, -1, 1, 3).forEachIndexed { idx, dx ->
-                val h = if (idx == 1 || idx == 2) 2.2f else 1.5f
+                val h = if (idx == 1 || idx == 2) 2.0f else 1.3f
                 drawRect(
                     color = Color(0xFFFFD859).copy(alpha = 0.94f * alpha),
                     topLeft = Offset(center.x + dx * cpx - cpx * 0.5f, crownY - cpx * h),
@@ -820,14 +914,13 @@ object PixelSprites {
             }
             drawRect(
                 color = Color(0xFFFFF8CC).copy(alpha = 0.85f * alpha),
-                topLeft = Offset(center.x - 4f * cpx, crownY),
-                size = Size(8f * cpx, cpx * 0.8f)
+                topLeft = Offset(center.x - 3.8f * cpx, crownY),
+                size = Size(7.6f * cpx, cpx * 0.75f)
             )
         }
 
-        // Hero energy shield overlay
         if (hasShield) {
-            drawShieldOverlay(center = center, radius = unit * 18f, animPhase = animPhase, color = Color(0xFF66E8FF), alpha = alpha)
+            drawShieldOverlay(center = center, radius = unit * 17.5f, animPhase = animPhase, color = Color(0xFF66E8FF), alpha = alpha)
         }
     }
 
@@ -836,7 +929,7 @@ object PixelSprites {
         pixelSize: Float,
         spriteKey: String,
         element: ElementType,
-        alpha: Float = 0.90f,
+        alpha: Float = 0.92f,
         soulId: String = "",
         isEvolved: Boolean = false,
         animPhase: Float = 0f
@@ -860,7 +953,7 @@ object PixelSprites {
                 soulId = resolvedSoulId,
                 isEvolved = isEvolved,
                 center = center,
-                size = pixelSize * 18f,
+                size = pixelSize * 16.5f,
                 animPhase = animPhase,
                 alpha = alpha
             )
@@ -885,33 +978,35 @@ object PixelSprites {
     ) {
         val alt = (frameIndex % 2) == 1
         val mat = when (spriteKey) {
-            "spider" -> if (alt) SPIDER_BOSS_B else SPIDER_BOSS_A
-            "bear" -> if (alt) BEAR_BOSS_B else BEAR_BOSS_A
-            "dragon" -> if (alt) DRAGON_BOSS_B else DRAGON_BOSS_A
-            "empress", "angel" -> if (alt) EMPRESS_BOSS_B else EMPRESS_BOSS_A
-            "whale" -> if (alt) WHALE_BOSS_B else WHALE_BOSS_A
-            "golem" -> if (alt) GOLEM_KNIGHT_B else GOLEM_KNIGHT_A
-            "scorpion" -> if (alt) SCORPION_BEAST_B else SCORPION_BEAST_A
-            "plant" -> if (alt) SPIRIT_PLANT_B else SPIRIT_PLANT_A
+            "spider" -> if (alt) BEAST_SPIDER_B else BEAST_SPIDER_A
+            "bear" -> if (alt) BEAST_BEAR_B else BEAST_BEAR_A
+            "dragon" -> if (alt) BEAST_DRAGON_B else BEAST_DRAGON_A
+            "empress", "angel" -> if (alt) BEAST_EMPRESS_B else BEAST_EMPRESS_A
+            "whale" -> if (alt) BEAST_WHALE_B else BEAST_WHALE_A
+            "golem" -> if (alt) BEAST_GOLEM_B else BEAST_GOLEM_A
+            "scorpion" -> if (alt) BEAST_SCORPION_B else BEAST_SCORPION_A
+            "plant" -> if (alt) BEAST_PLANT_B else BEAST_PLANT_A
             "snake" -> if (alt) BEAST_SERPENT_B else BEAST_SERPENT_A
             else -> if (alt) BEAST_WOLF_B else BEAST_WOLF_A
         }
 
+        // Rich, high-contrast beast body shading tinted by element
         val midTone = Color(
-            red = (element.color.red * 0.42f + 0.16f).coerceIn(0f, 1f),
-            green = (element.color.green * 0.42f + 0.13f).coerceIn(0f, 1f),
-            blue = (element.color.blue * 0.42f + 0.22f).coerceIn(0f, 1f)
+            red = (element.color.red * 0.48f + 0.14f).coerceIn(0f, 1f),
+            green = (element.color.green * 0.45f + 0.12f).coerceIn(0f, 1f),
+            blue = (element.color.blue * 0.48f + 0.19f).coerceIn(0f, 1f)
         )
         val darkTone = Color(
-            red = (midTone.red * 0.52f).coerceIn(0f, 1f),
-            green = (midTone.green * 0.52f).coerceIn(0f, 1f),
-            blue = (midTone.blue * 0.58f).coerceIn(0f, 1f)
+            red = (midTone.red * 0.48f).coerceIn(0f, 1f),
+            green = (midTone.green * 0.48f).coerceIn(0f, 1f),
+            blue = (midTone.blue * 0.56f).coerceIn(0f, 1f)
         )
         val lightTone = Color(
-            red = (midTone.red * 1.38f + 0.08f).coerceIn(0f, 1f),
-            green = (midTone.green * 1.38f + 0.08f).coerceIn(0f, 1f),
-            blue = (midTone.blue * 1.38f + 0.08f).coerceIn(0f, 1f)
+            red = (midTone.red * 1.42f + 0.12f).coerceIn(0f, 1f),
+            green = (midTone.green * 1.42f + 0.12f).coerceIn(0f, 1f),
+            blue = (midTone.blue * 1.42f + 0.12f).coerceIn(0f, 1f)
         )
+        val unit = pixelSize * 0.88f
 
         if (isEnraged) {
             val pulse = 0.85f + 0.15f * sin(animPhase * 4f * PI.toFloat())
@@ -919,9 +1014,9 @@ object PixelSprites {
                 brush = Brush.radialGradient(
                     colors = listOf(Color(0x66FF2A4D), Color(0x28FF5722), Color.Transparent),
                     center = center,
-                    radius = pixelSize * 15.5f * pulse
+                    radius = unit * 16.5f * pulse
                 ),
-                radius = pixelSize * 15.5f * pulse,
+                radius = unit * 16.5f * pulse,
                 center = center,
                 blendMode = BlendMode.Plus
             )
@@ -930,46 +1025,44 @@ object PixelSprites {
         drawMatrix(
             matrix = mat,
             center = center,
-            pixelSize = pixelSize,
+            pixelSize = unit,
             robeMid = midTone,
             robeDark = darkTone,
             robeLight = lightTone,
+            cloakMid = element.color.copy(alpha = 0.82f),
+            cloakDark = darkTone,
             accent = element.color,
             accentGlow = element.glowColor,
             eyeColor = Color(0xFFFF3855),
             hitFlashWhite = hitFlashWhite,
-            flipX = true
+            flipX = false
         )
 
-        val boxW = mat[0].length * pixelSize * 0.88f
-        val boxH = mat.size * pixelSize * 0.88f
+        val boxW = mat[0].length * unit * 0.86f
+        val boxH = mat.size * unit * 0.86f
         val topLeft = Offset(center.x - boxW / 2f, center.y - boxH / 2f)
 
-        // Shield hexagon aura
         if (hasShield) {
-            drawShieldOverlay(center = center, radius = pixelSize * 13.5f, animPhase = animPhase, color = Color(0xFFF29D38), alpha = 0.9f)
+            drawShieldOverlay(center = center, radius = unit * 14.5f, animPhase = animPhase, color = Color(0xFFF29D38), alpha = 0.9f)
         }
 
-        // Rooted emerald vines across lower limbs
         if (isRooted) {
             val vineColor = Color(0xFF47D967)
             val vineLight = Color(0xFFB3FFC2)
             for (v in 0 until 4) {
-                val vy = center.y + boxH * 0.12f + v * pixelSize * 1.6f
-                val vx = center.x - boxW * 0.42f + (if (v % 2 == 0) 0f else pixelSize * 0.8f)
-                drawRect(vineColor, topLeft = Offset(vx, vy), size = Size(boxW * 0.80f, pixelSize * 0.9f))
-                drawRect(vineLight, topLeft = Offset(vx + pixelSize * 2f, vy - pixelSize * 0.3f), size = Size(pixelSize * 1.3f, pixelSize * 0.6f))
+                val vy = center.y + boxH * 0.12f + v * unit * 1.5f
+                val vx = center.x - boxW * 0.42f + (if (v % 2 == 0) 0f else unit * 0.8f)
+                drawRect(vineColor, topLeft = Offset(vx, vy), size = Size(boxW * 0.80f, unit * 0.9f))
+                drawRect(vineLight, topLeft = Offset(vx + unit * 2f, vy - unit * 0.3f), size = Size(unit * 1.3f, unit * 0.6f))
             }
         }
 
-        // Frozen crystal prism overlay
         if (isFrozen) {
             drawRect(color = Color(0x554DD9FF), topLeft = topLeft, size = Size(boxW, boxH))
-            drawRect(color = Color(0xCCDCFAFF), topLeft = topLeft, size = Size(boxW, pixelSize * 1.4f))
-            drawRect(color = Color(0x998BEFFF), topLeft = Offset(topLeft.x, topLeft.y + boxH * 0.45f), size = Size(boxW, pixelSize * 0.9f))
+            drawRect(color = Color(0xCCDCFAFF), topLeft = topLeft, size = Size(boxW, unit * 1.4f))
+            drawRect(color = Color(0x998BEFFF), topLeft = Offset(topLeft.x, topLeft.y + boxH * 0.45f), size = Size(boxW, unit * 0.9f))
         }
 
-        // Burning crimson-orange pixel embers
         if (isBurning) {
             val fPhase = animPhase * 3f
             for (i in 0 until 5) {
@@ -978,12 +1071,11 @@ object PixelSprites {
                 drawRect(
                     color = if (i % 2 == 0) Color(0xFFFF6E40) else Color(0xFFFFD54F),
                     topLeft = Offset(fx, fy),
-                    size = Size(pixelSize * 1.2f, pixelSize * 1.5f)
+                    size = Size(unit * 1.2f, unit * 1.5f)
                 )
             }
         }
 
-        // Poisoned violet bubbles rising
         if (isPoisoned) {
             val pPhase = animPhase * 2.4f
             for (i in 0 until 4) {
@@ -992,21 +1084,20 @@ object PixelSprites {
                 drawRect(
                     color = if (i % 2 == 0) Color(0xFFC066FF) else Color(0xFF7BFFA8),
                     topLeft = Offset(px, py),
-                    size = Size(pixelSize * 1.3f, pixelSize * 1.3f)
+                    size = Size(unit * 1.3f, unit * 1.3f)
                 )
             }
         }
 
-        // Stunned orbiting electric stars above head
         if (isStunned) {
             for (s in 0 until 3) {
                 val angle = animPhase * 2f * PI.toFloat() + s * (2f * PI.toFloat() / 3f)
                 val sx = center.x + cos(angle) * boxW * 0.36f
-                val sy = topLeft.y - pixelSize * 1.4f + sin(angle) * pixelSize * 1.2f
+                val sy = topLeft.y - unit * 1.4f + sin(angle) * unit * 1.2f
                 drawRect(
                     color = Color(0xFFFFE57F),
-                    topLeft = Offset(sx - pixelSize * 0.75f, sy - pixelSize * 0.75f),
-                    size = Size(pixelSize * 1.5f, pixelSize * 1.5f)
+                    topLeft = Offset(sx - unit * 0.75f, sy - unit * 0.75f),
+                    size = Size(unit * 1.5f, unit * 1.5f)
                 )
             }
         }
@@ -1021,16 +1112,16 @@ object PixelSprites {
     ) {
         val pulse = 1f + 0.04f * sin(animPhase * 2f * PI.toFloat())
         val r = radius * pulse
-        val hexPath = Path()
+        scratchShieldPath.reset()
         for (i in 0 until 6) {
             val a = (PI / 3.0 * i + animPhase * 0.4).toFloat()
             val px = center.x + cos(a) * r
             val py = center.y + sin(a) * r
-            if (i == 0) hexPath.moveTo(px, py) else hexPath.lineTo(px, py)
+            if (i == 0) scratchShieldPath.moveTo(px, py) else scratchShieldPath.lineTo(px, py)
         }
-        hexPath.close()
-        drawPath(hexPath, color = color.copy(alpha = 0.14f * alpha))
-        drawPath(hexPath, color = color.copy(alpha = 0.72f * alpha), style = Stroke(width = 1.6f))
+        scratchShieldPath.close()
+        drawPath(scratchShieldPath, color = color.copy(alpha = 0.14f * alpha))
+        drawPath(scratchShieldPath, color = color.copy(alpha = 0.72f * alpha), style = Stroke(width = 1.6f))
     }
 
     private fun DrawScope.drawMatrix(
@@ -1040,6 +1131,8 @@ object PixelSprites {
         robeMid: Color,
         robeDark: Color,
         robeLight: Color,
+        cloakMid: Color,
+        cloakDark: Color,
         accent: Color,
         accentGlow: Color,
         eyeColor: Color,
@@ -1062,16 +1155,21 @@ object PixelSprites {
                     Color.White.copy(alpha = globalAlpha)
                 } else {
                     when (ch) {
-                        'O' -> Color(0xFF07060E).copy(alpha = globalAlpha)
-                        'H' -> Color(0xFF1A182E).copy(alpha = globalAlpha)
-                        'h' -> Color(0xFF3E3B66).copy(alpha = globalAlpha)
-                        'S' -> Color(0xFFF6CBB0).copy(alpha = globalAlpha)
-                        's' -> Color(0xFFD69F82).copy(alpha = globalAlpha)
+                        'O' -> Color(0xFF070712).copy(alpha = globalAlpha)
+                        'H' -> Color(0xFF181D36).copy(alpha = globalAlpha)
+                        'h' -> Color(0xFF4E6099).copy(alpha = globalAlpha)
+                        'S' -> Color(0xFFF5CCA8).copy(alpha = globalAlpha)
+                        's' -> Color(0xFFC89270).copy(alpha = globalAlpha)
+                        'F' -> Color(0xFFFFE6CE).copy(alpha = globalAlpha)
                         'R' -> robeMid.copy(alpha = globalAlpha)
                         'r' -> robeDark.copy(alpha = globalAlpha)
                         'L' -> robeLight.copy(alpha = globalAlpha)
-                        'G' -> Color(0xFFF0C050).copy(alpha = globalAlpha)
-                        'g' -> Color(0xFF9E6E1E).copy(alpha = globalAlpha)
+                        'C' -> cloakMid.copy(alpha = globalAlpha)
+                        'c' -> cloakDark.copy(alpha = globalAlpha)
+                        'M' -> Color(0xFFCBD8EE).copy(alpha = globalAlpha)
+                        'm' -> Color(0xFF6E80A8).copy(alpha = globalAlpha)
+                        'G' -> Color(0xFFF5C84C).copy(alpha = globalAlpha)
+                        'g' -> Color(0xFF9E6B18).copy(alpha = globalAlpha)
                         'A' -> accent.copy(alpha = globalAlpha)
                         'a' -> accentGlow.copy(alpha = globalAlpha)
                         'W' -> Color(0xFFFFFFFF).copy(alpha = globalAlpha)
@@ -1082,7 +1180,7 @@ object PixelSprites {
                 drawRect(
                     color = pxColor,
                     topLeft = Offset(startX + drawCol * pixelSize, startY + r * pixelSize),
-                    size = Size(pixelSize + 0.5f, pixelSize + 0.5f)
+                    size = Size(pixelSize + 0.45f, pixelSize + 0.45f)
                 )
             }
         }
