@@ -35,7 +35,7 @@ enum class UpdateStatus {
 }
 
 data class AppUpdateUiState(
-    val currentVersion: String = "8.0",
+    val currentVersion: String = "9.0",
     val status: UpdateStatus = UpdateStatus.IDLE,
     val releaseInfo: ReleaseUpdateInfo? = null,
     val downloadProgress: Float = 0f,
@@ -79,8 +79,8 @@ object AppUpdateManager {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            pInfo.versionName ?: "8.0"
-        }.getOrDefault("8.0")
+            pInfo.versionName ?: "9.0"
+        }.getOrDefault("9.0")
     }
 
     /**

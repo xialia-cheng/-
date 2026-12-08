@@ -46,12 +46,14 @@ fun RingAbsorbScreen(
     val slotIdx = player.activeRings.size.coerceIn(0, 8)
     val canAbsorb = player.canUnlockNextRingSlot
 
+    val derived = remember(player, talents) { CombatEngine.computeDerivedStats(player, talents) }
+    val clashActive = SynergyId.ICE_FIRE_CLASH in derived.activeSynergies
     val safeLimit = player.safeAbsorptionLimit(slotIdx)
     val successRate = CombatEngine.calculateAbsorptionSuccessRate(player, drop.years, slotIdx, drop.isSacrifice)
     val rateColor = when {
         successRate >= 85 -> HpGreen
         successRate >= 55 -> DungeonGoldBright
-        else -> DangerRed
+        else -> DangerRedBright
     }
     val tierBorder = if (tier == RingTier.TEN_THOUSAND_YEAR) tier.edgeColor else tier.primaryColor
 
@@ -67,6 +69,15 @@ fun RingAbsorbScreen(
             bonusSkill = drop.bonusSkill
         )
     }
+    val liveSkillMp = CombatEngine.effectiveMpCost(
+        ring = previewRing,
+        skill = drop.skill,
+        maxMp = derived.maxMp,
+        iceFireClashActive = clashActive,
+        isBonusSkill = false,
+        costReductionPct = derived.mpCostReduction
+    )
+    val powerMult = CombatEngine.ringYearPowerMultiplier(drop.years)
 
     Column(
         modifier = Modifier
@@ -151,13 +162,14 @@ fun RingAbsorbScreen(
             }
             Spacer(Modifier.height(5.dp))
             Text(
-                text = "${drop.skill.description}（消耗 ${drop.skill.mpCost} MP · 品阶威力 ×${String.format(java.util.Locale.US, "%.2f", tier.skillPowerMult)}）",
+                text = "${drop.skill.description}（现需 $liveSkillMp MP · ${if (tier.skillCooldown > 0) "冷却 ${tier.skillCooldown}T" else "无CD"} · 威力 ×${String.format(java.util.Locale.US, "%.2f", powerMult)} · 环径 ${(tier.visualScale * 100).toInt()}%）",
                 style = MaterialTheme.typography.bodyMedium,
-                color = ParchmentMuted
+                color = ParchmentSecondary
             )
             drop.bonusSkill?.let { b ->
+                val bonusMp = CombatEngine.effectiveMpCost(previewRing, b, derived.maxMp, clashActive, true, derived.mpCostReduction)
                 Spacer(Modifier.height(5.dp))
-                Text("★ 十万年双魂技附赠：${b.name} (${b.mpCost}MP · ${b.description})", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont)
+                Text("★ 十万年双魂技附赠：${b.name} (${bonusMp}MP · CD3T · ${b.description})", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont)
             }
         }
 
@@ -197,7 +209,7 @@ fun RingAbsorbScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "⚠ 越级吸收警示：若吸收失败，魂环将碎裂消散并暂时扣除${backlashPct}%最大生命（营地/灵泉疗伤可愈）！",
-                    color = DangerRed,
+                    color = DangerRedBright,
                     fontSize = 11.sp,
                     fontFamily = PixelMonoFont
                 )
@@ -241,7 +253,7 @@ fun EventScreen(
         EventTone.FORTUNE -> DungeonGoldBright
         EventTone.MYSTERY -> ElemPoison
         EventTone.CALAMITY -> ElemFire
-        EventTone.AMBUSH -> DangerRed
+        EventTone.AMBUSH -> DangerRedBright
     }
     val toneIcon = when (event.tone) {
         EventTone.FORTUNE -> Icons.Default.AutoAwesome
@@ -278,11 +290,11 @@ fun EventScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(DangerRed.copy(alpha = 0.22f))
-                            .border(1.dp, DangerRed.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                            .background(Color(0xFF33111E))
+                            .border(1.dp, DangerRedBright.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Text("突发随机遭遇", color = DangerRed, fontSize = 9.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                        Text("突发随机遭遇", color = DangerRedBright, fontSize = 9.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -301,7 +313,7 @@ fun EventScreen(
                 ) {
                     Text(
                         text = event.flavorQuote,
-                        color = toneColor.copy(alpha = 0.92f),
+                        color = toneColor.copy(alpha = 0.94f),
                         fontSize = 11.sp,
                         fontFamily = PixelMonoFont
                     )
@@ -309,7 +321,7 @@ fun EventScreen(
             }
 
             Spacer(Modifier.height(10.dp))
-            Text(event.description, style = MaterialTheme.typography.bodyLarge, color = ParchmentMuted)
+            Text(event.description, style = MaterialTheme.typography.bodyLarge, color = ParchmentSecondary)
             Spacer(Modifier.height(16.dp))
 
             if (outcomeText == null) {
@@ -320,14 +332,14 @@ fun EventScreen(
                             subtitle = opt.previewEffect,
                             onClick = { onChoose(opt.id) },
                             modifier = Modifier.fillMaxWidth(),
-                            containerColor = if (opt.isRisky) Color(0xFF3E1929) else DungeonStoneLight,
-                            borderColor = if (opt.isRisky) DangerRed else toneColor,
+                            containerColor = if (opt.isRisky) Color(0xFF421727) else DungeonStoneLight,
+                            borderColor = if (opt.isRisky) DangerRedBright else toneColor,
                             testTag = "event_opt_${opt.id}"
                         )
                     }
                 }
             } else {
-                val resColor = if (outcomeIsNegative) DangerRed else HpGreen
+                val resColor = if (outcomeIsNegative) DangerRedBright else HpGreen
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -628,6 +640,7 @@ fun EndRunScreen(
 @Composable
 fun SpiritSpringScreen(
     player: PlayerState,
+    talents: ReincarnationTalents = ReincarnationTalents(),
     onSelectAction: (String) -> Unit
 ) {
     Column(
@@ -654,12 +667,12 @@ fun SpiritSpringScreen(
         Text(
             text = targetTip,
             style = MaterialTheme.typography.bodyMedium,
-            color = ParchmentMuted,
+            color = ParchmentSecondary,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(18.dp))
 
-        val expGain = 180 + player.currentStageIndex * 95
+        val expGain = CombatEngine.spiritSpringCultivateExp(player.currentStageIndex, player.difficulty, talents)
         PixelButton(
             text = "深度冥想冲级 (+$expGain 经验 & 回满魂力)",
             leadingIcon = Icons.Default.AutoAwesome,
@@ -720,7 +733,7 @@ fun HuntingGroundScreen(
                 "当前处于非瓶颈期（Lv.${player.level} · 已装备 ${player.activeRings.size}/${player.maxUnlockedRingSlots} 环），猎杀魂兽将自动炼化为高额经验与魂环底蕴！"
             },
             style = MaterialTheme.typography.bodyMedium,
-            color = if (player.canUnlockNextRingSlot) HpGreen else ParchmentMuted
+            color = if (player.canUnlockNextRingSlot) HpGreen else ParchmentSecondary
         )
 
         targets.forEach { tpl ->
@@ -763,14 +776,14 @@ fun HuntingGroundScreen(
                     if (player.canUnlockNextRingSlot) {
                         Text(
                             text = if (isOverLimit) "⚠ 越级高危（超过安全上限）" else "✓ 安全吸收区间",
-                            color = if (isOverLimit) DangerRed else DungeonGoldBright,
+                            color = if (isOverLimit) DangerRedBright else DungeonGoldBright,
                             fontSize = 10.sp,
                             fontFamily = PixelMonoFont
                         )
                     }
                 }
                 if (tpl.introQuote.isNotBlank()) {
-                    Text(tpl.introQuote, color = ParchmentMuted, fontSize = 11.sp, fontFamily = PixelMonoFont)
+                    Text(tpl.introQuote, color = ParchmentSecondary, fontSize = 11.sp, fontFamily = PixelMonoFont)
                 }
             }
         }

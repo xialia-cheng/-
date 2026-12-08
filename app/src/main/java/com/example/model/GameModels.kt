@@ -107,14 +107,61 @@ enum class RingTier(
     val glowColor: Color,
     val toothCount: Int,
     val baseSpinSpeed: Float,
-    val isDoubleGear: Boolean = false
+    val isDoubleGear: Boolean = false,
+    val skillCooldown: Int = 0,
+    val baseMpCost: Int = 26,
+    val mpCostPct: Float = 0.15f,
+    val visualScale: Float = 1.0f,
+    val bandWidthMult: Float = 1.0f
 ) {
-    TEN_YEAR("十年魂环", "白", 10, 99, 0.06f, 1.00f, 1.00f, 0.00f, 0.00f, 0.00f, RingWhite, Color(0xFFA0AEC0), RingWhiteGlow, 12, 24f),
-    HUNDRED_YEAR("百年魂环", "黄", 100, 999, 0.18f, 1.35f, 1.15f, 0.03f, 0.05f, 0.00f, RingYellow, Color(0xFFD69A00), RingYellowGlow, 16, 34f),
-    THOUSAND_YEAR("千年魂环", "紫", 1000, 9999, 0.40f, 1.85f, 1.35f, 0.08f, 0.10f, 0.00f, RingPurple, Color(0xFF6B1DB8), RingPurpleGlow, 20, 44f),
-    TEN_THOUSAND_YEAR("万年魂环", "黑", 10000, 99999, 0.85f, 2.65f, 1.65f, 0.16f, 0.18f, 0.08f, RingBlack, RingBlackEdge, RingBlackGlow, 24, 56f),
-    HUNDRED_THOUSAND_YEAR("十万年魂环", "红", 100000, 999999, 1.80f, 4.10f, 2.10f, 0.26f, 0.28f, 0.15f, RingCrimson, Color(0xFF9E001A), RingCrimsonGlow, 28, 70f, true),
-    MILLION_YEAR("百万年神环", "金", 1000000, 1999999, 3.60f, 6.50f, 2.80f, 0.40f, 0.38f, 0.25f, RingDivineGold, Color(0xFFFF8C00), RingDivineGlow, 36, 92f, true);
+    TEN_YEAR(
+        displayName = "十年魂环", shortName = "白", minYears = 10, maxYears = 99,
+        statBonusPct = 0.05f, skillPowerMult = 1.00f, effectScale = 1.00f,
+        extraArmorPen = 0.00f, extraStatusChance = 0.00f, trueDmgPct = 0.00f,
+        primaryColor = RingWhite, edgeColor = Color(0xFFA0AEC0), glowColor = RingWhiteGlow,
+        toothCount = 12, baseSpinSpeed = 24f, isDoubleGear = false,
+        skillCooldown = 0, baseMpCost = 26, mpCostPct = 0.15f, visualScale = 0.80f, bandWidthMult = 0.72f
+    ),
+    HUNDRED_YEAR(
+        displayName = "百年魂环", shortName = "黄", minYears = 100, maxYears = 999,
+        statBonusPct = 0.12f, skillPowerMult = 1.25f, effectScale = 1.10f,
+        extraArmorPen = 0.03f, extraStatusChance = 0.03f, trueDmgPct = 0.00f,
+        primaryColor = RingYellow, edgeColor = Color(0xFFD69A00), glowColor = RingYellowGlow,
+        toothCount = 16, baseSpinSpeed = 34f, isDoubleGear = false,
+        skillCooldown = 1, baseMpCost = 42, mpCostPct = 0.21f, visualScale = 0.90f, bandWidthMult = 0.88f
+    ),
+    THOUSAND_YEAR(
+        displayName = "千年魂环", shortName = "紫", minYears = 1000, maxYears = 9999,
+        statBonusPct = 0.24f, skillPowerMult = 1.58f, effectScale = 1.22f,
+        extraArmorPen = 0.06f, extraStatusChance = 0.06f, trueDmgPct = 0.00f,
+        primaryColor = RingPurple, edgeColor = Color(0xFF6B1DB8), glowColor = RingPurpleGlow,
+        toothCount = 20, baseSpinSpeed = 44f, isDoubleGear = false,
+        skillCooldown = 2, baseMpCost = 78, mpCostPct = 0.28f, visualScale = 1.00f, bandWidthMult = 1.04f
+    ),
+    TEN_THOUSAND_YEAR(
+        displayName = "万年魂环", shortName = "黑", minYears = 10000, maxYears = 99999,
+        statBonusPct = 0.45f, skillPowerMult = 2.05f, effectScale = 1.38f,
+        extraArmorPen = 0.12f, extraStatusChance = 0.10f, trueDmgPct = 0.06f,
+        primaryColor = RingBlack, edgeColor = RingBlackEdge, glowColor = RingBlackGlow,
+        toothCount = 24, baseSpinSpeed = 56f, isDoubleGear = false,
+        skillCooldown = 2, baseMpCost = 155, mpCostPct = 0.36f, visualScale = 1.11f, bandWidthMult = 1.24f
+    ),
+    HUNDRED_THOUSAND_YEAR(
+        displayName = "十万年魂环", shortName = "红", minYears = 100000, maxYears = 999999,
+        statBonusPct = 0.85f, skillPowerMult = 2.80f, effectScale = 1.58f,
+        extraArmorPen = 0.18f, extraStatusChance = 0.14f, trueDmgPct = 0.12f,
+        primaryColor = RingCrimson, edgeColor = Color(0xFF9E001A), glowColor = RingCrimsonGlow,
+        toothCount = 28, baseSpinSpeed = 70f, isDoubleGear = true,
+        skillCooldown = 3, baseMpCost = 310, mpCostPct = 0.46f, visualScale = 1.22f, bandWidthMult = 1.42f
+    ),
+    MILLION_YEAR(
+        displayName = "百万年神环", shortName = "金", minYears = 1000000, maxYears = 1999999,
+        statBonusPct = 1.50f, skillPowerMult = 3.85f, effectScale = 1.80f,
+        extraArmorPen = 0.25f, extraStatusChance = 0.18f, trueDmgPct = 0.18f,
+        primaryColor = RingDivineGold, edgeColor = Color(0xFFFF8C00), glowColor = RingDivineGlow,
+        toothCount = 36, baseSpinSpeed = 92f, isDoubleGear = true,
+        skillCooldown = 4, baseMpCost = 520, mpCostPct = 0.58f, visualScale = 1.34f, bandWidthMult = 1.62f
+    );
 
     companion object {
         fun fromYears(years: Int): RingTier = when {
@@ -250,7 +297,7 @@ enum class SynergyId(
     val isConflict: Boolean = false
 ) {
     ROOT_GUARD("根深蒂固", ElementType.GRASS, ElementType.EARTH, "释放草系魂技额外获得最大生命8%岩盾"),
-    VITAL_SPRING("生机滋养", ElementType.GRASS, ElementType.ICE, "治疗与吸血+30%，并额外回复10%魂力"),
+    VITAL_SPRING("生机滋养", ElementType.GRASS, ElementType.ICE, "治疗与吸血+30%，并额外回复6%魂力"),
     WIND_FLAME("风助火势", ElementType.FIRE, ElementType.WIND, "灼烧可触发暴击，攻击25%概率引爆灼烧"),
     MAGMA_CRUSH("熔岩重压", ElementType.EARTH, ElementType.FIRE, "护盾破损或释放岩盾技时反震80%护盾火伤"),
     NEURO_SHOCK("神经麻痹", ElementType.THUNDER, ElementType.POISON, "攻击中毒目标时雷系眩晕概率翻倍"),
@@ -344,7 +391,8 @@ data class CombatEnemy(
     val intentText: String = "蓄力扑击",
     val turnCounter: Int = 0,
     val isChargingSpecial: Boolean = false,
-    val isEnraged: Boolean = false
+    val isEnraged: Boolean = false,
+    val ccImmunityTurns: Int = 0
 )
 
 data class PendingRingDrop(
@@ -396,10 +444,25 @@ data class ReincarnationTalents(
     val totalGodAscensions: Int = 0,
     val innateBoostLv: Int = 0,       // +1 starting innate power per lv (max 3)
     val safeLimitLv: Int = 0,         // +15% ring absorption limit per lv (max 5)
-    val startingGoldLv: Int = 0,      // +120 starting gold per lv (max 5)
-    val gearResonanceLv: Int = 0,     // +8% all spirit ring skill damage per lv (max 5)
-    val critMasteryLv: Int = 0        // +4% crit chance & +10% crit dmg per lv (max 5)
-)
+    val startingGoldLv: Int = 0,      // +120 starting gold per lv, +1 potion per 2 lv (max 5)
+    val gearResonanceLv: Int = 0,     // +6% all spirit ring skill damage per lv (max 5)
+    val critMasteryLv: Int = 0,       // +3.5% crit chance & +8% crit dmg per lv (max 5)
+    val elemAffinityLv: Int = 0,      // +4% same-element resonance & +6% burn/poison DoT per lv (max 5)
+    val armorBreakLv: Int = 0,        // +3% extra armor pen & +10% shield-break dmg per lv (max 5)
+    val soulPoolLv: Int = 0,          // +6% maxMp & +1.5% maxMp basic-attack regen per lv (max 5)
+    val spiritCostCtrlLv: Int = 0,    // -4% ring skill MP cost per lv (max 4, up to -16%)
+    val ironBodyLv: Int = 0,          // +6% maxHp, +5% DEF, +3% maxHp opening combat shield per lv (max 5)
+    val agilityStepLv: Int = 0,       // +2 SPD, +2% dodge, +2% faster-than-enemy crit per lv (max 5)
+    val fortuneHunterLv: Int = 0      // +8% EXP & heritage years, +5% elite bone drop, +6% bone years per lv (max 5)
+) {
+    companion object {
+        fun upgradeCost(currentLevel: Int): Int = when (currentLevel) {
+            0, 1 -> 3
+            2, 3 -> 4
+            else -> 5
+        }
+    }
+}
 
 data class PlayerState(
     val martialSoulId: String = "blue_silver_grass",

@@ -17,6 +17,7 @@ import com.example.model.RingTier
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -32,7 +33,9 @@ class HighFpsParticleEngine {
         PIXEL_RING_BUBBLE,
         GEAR_TOOTH_SHARD,
         ICE_CRYSTAL,
-        FEATHER_PIXEL
+        FEATHER_PIXEL,
+        PIXEL_DIAMOND_STAR,
+        PIXEL_PETAL_LEAF
     }
 
     class Particle {
@@ -97,6 +100,8 @@ class HighFpsParticleEngine {
     private val shockwaves = Array(20) { GearShockwave() }
     private val lightningArcs = Array(10) { LightningArc() }
     private val slashBeams = Array(10) { SlashBeam() }
+    private val scratchPath = Path()
+    private val scratchArcPath = Path()
 
     // Stage feedback timers (stepped pixel shake, flash, cast rise)
     var shakeTimer = 0f
@@ -208,9 +213,14 @@ class HighFpsParticleEngine {
         p.maxLife = 0.50f + Random.nextFloat() * 0.55f
         p.color = if (Random.nextInt(3) == 0) Color.White else if (Random.nextBoolean()) tier.glowColor else element.color
         p.glowColor = tier.glowColor
-        p.shape = if (Random.nextInt(3) == 0) ParticleShape.PIXEL_SPARK_STREAK else ParticleShape.PIXEL_SQUARE
-        p.rotation = 0f
-        p.rotSpeed = 0f
+        p.shape = when {
+            tier == RingTier.MILLION_YEAR || element == ElementType.LIGHT -> ParticleShape.PIXEL_DIAMOND_STAR
+            element == ElementType.GRASS -> ParticleShape.PIXEL_PETAL_LEAF
+            Random.nextInt(3) == 0 -> ParticleShape.PIXEL_SPARK_STREAK
+            else -> ParticleShape.PIXEL_SQUARE
+        }
+        p.rotation = Random.nextFloat() * 360f
+        p.rotSpeed = if (p.shape == ParticleShape.PIXEL_PETAL_LEAF || p.shape == ParticleShape.PIXEL_DIAMOND_STAR) 90f else 0f
     }
 
     fun triggerEvent(event: VfxBurstEvent, heroPos: Offset, enemyPos: Offset) {
@@ -399,7 +409,9 @@ class HighFpsParticleEngine {
                     p.maxLife = 0.55f + Random.nextFloat() * 0.35f
                     p.color = if (i % 3 == 0) Color(0xFFB3FFC2) else element.color
                     p.glowColor = element.glowColor
-                    p.shape = ParticleShape.PIXEL_SQUARE
+                    p.shape = if (isVine) ParticleShape.PIXEL_SQUARE else ParticleShape.PIXEL_PETAL_LEAF
+                    p.rotation = Random.nextFloat() * 360f
+                    p.rotSpeed = if (isVine) 0f else (Random.nextFloat() - 0.5f) * 200f
                 }
             }
 
@@ -599,7 +611,7 @@ class HighFpsParticleEngine {
                     p.maxLife = 0.58f + Random.nextFloat() * 0.36f
                     p.color = if (i % 2 == 0) Color(0xFFFFF4B3) else Color.White
                     p.glowColor = Color(0xFFFFD859)
-                    p.shape = ParticleShape.FEATHER_PIXEL
+                    p.shape = if (i % 3 == 0) ParticleShape.PIXEL_DIAMOND_STAR else ParticleShape.FEATHER_PIXEL
                     p.rotation = Random.nextFloat() * 360f
                     p.rotSpeed = (Random.nextFloat() - 0.5f) * 180f
                 }
@@ -666,8 +678,8 @@ class HighFpsParticleEngine {
             }
             p.vx += p.ax * dt
             p.vy += p.ay * dt
-            // Frame-rate independent damping
-            val damp = if (dt < 0.02f) p.drag else p.drag * p.drag
+            // Frame-rate independent exponential damping normalized to 60Hz
+            val damp = p.drag.toDouble().pow((dt * 60f).toDouble()).toFloat()
             p.vx *= damp
             p.vy *= damp
             p.x += p.vx * dt
@@ -720,7 +732,7 @@ class HighFpsParticleEngine {
             )
         }
 
-        // Dark CRT scanline压暗 vignette if active
+        // Dark CRT scanline vignette if active
         if (darkVignetteTimer > 0f) {
             val a = (darkVignetteTimer / 0.38f).coerceIn(0f, 1f)
             drawRect(color = Color(0xFF140524).copy(alpha = 0.42f * a))
@@ -735,11 +747,12 @@ class HighFpsParticleEngine {
             }
         }
 
-        // Expanding serrated gear shockwaves with additive luminous bloom
+        // Expanding serrated gear shockwaves reusing scratchPath (zero Path allocation)
         for (sw in shockwaves) {
             if (!sw.active) continue
             val alpha = (1f - sw.life / sw.maxLife).coerceIn(0f, 1f)
-            val path = SerratedGearRenderer.buildSerratedGearPath(
+            SerratedGearRenderer.buildSerratedGearPathInto(
+                path = scratchPath,
                 center = Offset(sw.x, sw.y),
                 outerRadiusX = sw.radius,
                 outerRadiusY = sw.radius * sw.tiltY,
@@ -748,30 +761,30 @@ class HighFpsParticleEngine {
                 rotationRad = sw.rot
             )
             drawPath(
-                path = path,
+                path = scratchPath,
                 color = sw.glowColor.copy(alpha = alpha * 0.62f),
                 style = Stroke(width = 8.5f * alpha + 1.8f, join = StrokeJoin.Miter),
                 blendMode = BlendMode.Plus
             )
             drawPath(
-                path = path,
+                path = scratchPath,
                 color = sw.color.copy(alpha = alpha * 0.95f),
                 style = Stroke(width = 3.5f * alpha + 1.2f, join = StrokeJoin.Miter),
                 blendMode = BlendMode.Plus
             )
         }
 
-        // Stepped lightning arcs with electric additive bloom
+        // Stepped lightning arcs reusing scratchArcPath (zero Path allocation)
         for (arc in lightningArcs) {
             if (!arc.active || arc.points.size < 2) continue
             val alpha = (1f - arc.life / arc.maxLife).coerceIn(0f, 1f)
-            val p = Path()
-            p.moveTo(arc.points[0].x, arc.points[0].y)
+            scratchArcPath.reset()
+            scratchArcPath.moveTo(arc.points[0].x, arc.points[0].y)
             for (i in 1 until arc.points.size) {
-                p.lineTo(arc.points[i].x, arc.points[i].y)
+                scratchArcPath.lineTo(arc.points[i].x, arc.points[i].y)
             }
-            drawPath(p, color = arc.color.copy(alpha = alpha * 0.68f), style = Stroke(width = 9.5f, cap = StrokeCap.Square), blendMode = BlendMode.Plus)
-            drawPath(p, color = Color.White.copy(alpha = alpha), style = Stroke(width = 3.2f, cap = StrokeCap.Square), blendMode = BlendMode.Plus)
+            drawPath(scratchArcPath, color = arc.color.copy(alpha = alpha * 0.68f), style = Stroke(width = 9.5f, cap = StrokeCap.Square), blendMode = BlendMode.Plus)
+            drawPath(scratchArcPath, color = Color.White.copy(alpha = alpha), style = Stroke(width = 3.2f, cap = StrokeCap.Square), blendMode = BlendMode.Plus)
         }
 
         // Sword-qi / wind slash beams with incandescent bloom
@@ -863,15 +876,14 @@ class HighFpsParticleEngine {
                         translate(px, py)
                         rotate(p.rotation, Offset.Zero)
                     }) {
-                        val shard = Path().apply {
-                            moveTo(-s * 0.65f, s * 0.55f)
-                            lineTo(0f, -s * 0.92f)
-                            lineTo(s * 0.72f, s * 0.15f)
-                            lineTo(s * 0.2f, s * 0.65f)
-                            close()
-                        }
-                        drawPath(shard, color = p.glowColor.copy(alpha = alpha * 0.55f), style = Stroke(width = 3.5f), blendMode = BlendMode.Plus)
-                        drawPath(shard, color = p.color.copy(alpha = alpha), blendMode = BlendMode.Plus)
+                        scratchPath.reset()
+                        scratchPath.moveTo(-s * 0.65f, s * 0.55f)
+                        scratchPath.lineTo(0f, -s * 0.92f)
+                        scratchPath.lineTo(s * 0.72f, s * 0.15f)
+                        scratchPath.lineTo(s * 0.2f, s * 0.65f)
+                        scratchPath.close()
+                        drawPath(scratchPath, color = p.glowColor.copy(alpha = alpha * 0.55f), style = Stroke(width = 3.5f), blendMode = BlendMode.Plus)
+                        drawPath(scratchPath, color = p.color.copy(alpha = alpha), blendMode = BlendMode.Plus)
                     }
                 }
 
@@ -911,6 +923,48 @@ class HighFpsParticleEngine {
                             color = p.color.copy(alpha = alpha),
                             topLeft = Offset(-s * 0.7f, -s * 0.25f),
                             size = Size(s * 1.4f, s * 0.5f),
+                            blendMode = BlendMode.Plus
+                        )
+                    }
+                }
+
+                ParticleShape.PIXEL_DIAMOND_STAR -> {
+                    withTransform({
+                        translate(px, py)
+                        rotate(p.rotation, Offset.Zero)
+                    }) {
+                        scratchPath.reset()
+                        scratchPath.moveTo(0f, -s * 1.15f)
+                        scratchPath.lineTo(s * 0.68f, 0f)
+                        scratchPath.lineTo(0f, s * 1.15f)
+                        scratchPath.lineTo(-s * 0.68f, 0f)
+                        scratchPath.close()
+                        drawPath(scratchPath, color = p.glowColor.copy(alpha = alpha * 0.58f), style = Stroke(width = 2.6f), blendMode = BlendMode.Plus)
+                        drawPath(scratchPath, color = p.color.copy(alpha = alpha), blendMode = BlendMode.Plus)
+                    }
+                }
+
+                ParticleShape.PIXEL_PETAL_LEAF -> {
+                    withTransform({
+                        translate(px, py)
+                        rotate(p.rotation, Offset.Zero)
+                    }) {
+                        drawRect(
+                            color = p.glowColor.copy(alpha = alpha * 0.44f),
+                            topLeft = Offset(-s * 0.85f, -s * 0.30f),
+                            size = Size(s * 1.7f, s * 0.60f),
+                            blendMode = BlendMode.Plus
+                        )
+                        drawRect(
+                            color = p.color.copy(alpha = alpha),
+                            topLeft = Offset(-s * 0.55f, -s * 0.20f),
+                            size = Size(s * 1.1f, s * 0.40f),
+                            blendMode = BlendMode.Plus
+                        )
+                        drawRect(
+                            color = Color.White.copy(alpha = alpha * 0.75f),
+                            topLeft = Offset(s * 0.20f, -s * 0.14f),
+                            size = Size(s * 0.32f, s * 0.28f),
                             blendMode = BlendMode.Plus
                         )
                     }

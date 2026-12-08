@@ -16,7 +16,14 @@ data class DerivedStats(
     val critMultiplier: Float,
     val dodgeChance: Float,
     val skillDmgBonus: Float,
-    val activeSynergies: List<SynergyId>
+    val activeSynergies: List<SynergyId>,
+    val extraArmorPen: Float = 0f,
+    val shieldBreakBonus: Float = 0f,
+    val elemAffinityBonus: Float = 0f,
+    val dotDmgBonus: Float = 0f,
+    val mpCostReduction: Float = 0f,
+    val openingShieldPct: Float = 0f,
+    val firstStrikeCritBonus: Float = 0f
 )
 
 enum class VfxKind {
@@ -77,8 +84,64 @@ object CombatEngine {
     }
 
     /**
-     * Dramatic cross-tier + logarithmic intra-tier power multiplier:
-     * 10y: ~1.0x | 100y: ~1.35-1.82x | 1k: ~1.85-2.50x | 10k: ~2.65-3.58x | 100k: ~4.10-5.53x | 1M: ~6.50-8.77x
+     * Real-time dynamic MP cost tied to the ring's current tier (so nurturing a ring across tiers
+     * immediately scales its MP demand) and the player's current maxMp pool.
+     */
+    fun effectiveMpCost(
+        ring: SpiritRing,
+        skill: SpiritSkill,
+        maxMp: Int,
+        iceFireClashActive: Boolean,
+        isBonusSkill: Boolean = false,
+        costReductionPct: Float = 0f
+    ): Int {
+        val tier = ring.tier
+        val pctCost = (maxMp * (tier.mpCostPct + ring.slotIndex * 0.015f)).roundToInt()
+        var cost = max(tier.baseMpCost, pctCost)
+        if (isBonusSkill) cost = (cost * 0.85f).roundToInt()
+        if (iceFireClashActive) cost = (cost * 1.30f).roundToInt()
+        cost = (cost * (1f - costReductionPct.coerceIn(0f, 0.25f))).roundToInt()
+        return cost.coerceAtLeast(16)
+    }
+
+    fun innateSkillMpCost(maxMp: Int, costReductionPct: Float = 0f): Int {
+        val raw = max(24, (maxMp * 0.18f).roundToInt())
+        return (raw * (1f - costReductionPct.coerceIn(0f, 0.25f))).roundToInt().coerceAtLeast(16)
+    }
+
+    fun signatureArtMpCost(soul: MartialSoul, maxMp: Int, costReductionPct: Float = 0f): Int {
+        if (soul.canShatterRings) return 0
+        val raw = when (soul.id) {
+            "blue_silver_grass" -> max(20, (maxMp * 0.12f).roundToInt())
+            "swift_swallow" -> max(28, (maxMp * 0.18f).roundToInt())
+            else -> max(36, (maxMp * 0.24f).roundToInt())
+        }
+        return (raw * (1f - costReductionPct.coerceIn(0f, 0.25f))).roundToInt().coerceAtLeast(14)
+    }
+
+    fun ringSkillCooldown(tier: RingTier, isBonusSkill: Boolean = false): Int {
+        return if (isBonusSkill) 3 else tier.skillCooldown
+    }
+
+    fun basicAttackMpRegen(maxMp: Int, talents: ReincarnationTalents = ReincarnationTalents()): Int {
+        return max(18, (maxMp * (0.14f + talents.soulPoolLv * 0.015f)).roundToInt())
+    }
+
+    fun naturalTurnMpRegen(maxMp: Int): Int {
+        return max(4, (maxMp * 0.015f).roundToInt())
+    }
+
+    fun spiritSpringCultivateExp(
+        stageIndex: Int,
+        difficulty: GameDifficulty,
+        talents: ReincarnationTalents = ReincarnationTalents()
+    ): Int {
+        return ((240 + stageIndex * 360) * difficulty.expMult * (1f + talents.fortuneHunterLv * 0.08f)).roundToInt()
+    }
+
+    /**
+     * Calibrated cross-tier + logarithmic intra-tier power multiplier:
+     * 10y: ~1.0x | 100y: ~1.25-1.52x | 1k: ~1.58-1.93x | 10k: ~2.05-2.50x | 100k: ~2.80-3.42x | 1M: ~3.85-4.70x
      */
     fun ringYearPowerMultiplier(ringYears: Int): Float {
         if (ringYears <= 0) return 1.0f
@@ -89,7 +152,7 @@ object CombatEngine {
         val intraProgress = (kotlin.math.ln(clamped / minY) / kotlin.math.ln(maxY / minY))
             .toFloat()
             .coerceIn(0f, 1f)
-        return tier.skillPowerMult * (1f + intraProgress * 0.35f)
+        return tier.skillPowerMult * (1f + intraProgress * 0.22f)
     }
 
     fun computeDerivedStats(
@@ -103,6 +166,7 @@ object CombatEngine {
         val ringBonusPct = player.activeRings.sumOf { it.tier.statBonusPct.toDouble() }.toFloat()
         val heritageBonus = (player.heritageYears / 80_000f).coerceAtMost(0.85f)
         val evoMult = if (player.isEvolved) 1.25f else 1f
+        val evoMpMult = if (player.isEvolved) 1.12f else 1f
         val twinAtkMult = if (player.twinSoulId != null) 1.12f else 1f
         val backlashMult = (1f - player.backlashPenaltyPct).coerceIn(0.58f, 1f)
 
@@ -123,7 +187,7 @@ object CombatEngine {
 
         val formHpMult = if (soul.form == SoulForm.BEAST) 1.15f else 1f
         val formAtkMult = if (soul.form == SoulForm.BEAST) 1.12f else 1f
-        val formMpMult = if (soul.form == SoulForm.SPECIAL) 1.18f else 1f
+        val formMpMult = if (soul.form == SoulForm.SPECIAL) 1.12f else 1f
         val formCritBonus = if (soul.form == SoulForm.TOOL) 0.08f else 0f
 
         // Unique Martial Soul Passives
@@ -143,21 +207,26 @@ object CombatEngine {
         val swiftSwallowDodge = if (soul.id == "swift_swallow") 0.14f else 0f
         val activeEvasionBonus = if (evasionBoostTurns > 0) 0.45f else 0f
 
-        val shatterAtkMult = if (shatterBuffTurns > 0 && soul.canShatterRings) 2.85f else 1f
+        val shatterAtkMult = if (shatterBuffTurns > 0 && soul.canShatterRings) 1.85f else 1f
 
-        val maxHp = (((player.maxHp + boneHp + extHp) * (1f + ringBonusPct * 0.60f + heritageBonus) * evoMult * formHpMult) * backlashMult)
+        val talentHpMult = 1f + talents.ironBodyLv * 0.06f
+        val talentDefMult = 1f + talents.ironBodyLv * 0.05f
+        val talentMpMult = 1f + talents.soulPoolLv * 0.06f
+        val ringMpMult = 1f + (ringBonusPct * 0.16f).coerceAtMost(1.35f)
+
+        val maxHp = (((player.maxHp + boneHp + extHp) * (1f + ringBonusPct * 0.60f + heritageBonus) * evoMult * formHpMult * talentHpMult) * backlashMult)
             .roundToInt().coerceAtLeast(60)
-        val maxMp = ((player.maxMp * (1f + ringBonusPct * 0.75f)) * evoMult * formMpMult)
+        val maxMp = ((player.maxMp * ringMpMult) * evoMpMult * formMpMult * talentMpMult)
             .roundToInt().coerceAtLeast(60)
         val atk = ((player.baseAtk + boneAtk + extAtk) * (1f + ringBonusPct * 0.65f + heritageBonus) * evoMult * formAtkMult * twinAtkMult * dragonizationMult * luanPiFengMult * shatterAtkMult)
             .roundToInt().coerceAtLeast(10)
-        val def = ((player.baseDef + boneDef) * (1f + ringBonusPct * 0.50f) * evoMult)
+        val def = ((player.baseDef + boneDef) * (1f + ringBonusPct * 0.50f) * evoMult * talentDefMult)
             .roundToInt().coerceAtLeast(5)
-        val spd = (player.baseSpd + boneSpd + (player.activeRings.size * 2))
-        val crit = (player.baseCrit + formCritBonus + spiritEyesCrit + boneCrit + talents.critMasteryLv * 0.04f).coerceIn(0.05f, 0.90f)
-        val critMult = 1.65f + spiritEyesCritDmg + talents.critMasteryLv * 0.10f
-        val dodge = (0.05f + boneDodge + extDodge + swiftSwallowDodge + activeEvasionBonus).coerceIn(0f, 0.75f)
-        val skillBonus = boneSkillDmg + extDmg + talents.gearResonanceLv * 0.08f
+        val spd = (player.baseSpd + boneSpd + (player.activeRings.size * 2) + talents.agilityStepLv * 2)
+        val crit = (player.baseCrit + formCritBonus + spiritEyesCrit + boneCrit + talents.critMasteryLv * 0.035f).coerceIn(0.05f, 0.90f)
+        val critMult = 1.65f + spiritEyesCritDmg + talents.critMasteryLv * 0.08f
+        val dodge = (0.05f + boneDodge + extDodge + swiftSwallowDodge + activeEvasionBonus + talents.agilityStepLv * 0.02f).coerceIn(0f, 0.75f)
+        val skillBonus = boneSkillDmg + extDmg + talents.gearResonanceLv * 0.06f
 
         return DerivedStats(
             maxHp = maxHp,
@@ -169,7 +238,14 @@ object CombatEngine {
             critMultiplier = critMult,
             dodgeChance = dodge,
             skillDmgBonus = skillBonus,
-            activeSynergies = computeSynergies(player)
+            activeSynergies = computeSynergies(player),
+            extraArmorPen = talents.armorBreakLv * 0.03f,
+            shieldBreakBonus = talents.armorBreakLv * 0.10f,
+            elemAffinityBonus = talents.elemAffinityLv * 0.04f,
+            dotDmgBonus = talents.elemAffinityLv * 0.06f,
+            mpCostReduction = talents.spiritCostCtrlLv * 0.04f,
+            openingShieldPct = talents.ironBodyLv * 0.03f,
+            firstStrikeCritBonus = talents.agilityStepLv * 0.02f
         )
     }
 
@@ -217,22 +293,22 @@ object CombatEngine {
             .coerceIn(intendedTier.minYears, intendedTier.maxYears)
             .coerceAtLeast(25)
 
-        // Strengthen enemies dramatically by their own spirit-beast tier to match upgraded rings
+        // Calibrated enemy tier scaling matching v9.0 ring progression
         val tierHpMult = when (intendedTier) {
             RingTier.TEN_YEAR -> 1.00f
-            RingTier.HUNDRED_YEAR -> 1.18f
-            RingTier.THOUSAND_YEAR -> 1.62f
-            RingTier.TEN_THOUSAND_YEAR -> 2.45f
-            RingTier.HUNDRED_THOUSAND_YEAR -> 4.10f
-            RingTier.MILLION_YEAR -> 6.80f
+            RingTier.HUNDRED_YEAR -> 1.15f
+            RingTier.THOUSAND_YEAR -> 1.50f
+            RingTier.TEN_THOUSAND_YEAR -> 2.10f
+            RingTier.HUNDRED_THOUSAND_YEAR -> 3.15f
+            RingTier.MILLION_YEAR -> 4.65f
         }
         val tierAtkMult = when (intendedTier) {
             RingTier.TEN_YEAR -> 1.00f
-            RingTier.HUNDRED_YEAR -> 1.12f
-            RingTier.THOUSAND_YEAR -> 1.36f
-            RingTier.TEN_THOUSAND_YEAR -> 1.72f
-            RingTier.HUNDRED_THOUSAND_YEAR -> 2.25f
-            RingTier.MILLION_YEAR -> 2.95f
+            RingTier.HUNDRED_YEAR -> 1.10f
+            RingTier.THOUSAND_YEAR -> 1.32f
+            RingTier.TEN_THOUSAND_YEAR -> 1.62f
+            RingTier.HUNDRED_THOUSAND_YEAR -> 2.02f
+            RingTier.MILLION_YEAR -> 2.52f
         }
         val tierDefMult = when (intendedTier) {
             RingTier.TEN_YEAR -> 1.00f
@@ -309,9 +385,9 @@ object CombatEngine {
     }
 
     /**
-     * Core combat damage calculation with dramatic cross-tier ring scaling & true-damage penetration:
-     * - Ring power scales by RingTier.skillPowerMult * intra-tier log progress (1.0x -> 6.5x+)
-     * - Higher tiers add extra armor penetration and unmitigated true damage (10k: 8%, 100k: 15%, 1M: 25%)
+     * Core combat damage calculation with calibrated cross-tier ring scaling & true-damage conversion:
+     * - Ring power scales by RingTier.skillPowerMult * intra-tier log progress (1.0x -> 4.7x)
+     * - Higher tiers add extra armor penetration (applied ONCE here) and convert a share to true damage
      */
     fun calculateSkillHitDamage(
         atk: Int,
@@ -323,22 +399,23 @@ object CombatEngine {
         armorPenPct: Float,
         enemyArmorShred: Boolean,
         critChance: Float,
-        critMult: Float
+        critMult: Float,
+        affinityBonusPct: Float = 0f
     ): Pair<Int, Boolean> {
         val tier = if (ringYears > 0) RingTier.fromYears(ringYears) else RingTier.TEN_YEAR
-        val affinityMult = if (isSameElement) 1.25f else 1.0f
+        val affinityMult = if (isSameElement) (1.25f + affinityBonusPct) else 1.0f
         val yearMult = ringYearPowerMultiplier(ringYears)
         val base = atk * skillMultiplier * yearMult * affinityMult * (1f + skillBonusPct)
 
-        val totalPen = (armorPenPct + tier.extraArmorPen + if (enemyArmorShred) 0.30f else 0f).coerceIn(0f, 0.90f)
+        val totalPen = (armorPenPct + tier.extraArmorPen + if (enemyArmorShred) 0.25f else 0f).coerceIn(0f, 0.75f)
         val effectiveDef = (enemyDef * (1f - totalPen)).coerceAtLeast(0f)
         val mitigation = 100f / (100f + effectiveDef)
 
         val isCrit = Random.nextFloat() < critChance
         val appliedCrit = if (isCrit) critMult + (if (tier.ordinal >= RingTier.THOUSAND_YEAR.ordinal) 0.10f else 0f) else 1f
         val variance = 0.95f + Random.nextFloat() * 0.10f
-        val normalPart = base * mitigation * appliedCrit * variance
-        val truePart = base * tier.trueDmgPct * appliedCrit
+        val normalPart = base * (1f - tier.trueDmgPct) * mitigation * appliedCrit * variance
+        val truePart = base * tier.trueDmgPct * appliedCrit * variance
         val finalDmg = max(1, (normalPart + truePart).roundToInt())
         return finalDmg to isCrit
     }

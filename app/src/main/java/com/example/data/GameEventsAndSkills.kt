@@ -23,84 +23,84 @@ object GameEventsAndSkills {
 
     private val skillCatalog: Map<ElementType, List<SkillTemplate>> = mapOf(
         ElementType.GRASS to listOf(
-            SkillTemplate("蓝银缠绕", "无数青藤破土盘卷，束缚敌躯并汲取精气（36%缠绕+吸血）", 1.38f, SkillEffectType.DRAIN_VAMP, statusChance = 0.36f, healPct = 0.24f),
-            SkillTemplate("寄生毒种", "暗植蓝银种子入敌经脉，引爆剧毒并掠夺生机", 1.30f, SkillEffectType.POISON_BLAST, statusChance = 0.85f, healPct = 0.14f),
-            SkillTemplate("蛛网束缚", "青金藤网遮天蔽日，强力禁锢敌方并封锁攻势", 1.44f, SkillEffectType.DRAIN_VAMP, statusChance = 0.52f, healPct = 0.18f),
-            SkillTemplate("蓝银囚笼", "化藤为牢构筑坚壁，攻守兼备并汲取回元", 1.48f, SkillEffectType.SHIELD_SLAM, statusChance = 0.32f, shieldPct = 0.18f, healPct = 0.12f),
-            SkillTemplate("森罗万象刺", "千道荆棘连环穿刺，3段猛攻锐不可当", 0.58f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.15f),
-            SkillTemplate("蓝银霸王枪", "凝聚皇者血脉化作贯日木枪，贯穿破防且大额回血", 1.88f, SkillEffectType.DRAIN_VAMP, statusChance = 0.45f, healPct = 0.32f, armorPenPct = 0.30f)
+            SkillTemplate("蓝银缠绕", "无数青藤破土盘卷，束缚敌躯并汲取精气", 1.24f, SkillEffectType.DRAIN_VAMP, statusChance = 0.36f, healPct = 0.16f),
+            SkillTemplate("寄生毒种", "暗植蓝银种子入敌经脉，引爆剧毒并掠夺生机", 1.20f, SkillEffectType.POISON_BLAST, statusChance = 0.72f, healPct = 0.11f),
+            SkillTemplate("蛛网束缚", "青金藤网遮天蔽日，强力禁锢敌方并封锁攻势", 1.28f, SkillEffectType.DRAIN_VAMP, statusChance = 0.48f, healPct = 0.13f),
+            SkillTemplate("蓝银囚笼", "化藤为牢构筑坚壁，攻守兼备并汲取回元", 1.32f, SkillEffectType.SHIELD_SLAM, statusChance = 0.30f, shieldPct = 0.14f, healPct = 0.09f),
+            SkillTemplate("森罗万象刺", "千道荆棘连环穿刺，3段猛攻锐不可当", 0.50f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.12f),
+            SkillTemplate("蓝银霸王枪", "凝聚皇者血脉化作贯日木枪，贯穿破防且回血", 1.56f, SkillEffectType.DRAIN_VAMP, statusChance = 0.42f, healPct = 0.20f, armorPenPct = 0.25f)
         ),
         ElementType.EARTH to listOf(
-            SkillTemplate("泰坦苍穹破", "借山岳重势一拳砸落，凝聚18%岩盾并震晕强敌", 1.44f, SkillEffectType.SHIELD_SLAM, statusChance = 0.32f, shieldPct = 0.18f),
-            SkillTemplate("重力泥沼", "十倍重力领域压垮敌骨，强力碎甲并施加禁锢", 1.50f, SkillEffectType.ARMOR_SHRED, statusChance = 0.65f, armorPenPct = 0.32f),
-            SkillTemplate("磐石裂空阵", "引动地脉升起厚重岩甲，同时反震压碎敌防", 1.36f, SkillEffectType.SHIELD_SLAM, statusChance = 0.28f, shieldPct = 0.26f),
-            SkillTemplate("地动山摇击", "双拳震裂大地引发2段余波重击，势若奔雷", 0.88f, SkillEffectType.MULTI_HIT, hitCount = 2, shieldPct = 0.12f),
-            SkillTemplate("星陨崩山印", "召落厚土陨石轰击敌阵，无视大额护甲并筑盾", 1.72f, SkillEffectType.SHIELD_SLAM, statusChance = 0.38f, shieldPct = 0.20f, armorPenPct = 0.35f),
-            SkillTemplate("大地重力崩灭", "泰坦真身倾压天地，摧枯拉朽并凝结铁壁岩盾", 1.92f, SkillEffectType.SHIELD_SLAM, statusChance = 0.45f, shieldPct = 0.25f, armorPenPct = 0.28f)
+            SkillTemplate("泰坦苍穹破", "借山岳重势一拳砸落，凝聚岩盾并震晕强敌", 1.28f, SkillEffectType.SHIELD_SLAM, statusChance = 0.30f, shieldPct = 0.15f),
+            SkillTemplate("重力泥沼", "十倍重力领域压垮敌骨，强力碎甲并施加禁锢", 1.34f, SkillEffectType.ARMOR_SHRED, statusChance = 0.62f, armorPenPct = 0.26f),
+            SkillTemplate("磐石裂空阵", "引动地脉升起厚重岩甲，同时反震压碎敌防", 1.22f, SkillEffectType.SHIELD_SLAM, statusChance = 0.26f, shieldPct = 0.20f),
+            SkillTemplate("地动山摇击", "双拳震裂大地引发2段余波重击，势若奔雷", 0.73f, SkillEffectType.MULTI_HIT, hitCount = 2, shieldPct = 0.10f),
+            SkillTemplate("星陨崩山印", "召落厚土陨石轰击敌阵，穿甲打击并筑盾", 1.48f, SkillEffectType.SHIELD_SLAM, statusChance = 0.35f, shieldPct = 0.16f, armorPenPct = 0.28f),
+            SkillTemplate("大地重力崩灭", "泰坦真身倾压天地，摧枯拉朽并凝结铁壁岩盾", 1.60f, SkillEffectType.SHIELD_SLAM, statusChance = 0.40f, shieldPct = 0.20f, armorPenPct = 0.24f)
         ),
         ElementType.FIRE to listOf(
-            SkillTemplate("凤凰火线", "炽白邪火如长龙吐息，引燃2层烈焰持续灼烧", 1.54f, SkillEffectType.BURN_STRIKE, statusChance = 0.82f),
-            SkillTemplate("凤翼天翔", "烈焰双翼振起三道火浪，3段疾火焚敌", 0.60f, SkillEffectType.MULTI_HIT, hitCount = 3, statusChance = 0.40f),
-            SkillTemplate("凤凰啸天击", "九天赤焰坠落轰爆，高额爆发并叠加深层灼烧", 1.76f, SkillEffectType.BURN_STRIKE, statusChance = 0.90f, armorPenPct = 0.22f),
-            SkillTemplate("赤莲业火阵", "红莲业火焚烧敌防，熔穿护甲并引发持续焦灼", 1.62f, SkillEffectType.ARMOR_SHRED, statusChance = 0.72f, armorPenPct = 0.38f),
-            SkillTemplate("阳炎爆裂斩", "聚火为刃劈斩而下，烈焰噬骨并护体生盾", 1.68f, SkillEffectType.BURN_STRIKE, statusChance = 0.85f, shieldPct = 0.12f),
-            SkillTemplate("烈焰焚天爆", "十首火凤焚尽八荒，毁天灭地的终极炎爆", 1.96f, SkillEffectType.BURN_STRIKE, statusChance = 0.95f, armorPenPct = 0.30f)
+            SkillTemplate("凤凰火线", "炽白邪火如长龙吐息，引燃烈焰持续灼烧", 1.34f, SkillEffectType.BURN_STRIKE, statusChance = 0.74f),
+            SkillTemplate("凤翼天翔", "烈焰双翼振起三道火浪，3段疾火焚敌", 0.51f, SkillEffectType.MULTI_HIT, hitCount = 3, statusChance = 0.38f),
+            SkillTemplate("凤凰啸天击", "九天赤焰坠落轰爆，高额爆发并叠加深层灼烧", 1.50f, SkillEffectType.BURN_STRIKE, statusChance = 0.78f, armorPenPct = 0.18f),
+            SkillTemplate("赤莲业火阵", "红莲业火焚烧敌防，熔穿护甲并引发焦灼", 1.42f, SkillEffectType.ARMOR_SHRED, statusChance = 0.68f, armorPenPct = 0.30f),
+            SkillTemplate("阳炎爆裂斩", "聚火为刃劈斩而下，烈焰噬骨并护体生盾", 1.46f, SkillEffectType.BURN_STRIKE, statusChance = 0.75f, shieldPct = 0.10f),
+            SkillTemplate("烈焰焚天爆", "十首火凤焚尽八荒，毁天灭地的终极炎爆", 1.64f, SkillEffectType.BURN_STRIKE, statusChance = 0.78f, armorPenPct = 0.25f)
         ),
         ElementType.ICE to listOf(
-            SkillTemplate("冰帝之鳌", "极寒碧钳骤然斩落，44%概率冰封敌方跳过回合", 1.48f, SkillEffectType.FREEZE_STRIKE, statusChance = 0.44f, armorPenPct = 0.20f),
-            SkillTemplate("极寒冰锥雨", "漫天霜晶化作3道寒锥连射，刺骨透寒", 0.61f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.18f),
-            SkillTemplate("霜华凝盾破", "玄冰凝成琉璃冰甲抵御反击，同时冻结对手", 1.42f, SkillEffectType.FREEZE_STRIKE, statusChance = 0.48f, shieldPct = 0.18f),
-            SkillTemplate("冰封千里诀", "极北寒潮席卷战场，高概率绝对零度冰冻", 1.56f, SkillEffectType.FREEZE_STRIKE, statusChance = 0.58f, armorPenPct = 0.25f),
-            SkillTemplate("雪舞耀阳斩", "漫天飞雪暗藏凛冽剑意，碎甲重创并封寒", 1.74f, SkillEffectType.ARMOR_SHRED, statusChance = 0.65f, armorPenPct = 0.42f),
-            SkillTemplate("极北永冻斩", "极致之冰斩断时间流动，高穿甲并强力冰封", 1.94f, SkillEffectType.FREEZE_STRIKE, statusChance = 0.62f, armorPenPct = 0.35f)
+            SkillTemplate("冰帝之鳌", "极寒碧钳骤然斩落，高概率冰封敌方跳过回合", 1.30f, SkillEffectType.FREEZE_STRIKE, statusChance = 0.42f, armorPenPct = 0.18f),
+            SkillTemplate("极寒冰锥雨", "漫天霜晶化作3道寒锥连射，刺骨透寒", 0.51f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.16f),
+            SkillTemplate("霜华凝盾破", "玄冰凝成琉璃冰甲抵御反击，同时冻结对手", 1.26f, SkillEffectType.FREEZE_STRIKE, statusChance = 0.45f, shieldPct = 0.15f),
+            SkillTemplate("冰封千里诀", "极北寒潮席卷战场，强力极寒冻结打击", 1.38f, SkillEffectType.FREEZE_STRIKE, statusChance = 0.52f, armorPenPct = 0.22f),
+            SkillTemplate("雪舞耀阳斩", "漫天飞雪暗藏凛冽剑意，碎甲重创并封寒", 1.48f, SkillEffectType.ARMOR_SHRED, statusChance = 0.62f, armorPenPct = 0.34f),
+            SkillTemplate("极北永冻斩", "极致之冰斩断时间流动，高穿甲并强力冰封", 1.62f, SkillEffectType.FREEZE_STRIKE, statusChance = 0.56f, armorPenPct = 0.28f)
         ),
         ElementType.THUNDER to listOf(
-            SkillTemplate("雷霆万钧", "锯齿紫电如巨龙倾泻，高暴击且38%麻痹眩晕", 1.62f, SkillEffectType.STUN_THUNDER, statusChance = 0.38f, armorPenPct = 0.25f),
-            SkillTemplate("雷霆龙爪", "电弧萦绕双爪连续2段撕裂，穿透护甲", 0.90f, SkillEffectType.MULTI_HIT, hitCount = 2, armorPenPct = 0.28f),
-            SkillTemplate("紫电天罚", "召引九霄劫雷劈落敌顶，强力震晕并碎甲", 1.74f, SkillEffectType.STUN_THUNDER, statusChance = 0.46f, armorPenPct = 0.30f),
-            SkillTemplate("狂雷裂地网", "地脉电流交织成网，高概率麻痹敌方经脉", 1.52f, SkillEffectType.STUN_THUNDER, statusChance = 0.56f, shieldPct = 0.12f),
-            SkillTemplate("极电奔雷闪", "身化雷光三瞬连斩，令强敌无从闪躲", 0.63f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.20f),
-            SkillTemplate("九霄神雷链", "苍穹神雷连环降世，麻痹绝杀并无视高额防御", 1.96f, SkillEffectType.STUN_THUNDER, statusChance = 0.52f, armorPenPct = 0.40f)
+            SkillTemplate("雷霆万钧", "锯齿紫电如巨龙倾泻，高暴击且麻痹眩晕", 1.40f, SkillEffectType.STUN_THUNDER, statusChance = 0.38f, armorPenPct = 0.22f),
+            SkillTemplate("雷霆龙爪", "电弧萦绕双爪连续2段撕裂，穿透护甲", 0.74f, SkillEffectType.MULTI_HIT, hitCount = 2, armorPenPct = 0.24f),
+            SkillTemplate("紫电天罚", "召引九霄劫雷劈落敌顶，强力震晕并碎甲", 1.50f, SkillEffectType.STUN_THUNDER, statusChance = 0.44f, armorPenPct = 0.25f),
+            SkillTemplate("狂雷裂地网", "地脉电流交织成网，麻痹敌方经脉并生盾", 1.34f, SkillEffectType.STUN_THUNDER, statusChance = 0.50f, shieldPct = 0.10f),
+            SkillTemplate("极电奔雷闪", "身化雷光三瞬连斩，令强敌无从闪躲", 0.53f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.18f),
+            SkillTemplate("九霄神雷链", "苍穹神雷连环降世，麻痹绝杀并无视高额防御", 1.63f, SkillEffectType.STUN_THUNDER, statusChance = 0.48f, armorPenPct = 0.32f)
         ),
         ElementType.WIND to listOf(
-            SkillTemplate("疾风三连刃", "极速青色风刃3段连斩，每一击皆可独立暴击", 0.62f, SkillEffectType.MULTI_HIT, hitCount = 3),
-            SkillTemplate("青鸾裂空刺", "化作流风瞬息破防，高额穿甲一击毙命", 1.68f, SkillEffectType.ARMOR_SHRED, statusChance = 0.65f, armorPenPct = 0.38f),
-            SkillTemplate("骤雨狂风舞", "四道疾风残影连绵斩击，迅雷不及掩耳", 0.50f, SkillEffectType.MULTI_HIT, hitCount = 4),
-            SkillTemplate("巽风护体斩", "乘风御气凝结风壁，灵动斩敌且回复护盾", 1.48f, SkillEffectType.SHIELD_SLAM, statusChance = 0.25f, shieldPct = 0.18f),
-            SkillTemplate("扶摇九天破", "借九霄罡风俯冲绝杀，撕裂护甲并重创强敌", 1.82f, SkillEffectType.ARMOR_SHRED, statusChance = 0.70f, armorPenPct = 0.42f),
-            SkillTemplate("飓风千羽斩", "漫天风羽化作暴风剑阵，4段极致连击", 0.56f, SkillEffectType.MULTI_HIT, hitCount = 4, armorPenPct = 0.22f)
+            SkillTemplate("疾风三连刃", "极速青色风刃3段连斩，每一击皆可独立暴击", 0.52f, SkillEffectType.MULTI_HIT, hitCount = 3),
+            SkillTemplate("青鸾裂空刺", "化作流风瞬息破防，高额穿甲一击毙命", 1.44f, SkillEffectType.ARMOR_SHRED, statusChance = 0.62f, armorPenPct = 0.32f),
+            SkillTemplate("骤雨狂风舞", "四道疾风残影连绵斩击，迅雷不及掩耳", 0.41f, SkillEffectType.MULTI_HIT, hitCount = 4),
+            SkillTemplate("巽风护体斩", "乘风御气凝结风壁，灵动斩敌且回复护盾", 1.32f, SkillEffectType.SHIELD_SLAM, statusChance = 0.24f, shieldPct = 0.15f),
+            SkillTemplate("扶摇九天破", "借九霄罡风俯冲绝杀，撕裂护甲并重创强敌", 1.52f, SkillEffectType.ARMOR_SHRED, statusChance = 0.66f, armorPenPct = 0.34f),
+            SkillTemplate("飓风千羽斩", "漫天风羽化作暴风剑阵，4段极致连击", 0.44f, SkillEffectType.MULTI_HIT, hitCount = 4, armorPenPct = 0.18f)
         ),
         ElementType.METAL to listOf(
-            SkillTemplate("乱披风重锤", "借势蓄力刚猛一砸，无视45%防御并强力破甲", 1.78f, SkillEffectType.ARMOR_SHRED, statusChance = 0.72f, armorPenPct = 0.45f),
-            SkillTemplate("七杀剑气斩", "凌厉剑芒直劈中宫，两段金锐连斩破铁如泥", 0.94f, SkillEffectType.MULTI_HIT, hitCount = 2, armorPenPct = 0.35f),
-            SkillTemplate("庚金破军枪", "锐金枪意洞穿重甲，造成巨额无视防御伤害", 1.86f, SkillEffectType.ARMOR_SHRED, statusChance = 0.78f, armorPenPct = 0.52f),
-            SkillTemplate("剑道尘心诀", "万剑归宗化作3道剑影齐发，锐气逼人", 0.65f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.28f),
-            SkillTemplate("玄铁镇魂砸", "重器沉击震荡敌魂，兼备破甲与护体罡气", 1.64f, SkillEffectType.SHIELD_SLAM, statusChance = 0.35f, shieldPct = 0.16f, armorPenPct = 0.36f),
-            SkillTemplate("大须弥破甲斩", "昊天秘传霸道绝伦，无视55%护甲彻底碎甲", 2.02f, SkillEffectType.ARMOR_SHRED, statusChance = 0.85f, armorPenPct = 0.55f)
+            SkillTemplate("乱披风重锤", "借势蓄力刚猛一砸，高穿甲并强力破甲", 1.48f, SkillEffectType.ARMOR_SHRED, statusChance = 0.68f, armorPenPct = 0.36f),
+            SkillTemplate("七杀剑气斩", "凌厉剑芒直劈中宫，两段金锐连斩破铁如泥", 0.77f, SkillEffectType.MULTI_HIT, hitCount = 2, armorPenPct = 0.28f),
+            SkillTemplate("庚金破军枪", "锐金枪意洞穿重甲，造成巨额破甲伤害", 1.56f, SkillEffectType.ARMOR_SHRED, statusChance = 0.72f, armorPenPct = 0.42f),
+            SkillTemplate("剑道尘心诀", "万剑归宗化作3道剑影齐发，锐气逼人", 0.54f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.24f),
+            SkillTemplate("玄铁镇魂砸", "重器沉击震荡敌魂，兼备破甲与护体罡气", 1.42f, SkillEffectType.SHIELD_SLAM, statusChance = 0.32f, shieldPct = 0.14f, armorPenPct = 0.30f),
+            SkillTemplate("大须弥破甲斩", "昊天秘传霸道绝伦，高额穿甲彻底碎甲", 1.65f, SkillEffectType.ARMOR_SHRED, statusChance = 0.76f, armorPenPct = 0.45f)
         ),
         ElementType.POISON to listOf(
-            SkillTemplate("碧磷紫毒阵", "释放浓郁碧磷紫雾，附加3层剧毒蚀骨真伤", 1.32f, SkillEffectType.POISON_BLAST, statusChance = 0.90f),
-            SkillTemplate("幽冥蚀骨牙", "毒牙突袭注入腐血剧毒，同步吸取敌方生机", 1.44f, SkillEffectType.DRAIN_VAMP, statusChance = 0.75f, healPct = 0.22f),
-            SkillTemplate("美杜莎凝望", "碧绿蛇瞳摄魂夺魄，毒蚀敌防并施加诅咒", 1.50f, SkillEffectType.CURSE_SIPHON, statusChance = 0.68f, armorPenPct = 0.28f),
-            SkillTemplate("千蛛腐心雾", "两段毒浪连绵侵袭，令高防Boss寸步难行", 0.82f, SkillEffectType.MULTI_HIT, hitCount = 2, statusChance = 0.80f),
-            SkillTemplate("九幽毒龙咬", "剧毒凝聚龙首噬敌，剧毒爆发并彻底腐蚀护甲", 1.64f, SkillEffectType.POISON_BLAST, statusChance = 0.95f, armorPenPct = 0.35f),
-            SkillTemplate("万毒蚀心爆", "引爆天地奇毒，倾泻恐怖剧毒与毁灭蚀伤", 1.86f, SkillEffectType.POISON_BLAST, statusChance = 1.0f, armorPenPct = 0.38f)
+            SkillTemplate("碧磷紫毒阵", "释放浓郁碧磷紫雾，附加3层剧毒蚀骨真伤", 1.18f, SkillEffectType.POISON_BLAST, statusChance = 0.78f),
+            SkillTemplate("幽冥蚀骨牙", "毒牙突袭注入腐血剧毒，同步吸取敌方生机", 1.28f, SkillEffectType.DRAIN_VAMP, statusChance = 0.68f, healPct = 0.15f),
+            SkillTemplate("美杜莎凝望", "碧绿蛇瞳摄魂夺魄，毒蚀敌防并施加诅咒", 1.34f, SkillEffectType.CURSE_SIPHON, statusChance = 0.64f, armorPenPct = 0.24f),
+            SkillTemplate("千蛛腐心雾", "两段毒浪连绵侵袭，令高防Boss寸步难行", 0.70f, SkillEffectType.MULTI_HIT, hitCount = 2, statusChance = 0.72f),
+            SkillTemplate("九幽毒龙咬", "剧毒凝聚龙首噬敌，剧毒爆发并腐蚀护甲", 1.44f, SkillEffectType.POISON_BLAST, statusChance = 0.78f, armorPenPct = 0.28f),
+            SkillTemplate("万毒蚀心爆", "引爆天地奇毒，倾泻恐怖剧毒与毁灭蚀伤", 1.56f, SkillEffectType.POISON_BLAST, statusChance = 0.78f, armorPenPct = 0.32f)
         ),
         ElementType.LIGHT to listOf(
-            SkillTemplate("天使圣光斩", "沐浴金色圣芒斩落，净化异常并回复护盾与生机", 1.56f, SkillEffectType.HOLY_PURIFY_STRIKE, statusChance = 0.42f, shieldPct = 0.14f, healPct = 0.12f),
-            SkillTemplate("炽阳圣剑诀", "凝聚太阳真火铸成圣剑，破防并净化邪祟", 1.76f, SkillEffectType.ARMOR_SHRED, statusChance = 0.65f, armorPenPct = 0.40f, healPct = 0.10f),
-            SkillTemplate("圣辉羽刃舞", "六翼震落三道圣光羽刃，连斩妖邪", 0.62f, SkillEffectType.MULTI_HIT, hitCount = 3, healPct = 0.08f),
-            SkillTemplate("天使守护域", "降下神圣结界赋予厚盾回血，并以圣光反击", 1.42f, SkillEffectType.HOLY_PURIFY_STRIKE, statusChance = 0.38f, shieldPct = 0.24f, healPct = 0.18f),
-            SkillTemplate("九宝琉璃耀", "七彩圣辉洞穿苍穹，高穿甲并强效回复魂体", 1.68f, SkillEffectType.HOLY_PURIFY_STRIKE, statusChance = 0.50f, armorPenPct = 0.32f, healPct = 0.16f),
-            SkillTemplate("太阳神圣裁决", "唤来神界圣炎审判万物，涤荡乾坤并大幅回元", 1.96f, SkillEffectType.HOLY_PURIFY_STRIKE, statusChance = 0.60f, shieldPct = 0.18f, healPct = 0.20f, armorPenPct = 0.35f)
+            SkillTemplate("天使圣光斩", "沐浴金色圣芒斩落，净化异常并回复盾血", 1.36f, SkillEffectType.HOLY_PURIFY_STRIKE, statusChance = 0.40f, shieldPct = 0.12f, healPct = 0.10f),
+            SkillTemplate("炽阳圣剑诀", "凝聚太阳真火铸成圣剑，破防并净化邪祟", 1.48f, SkillEffectType.ARMOR_SHRED, statusChance = 0.62f, armorPenPct = 0.32f, healPct = 0.08f),
+            SkillTemplate("圣辉羽刃舞", "六翼震落三道圣光羽刃，连斩妖邪", 0.52f, SkillEffectType.MULTI_HIT, hitCount = 3, healPct = 0.06f),
+            SkillTemplate("天使守护域", "降下神圣结界赋予厚盾回血，并以圣光反击", 1.26f, SkillEffectType.HOLY_PURIFY_STRIKE, statusChance = 0.36f, shieldPct = 0.18f, healPct = 0.13f),
+            SkillTemplate("九宝琉璃耀", "七彩圣辉洞穿苍穹，高穿甲并强效回复魂体", 1.46f, SkillEffectType.HOLY_PURIFY_STRIKE, statusChance = 0.46f, armorPenPct = 0.26f, healPct = 0.12f),
+            SkillTemplate("太阳神圣裁决", "唤来神界圣炎审判万物，涤荡乾坤并回元", 1.62f, SkillEffectType.HOLY_PURIFY_STRIKE, statusChance = 0.54f, shieldPct = 0.15f, healPct = 0.15f, armorPenPct = 0.28f)
         ),
         ElementType.DARK to listOf(
-            SkillTemplate("灵魂冲击", "凝练无形精神利锥刺入识海，诅咒降攻并窃魂", 1.60f, SkillEffectType.CURSE_SIPHON, statusChance = 0.56f, armorPenPct = 0.30f),
-            SkillTemplate("幽冥影分身", "暗影鬼魅分化3道利爪瞬袭，暴击致命", 0.63f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.22f),
-            SkillTemplate("噬魂暗渊爪", "漆黑魔爪撕裂敌魂，剧烈吸血并施加虚弱诅咒", 1.54f, SkillEffectType.DRAIN_VAMP, statusChance = 0.50f, healPct = 0.26f),
-            SkillTemplate("精神干扰波", "扭曲敌方神智令其陷入混乱，破防并窃取魂力", 1.50f, SkillEffectType.CURSE_SIPHON, statusChance = 0.72f, armorPenPct = 0.34f),
-            SkillTemplate("修罗血月斩", "引动深渊杀气化作血刃，无视大额防御斩杀", 1.84f, SkillEffectType.ARMOR_SHRED, statusChance = 0.70f, armorPenPct = 0.48f),
-            SkillTemplate("幽冥百爪斩", "暗影终极杀招倾泻而出，诅咒窃魂一击破苍穹", 1.98f, SkillEffectType.CURSE_SIPHON, statusChance = 0.75f, armorPenPct = 0.42f)
+            SkillTemplate("灵魂冲击", "凝练无形精神利锥刺入识海，诅咒降攻并窃魂", 1.38f, SkillEffectType.CURSE_SIPHON, statusChance = 0.52f, armorPenPct = 0.26f),
+            SkillTemplate("幽冥影分身", "暗影鬼魅分化3道利爪瞬袭，暴击致命", 0.53f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.20f),
+            SkillTemplate("噬魂暗渊爪", "漆黑魔爪撕裂敌魂，剧烈吸血并施加虚弱", 1.34f, SkillEffectType.DRAIN_VAMP, statusChance = 0.46f, healPct = 0.18f),
+            SkillTemplate("精神干扰波", "扭曲敌方神智令其陷入混乱，破防并窃取魂力", 1.32f, SkillEffectType.CURSE_SIPHON, statusChance = 0.65f, armorPenPct = 0.28f),
+            SkillTemplate("修罗血月斩", "引动深渊杀气化作血刃，高穿甲斩杀强敌", 1.54f, SkillEffectType.ARMOR_SHRED, statusChance = 0.66f, armorPenPct = 0.38f),
+            SkillTemplate("幽冥百爪斩", "暗影终极杀招倾泻而出，诅咒窃魂一击破苍穹", 1.64f, SkillEffectType.CURSE_SIPHON, statusChance = 0.68f, armorPenPct = 0.35f)
         )
     )
 
@@ -116,15 +116,17 @@ object GameEventsAndSkills {
         excludeBaseNames: Set<String> = emptySet()
     ): SpiritSkill {
         val tier = RingTier.fromYears(years)
-        // Dramatic MP cost scaling by RingTier & slotIndex so high-tier ultimates demand deep MP pools
-        val mp = when (tier) {
-            RingTier.TEN_YEAR -> 18 + slotIndex * 4
-            RingTier.HUNDRED_YEAR -> 30 + slotIndex * 6
-            RingTier.THOUSAND_YEAR -> 55 + slotIndex * 10
-            RingTier.TEN_THOUSAND_YEAR -> 110 + slotIndex * 20
-            RingTier.HUNDRED_THOUSAND_YEAR -> 240 + slotIndex * 35
-            RingTier.MILLION_YEAR -> 480 + slotIndex * 50
-        }.let { if (isBonus) (it * 0.85f).toInt() else it }
+        val slotStep = when (tier) {
+            RingTier.TEN_YEAR -> 4
+            RingTier.HUNDRED_YEAR -> 6
+            RingTier.THOUSAND_YEAR -> 10
+            RingTier.TEN_THOUSAND_YEAR -> 18
+            RingTier.HUNDRED_THOUSAND_YEAR -> 30
+            RingTier.MILLION_YEAR -> 45
+        }
+        val mp = (tier.baseMpCost + slotIndex * slotStep).let {
+            if (isBonus) (it * 0.85f).toInt() else it
+        }
 
         val prefix = when (tier) {
             RingTier.TEN_YEAR -> "初阶"
@@ -164,18 +166,18 @@ object GameEventsAndSkills {
         }
         val uid = "sk_${actualElement.name}_${slotIndex}_${years}_${if (isBonus) "b" else "a"}_${Random.nextInt(1000, 9999)}"
 
-        // Dramatic tier scaling on secondary effects (shield, heal, control chance, armor pen, extra hits)
-        val scaledHitCount = if (chosen.effect == SkillEffectType.MULTI_HIT && tier.ordinal >= RingTier.THOUSAND_YEAR.ordinal) {
-            chosen.hitCount + if (tier.ordinal >= RingTier.HUNDRED_THOUSAND_YEAR.ordinal) 2 else 1
+        // Calibrated tier scaling on secondary effects (extraArmorPen is applied once in CombatEngine)
+        val scaledHitCount = if (chosen.effect == SkillEffectType.MULTI_HIT && tier.ordinal >= RingTier.TEN_THOUSAND_YEAR.ordinal) {
+            chosen.hitCount + 1
         } else {
             chosen.hitCount
         }
         val scaledStatus = if (chosen.statusChance > 0f) {
-            (chosen.statusChance + tier.extraStatusChance).coerceAtMost(0.96f)
+            (chosen.statusChance + tier.extraStatusChance).coerceAtMost(0.78f)
         } else 0f
-        val scaledShield = (chosen.shieldPct * tier.effectScale).coerceAtMost(0.65f)
-        val scaledHeal = (chosen.healPct * tier.effectScale).coerceAtMost(0.55f)
-        val scaledArmorPen = (chosen.armorPenPct + tier.extraArmorPen).coerceAtMost(0.82f)
+        val scaledShield = (chosen.shieldPct * tier.effectScale).coerceAtMost(0.36f)
+        val scaledHeal = (chosen.healPct * tier.effectScale).coerceAtMost(0.30f)
+        val scaledArmorPen = chosen.armorPenPct.coerceAtMost(0.55f)
 
         return SpiritSkill(
             id = uid,
@@ -501,7 +503,7 @@ object GameEventsAndSkills {
                 tone = EventTone.FORTUNE,
                 flavorQuote = "“打破血脉枷锁，方见真皇真神！”",
                 options = listOf(
-                    DungeonEventOption("evolve_now", "引动血脉共鸣（消耗80金魂币）", "武魂进化为终极形态，攻击/生命/魂力永久+22%！"),
+                    DungeonEventOption("evolve_now", "引动血脉共鸣（消耗80金魂币）", "武魂进化为终极形态，攻击/生命/防御永久+25%（魂力+12%）！"),
                     DungeonEventOption("absorb_shard", "只汲取外围星辉微光", "获得120金魂币并恢复40%生命")
                 )
             )

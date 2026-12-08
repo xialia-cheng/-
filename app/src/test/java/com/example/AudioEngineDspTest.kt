@@ -3,6 +3,7 @@ package com.example
 import com.example.audio.AudioStyle
 import com.example.audio.BgmMood
 import com.example.audio.ChiptuneAudioEngine
+import com.example.model.ElementType
 import kotlin.math.abs
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
@@ -25,7 +26,7 @@ class AudioEngineDspTest {
     fun `all 4 BGM moods in both styles produce audible distortion-free stereo PCM`() {
         val engine = ChiptuneAudioEngine(context = null)
         try {
-            val frames = ChiptuneAudioEngine.SAMPLE_RATE // 1 second of stereo audio
+            val frames = ChiptuneAudioEngine.SAMPLE_RATE * 2 // 2 seconds spanning A / A' motifs
             for (style in AudioStyle.entries) {
                 for (mood in BgmMood.entries) {
                     val pcm = engine.renderBgmBlock(mood, style, frames)
@@ -91,6 +92,130 @@ class AudioEngineDspTest {
                 assertFalse(s.isNaN())
                 assertTrue("Sample $s exceeds [-1, 1]", s in -1f..1f)
             }
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `new v9 waveforms PLUCK_STRING, BREATH_FLUTE, SOFT_SAT_SAW, and BP_NOISE render cleanly`() {
+        val engine = ChiptuneAudioEngine(context = null)
+        try {
+            val voices = listOf(
+                ChiptuneAudioEngine.Voice(0.00f, 0.28f, 523.25f, 523.25f, ChiptuneAudioEngine.Wave.PLUCK_STRING, 0.48f, pan = -0.25f),
+                ChiptuneAudioEngine.Voice(0.05f, 0.32f, 783.99f, 880f, ChiptuneAudioEngine.Wave.BREATH_FLUTE, 0.42f, pan = 0.25f, vibratoHz = 5.5f, vibratoDepth = 0.01f),
+                ChiptuneAudioEngine.Voice(0.10f, 0.30f, 220f, 110f, ChiptuneAudioEngine.Wave.SOFT_SAT_SAW, 0.40f, expSweep = true),
+                ChiptuneAudioEngine.Voice(0.00f, 0.18f, 1200f, 2600f, ChiptuneAudioEngine.Wave.BP_NOISE, 0.36f, cutoff = 0.36f)
+            )
+            val pcm = engine.renderVoiceBuffer(durationSec = 0.45f, echoMix = 0.26f, voices = voices, style = AudioStyle.XIANXIA_HYBRID)
+            assertTrue("New v9 waveforms must yield audible stereo PCM", computeRms(pcm) > 0.08)
+            for (s in pcm) {
+                assertFalse(s.isNaN())
+                assertTrue("Sample $s out of range", s in -1f..1f)
+            }
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `dual-deck BGM crossfade transitions smoothly without NaN or clipping`() {
+        val engine = ChiptuneAudioEngine(context = null)
+        try {
+            engine.bgmVolume = 0.85f
+            engine.isBgmEnabled = true
+            engine.setBgmMood(BgmMood.TITLE_PEACE)
+
+            val block = FloatArray(2048 * 2)
+            repeat(3) { engine.mixOneBlock(block, 2048) }
+
+            engine.setBgmMood(BgmMood.BOSS_EPIC)
+            repeat(12) { idx ->
+                engine.mixOneBlock(block, 2048)
+                val rms = computeRms(block)
+                assertTrue("Crossfade block $idx unexpectedly silent (rms=$rms)", rms > 0.04)
+                for (s in block) {
+                    assertFalse("NaN during crossfade block $idx", s.isNaN())
+                    assertTrue("Sample $s out of bounds during crossfade", s in -1f..1f)
+                }
+            }
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun `combat tension boosts energy cleanly without distortion`() {
+        val calmEngine = ChiptuneAudioEngine(context = null)
+        val tenseEngine = ChiptuneAudioEngine(context = null)
+        try {
+            calmEngine.setBgmMood(BgmMood.BOSS_EPIC)
+            calmEngine.setCombatTension(enraged = false, lowHp = false)
+
+            tenseEngine.setBgmMood(BgmMood.BOSS_EPIC)
+            tenseEngine.setCombatTension(enraged = true, lowHp = true)
+
+            val calmBlock = FloatArray(4096 * 2)
+            val tenseBlock = FloatArray(4096 * 2)
+            calmEngine.mixOneBlock(calmBlock, 4096)
+            tenseEngine.mixOneBlock(tenseBlock, 4096)
+
+            assertTrue(computeRms(tenseBlock) > 0.05)
+            var diffSum = 0.0
+            for (i in calmBlock.indices) {
+                assertFalse(tenseBlock[i].isNaN())
+                assertTrue(tenseBlock[i] in -1f..1f)
+                diffSum += abs(tenseBlock[i] - calmBlock[i]).toDouble()
+            }
+            assertTrue("Expected tension mode to alter BOSS_EPIC synth mix, diff=$diffSum", diffSum > 1.0)
+        } finally {
+            calmEngine.release()
+            tenseEngine.release()
+        }
+    }
+
+    @Test
+    fun `all 10 elemental basic attacks and new v9 SFX cues enqueue audible stereo PCM`() {
+        val engine = ChiptuneAudioEngine(context = null)
+        try {
+            engine.isBgmEnabled = false
+            engine.sfxVolume = 0.95f
+
+            fun drainAndAssertAudible(label: String) {
+                val deadline = System.currentTimeMillis() + 1500L
+                while (engine.activeSfxCount() == 0 && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(5L)
+                }
+                assertTrue("$label did not enqueue any SFX voice", engine.activeSfxCount() > 0)
+                val block = FloatArray(4096 * 2)
+                var totalRms = 0.0
+                var safetyBlocks = 0
+                while (engine.activeSfxCount() > 0 && safetyBlocks < 32) {
+                    engine.mixOneBlock(block, 4096)
+                    for (s in block) {
+                        assertFalse("NaN in $label", s.isNaN())
+                        assertTrue("Out-of-bounds $s in $label", s in -1f..1f)
+                    }
+                    totalRms += computeRms(block)
+                    safetyBlocks++
+                }
+                assertEquals("$label left undrained SFX voices", 0, engine.activeSfxCount())
+                assertTrue("$label produced silent PCM (sumRms=$totalRms)", totalRms > 0.02)
+            }
+
+            for (elem in ElementType.entries) {
+                engine.playBasicAttack(elem, isCrit = false)
+                drainAndAssertAudible("BasicAttack($elem)")
+            }
+
+            engine.playSkillCooldownDenied()
+            drainAndAssertAudible("SkillCooldownDenied")
+
+            engine.playBossEnrage()
+            drainAndAssertAudible("BossEnrage")
+
+            engine.playStatusImmune()
+            drainAndAssertAudible("StatusImmune")
         } finally {
             engine.release()
         }

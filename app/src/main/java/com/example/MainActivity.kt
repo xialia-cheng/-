@@ -158,6 +158,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
 
         GameScreen.SPIRIT_SPRING -> SpiritSpringScreen(
             player = state.player,
+            talents = state.talents,
             onSelectAction = viewModel::spiritSpringAction
         )
 

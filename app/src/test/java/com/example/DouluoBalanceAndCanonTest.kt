@@ -68,7 +68,7 @@ class DouluoBalanceAndCanonTest {
     }
 
     @Test
-    fun `dramatic cross-tier ring power and MP cost scaling`() {
+    fun `dramatic cross-tier ring power, scale, cooldown, and MP cost scaling`() {
         val m10 = CombatEngine.ringYearPowerMultiplier(50)
         val m100 = CombatEngine.ringYearPowerMultiplier(400)
         val m1k = CombatEngine.ringYearPowerMultiplier(4_000)
@@ -76,17 +76,226 @@ class DouluoBalanceAndCanonTest {
         val m100k = CombatEngine.ringYearPowerMultiplier(150_000)
         val m1m = CombatEngine.ringYearPowerMultiplier(1_000_000)
 
+        assertTrue("Expected 10y in 1.0..1.25x, was $m10", m10 in 1.00f..1.25f)
         assertTrue("Expected 100y > 10y", m100 > m10)
         assertTrue("Expected 1k > 100y", m1k > m100)
         assertTrue("Expected 10k > 1k", m10k > m1k)
-        assertTrue("Expected 100k >= 4.1x", m100k >= 4.1f && m100k > m10k)
-        assertTrue("Expected 1M >= 6.5x", m1m >= 6.5f && m1m > m100k)
+        assertTrue("Expected 100k >= 2.80x, was $m100k", m100k >= 2.80f && m100k > m10k)
+        assertTrue("Expected 1M in 3.85x..4.75x, was $m1m", m1m in 3.85f..4.75f && m1m > m100k)
+
+        // Verify progressive tier size & thickness differentiation + cooldown escalation
+        val tiers = RingTier.entries
+        for (i in 0 until tiers.lastIndex) {
+            assertTrue("Expected strictly increasing visualScale", tiers[i + 1].visualScale > tiers[i].visualScale)
+            assertTrue("Expected strictly increasing bandWidthMult", tiers[i + 1].bandWidthMult > tiers[i].bandWidthMult)
+            assertTrue("Expected non-decreasing skillCooldown", tiers[i + 1].skillCooldown >= tiers[i].skillCooldown)
+        }
+        assertEquals(listOf(0, 1, 2, 2, 3, 4), tiers.map { it.skillCooldown })
+        assertEquals(3, CombatEngine.ringSkillCooldown(RingTier.MILLION_YEAR, isBonusSkill = true))
 
         val sk10 = GameEventsAndSkills.generateUniqueSkillForElement(ElementType.FIRE, 50, 0)
         val sk10k = GameEventsAndSkills.generateUniqueSkillForElement(ElementType.FIRE, 20_000, 4)
         val sk100k = GameEventsAndSkills.generateUniqueSkillForElement(ElementType.FIRE, 120_000, 7)
         val sk1m = GameEventsAndSkills.generateUniqueSkillForElement(ElementType.FIRE, 1_000_000, 8)
         assertTrue("Expected steep MP cost growth across tiers", sk10.mpCost < sk10k.mpCost && sk10k.mpCost < sk100k.mpCost && sk100k.mpCost < sk1m.mpCost)
+    }
+
+    @Test
+    fun `v9 MP economy prevents unlimited high-tier skill spam and scales dynamically with ring tier`() {
+        val sampleYears = listOf(400, 800, 2_000, 6_000, 18_000, 35_000, 65_000, 120_000, 1_000_000)
+        val rings = sampleYears.mapIndexed { idx, yrs ->
+            SpiritRing(
+                id = "r_$idx",
+                slotIndex = idx,
+                years = yrs,
+                element = ElementType.FIRE,
+                sourceBeast = "魂兽$idx",
+                skill = GameEventsAndSkills.generateUniqueSkillForElement(ElementType.FIRE, yrs, idx)
+            )
+        }
+        val endgamePlayer = PlayerState(
+            martialSoulId = "evil_phoenix",
+            isEvolved = true,
+            level = 95,
+            maxMp = 550,
+            mp = 550,
+            rings = rings
+        )
+        val derived = CombatEngine.computeDerivedStats(endgamePlayer, ReincarnationTalents())
+        assertTrue("Shrunk endgame maxMp should stay < 8000, was ${derived.maxMp}", derived.maxMp < 8000)
+
+        val ring10k = rings[4]
+        val ring100k = rings[7]
+        val ring1m = rings[8]
+        val cost10k = CombatEngine.effectiveMpCost(ring10k, ring10k.skill, derived.maxMp, iceFireClashActive = false)
+        val cost100k = CombatEngine.effectiveMpCost(ring100k, ring100k.skill, derived.maxMp, iceFireClashActive = false)
+        val cost1m = CombatEngine.effectiveMpCost(ring1m, ring1m.skill, derived.maxMp, iceFireClashActive = false)
+
+        assertTrue("Expected tier cost scaling: 10k($cost10k) < 100k($cost100k) < 1M($cost1m)", cost10k < cost100k && cost100k < cost1m)
+        assertTrue(
+            "100k ring skill must consume >= 40% maxMp ($cost100k / ${derived.maxMp}) to block unlimited spam",
+            cost100k >= (derived.maxMp * 0.40f).toInt()
+        )
+        assertTrue(
+            "1M ring skill + Ice/Fire clash must cost more than regular cost",
+            CombatEngine.effectiveMpCost(ring1m, ring1m.skill, derived.maxMp, iceFireClashActive = true) > cost1m
+        )
+
+        // Upgrading a ring's years across tiers with the SAME skill instance must raise dynamic MP cost
+        val oldRing = SpiritRing(
+            id = "nurture_ring",
+            slotIndex = 0,
+            years = 900,
+            element = ElementType.GRASS,
+            sourceBeast = "百年灵藤",
+            skill = GameEventsAndSkills.generateUniqueSkillForElement(ElementType.GRASS, 900, 0)
+        )
+        val nurturedRing = oldRing.copy(years = 100_000)
+        assertTrue(
+            "Nurtured ring across tiers must demand more MP immediately",
+            CombatEngine.effectiveMpCost(nurturedRing, nurturedRing.skill, derived.maxMp, false) >
+                CombatEngine.effectiveMpCost(oldRing, oldRing.skill, derived.maxMp, false)
+        )
+
+        // Basic attack restores meaningfully more MP than passive per-turn regen
+        val turnRegen = CombatEngine.naturalTurnMpRegen(derived.maxMp)
+        val basicRegen = CombatEngine.basicAttackMpRegen(derived.maxMp)
+        val boostedBasicRegen = CombatEngine.basicAttackMpRegen(derived.maxMp, ReincarnationTalents(soulPoolLv = 5))
+        assertTrue("Basic attack regen ($basicRegen) must exceed natural turn regen ($turnRegen)", basicRegen > turnRegen)
+        assertTrue("soulPoolLv=5 must further increase basic attack MP regen", boostedBasicRegen > basicRegen)
+
+        // Innate and Signature art MP costs respect cost reduction and Clear Sky Hammer shatter = 0
+        val hammer = GameData.soulById("clear_sky_hammer")
+        val phoenix = GameData.soulById("evil_phoenix")
+        assertEquals(0, CombatEngine.signatureArtMpCost(hammer, derived.maxMp))
+        val rawSig = CombatEngine.signatureArtMpCost(phoenix, derived.maxMp, 0f)
+        val reducedSig = CombatEngine.signatureArtMpCost(phoenix, derived.maxMp, 0.16f)
+        assertTrue("Signature art should cost MP and scale down with spiritCostCtrl", rawSig > 0 && reducedSig < rawSig)
+        assertTrue(CombatEngine.innateSkillMpCost(derived.maxMp, 0.16f) < CombatEngine.innateSkillMpCost(derived.maxMp, 0f))
+    }
+
+    @Test
+    fun `armor penetration does not double-dip and caps at 75 percent with true-damage conversion`() {
+        repeat(24) {
+            val metal1m = GameEventsAndSkills.generateUniqueSkillForElement(ElementType.METAL, 1_000_000, 8)
+            assertTrue("Skill armorPenPct must not double-add tier.extraArmorPen, was ${metal1m.armorPenPct}", metal1m.armorPenPct <= 0.45f)
+            assertTrue(metal1m.shieldPct <= 0.36f)
+            assertTrue(metal1m.healPct <= 0.30f)
+            assertTrue(metal1m.statusChance <= 0.78f)
+        }
+
+        // With high armorPenPct + 1M tier + armor shred against high-DEF target, cap keeps totalPen <= 0.75f
+        val (dmgCap, _) = CombatEngine.calculateSkillHitDamage(
+            atk = 1000,
+            skillMultiplier = 1.0f,
+            ringYears = 1_000_000,
+            isSameElement = false,
+            skillBonusPct = 0f,
+            enemyDef = 5000,
+            armorPenPct = 0.90f,
+            enemyArmorShred = true,
+            critChance = 0f,
+            critMult = 1.65f
+        )
+        // Expected before variance ~927 (without 0.75 cap it would jump near 3850)
+        assertTrue("Expected damage under 75% pen cap + 18% true dmg in 800..1150, was $dmgCap", dmgCap in 800..1150)
+
+        val (dmg10y, _) = CombatEngine.calculateSkillHitDamage(
+            atk = 1000,
+            skillMultiplier = 1.0f,
+            ringYears = 10,
+            isSameElement = false,
+            skillBonusPct = 0f,
+            enemyDef = 5000,
+            armorPenPct = 0.75f,
+            enemyArmorShred = false,
+            critChance = 0f,
+            critMult = 1.65f
+        )
+        assertTrue("1M ring true-damage split ($dmgCap) must far exceed 10y ($dmg10y)", dmgCap > dmg10y * 5)
+    }
+
+    @Test
+    fun `spirit spring EXP formula and all 12 reincarnation talents upgrade cost and derived bonuses`() {
+        val baseExp = CombatEngine.spiritSpringCultivateExp(0, GameDifficulty.NORMAL, ReincarnationTalents())
+        val stage2Shura = CombatEngine.spiritSpringCultivateExp(2, GameDifficulty.SHURA, ReincarnationTalents(fortuneHunterLv = 5))
+        assertTrue(stage2Shura > baseExp * 2)
+
+        assertEquals(listOf(3, 3, 4, 4, 5), (0..4).map { ReincarnationTalents.upgradeCost(it) })
+
+        val basePlayer = PlayerState(
+            martialSoulId = "blue_silver_grass",
+            level = 50,
+            maxHp = 800,
+            maxMp = 260,
+            baseAtk = 90,
+            baseDef = 45,
+            baseSpd = 24
+        )
+        val d0 = CombatEngine.computeDerivedStats(basePlayer, ReincarnationTalents())
+        val maxedTalents = ReincarnationTalents(
+            gearResonanceLv = 5,
+            critMasteryLv = 5,
+            elemAffinityLv = 5,
+            armorBreakLv = 5,
+            soulPoolLv = 5,
+            spiritCostCtrlLv = 4,
+            ironBodyLv = 5,
+            agilityStepLv = 5,
+            fortuneHunterLv = 5
+        )
+        val dMax = CombatEngine.computeDerivedStats(basePlayer, maxedTalents)
+        assertTrue(dMax.maxHp > d0.maxHp)
+        assertTrue(dMax.maxMp > d0.maxMp)
+        assertTrue(dMax.def > d0.def)
+        assertTrue(dMax.spd > d0.spd)
+        assertTrue(dMax.critChance > d0.critChance)
+        assertTrue(dMax.critMultiplier > d0.critMultiplier)
+        assertTrue(dMax.dodgeChance > d0.dodgeChance)
+        assertTrue(dMax.skillDmgBonus > d0.skillDmgBonus)
+        assertEquals(0.15f, dMax.extraArmorPen, 1e-4f)
+        assertEquals(0.50f, dMax.shieldBreakBonus, 1e-4f)
+        assertEquals(0.20f, dMax.elemAffinityBonus, 1e-4f)
+        assertEquals(0.30f, dMax.dotDmgBonus, 1e-4f)
+        assertEquals(0.16f, dMax.mpCostReduction, 1e-4f)
+        assertEquals(0.15f, dMax.openingShieldPct, 1e-4f)
+        assertEquals(0.10f, dMax.firstStrikeCritBonus, 1e-4f)
+
+        val spawned = CombatEngine.spawnEnemy(GameData.enemyTemplates.first(), 10, 0)
+        assertEquals(0, spawned.ccImmunityTurns)
+        assertEquals(2, spawned.copy(ccImmunityTurns = 2).ccImmunityTurns)
+    }
+
+    @Test
+    fun `all pixel art matrices for souls, bones, hero, and beasts have exact uniform rectangular dimensions`() {
+        val souls = com.example.ui.vfx.PixelSoulAndBoneArt.allSoulPixelMatrices()
+        assertEquals(10, souls.size)
+        souls.forEach { (id, mat) ->
+            assertEquals("Soul $id row count mismatch", 24, mat.size)
+            mat.forEachIndexed { r, row ->
+                assertEquals("Soul $id row $r width mismatch", 24, row.length)
+            }
+        }
+
+        val bones = com.example.ui.vfx.PixelSoulAndBoneArt.allBonePixelMatrices()
+        assertEquals(8, bones.size)
+        bones.forEach { (id, mat) ->
+            val expected = if (id.startsWith("EXT_")) 22 else 20
+            assertEquals("Bone $id row count mismatch", expected, mat.size)
+            mat.forEachIndexed { r, row ->
+                assertEquals("Bone $id row $r width mismatch", expected, row.length)
+            }
+        }
+
+        val sprites = com.example.ui.vfx.PixelSprites.allHeroAndEnemyMatrices()
+        assertEquals(24, sprites.size)
+        sprites.forEach { (id, mat) ->
+            val expected = if (id.startsWith("hero_")) 32 else 24
+            assertEquals("Sprite $id row count mismatch", expected, mat.size)
+            mat.forEachIndexed { r, row ->
+                assertEquals("Sprite $id row $r width mismatch", expected, row.length)
+            }
+        }
     }
 
     @Test

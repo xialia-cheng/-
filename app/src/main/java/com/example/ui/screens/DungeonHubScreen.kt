@@ -32,10 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.GameData
 import com.example.engine.CombatEngine
+import com.example.engine.DerivedStats
 import com.example.model.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.vfx.MiniSerratedGearBadge
+import com.example.ui.vfx.PixelSoulAndBoneArt
 import com.example.ui.vfx.SerratedGearShowcaseCanvas
 import com.example.viewmodel.UiState
 
@@ -245,6 +247,7 @@ fun DungeonHubScreen(
                 )
                 HubTab.RINGS -> RingHallTab(
                     player = player,
+                    stats = stats,
                     onToggleTwinSoul = onToggleTwinSoul,
                     onNurtureRing = onNurtureRing,
                     onPreviewRingSound = onPreviewRingSound
@@ -421,23 +424,58 @@ private fun DungeonMapTab(
             }
         }
 
-        // Dynamic 14-row Structured Route Map (Top = Boss, Bottom = Entry)
+        // Dynamic 14-row Structured Route Map (Top = Boss, Bottom = Entry) with real DAG branch lines
         val rows = remember(maxRow) { (maxRow downTo 0).toList() }
+        val nodeById = remember(nodes) { nodes.associateBy { it.id } }
+        val rowsByRow = remember(nodes, maxRow) {
+            (0..maxRow).associateWith { r -> nodes.filter { it.row == r }.sortedBy { it.col } }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .pixelFrame(backgroundColor = Color(0xFF10162E), borderColor = DungeonBorderDim.copy(alpha = 0.7f), cornerRadius = 14.dp)
+                .pixelFrame(backgroundColor = Color(0xFF0D1329), borderColor = DungeonBorderDim.copy(alpha = 0.78f), cornerRadius = 14.dp)
                 .padding(12.dp)
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
-                val centerX = size.width / 2f
-                drawLine(
-                    color = DungeonGold.copy(alpha = 0.25f),
-                    start = Offset(centerX, 26.dp.toPx()),
-                    end = Offset(centerX, size.height - 26.dp.toPx()),
-                    strokeWidth = 2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-                )
+                val labelPadPx = 22.dp.toPx()
+                val usableW = (size.width - labelPadPx).coerceAtLeast(1f)
+                val rowCount = rows.size.coerceAtLeast(1)
+                fun nodeCenter(node: DungeonNode): Offset {
+                    val rowList = rowsByRow[node.row].orEmpty()
+                    val colCount = rowList.size.coerceAtLeast(1)
+                    val idxInRow = rowList.indexOfFirst { it.id == node.id }.coerceAtLeast(0)
+                    val visualRowIdx = (maxRow - node.row).coerceIn(0, rowCount - 1)
+                    val cx = labelPadPx + usableW * ((idxInRow + 0.5f) / colCount.toFloat())
+                    val cy = size.height * ((visualRowIdx + 0.5f) / rowCount.toFloat())
+                    return Offset(cx, cy)
+                }
+
+                nodes.forEach { src ->
+                    val p0 = nodeCenter(src)
+                    src.nextIds.forEach { tgtId ->
+                        val tgt = nodeById[tgtId] ?: return@forEach
+                        val p1 = nodeCenter(tgt)
+                        val isActivePath = (src.cleared && (tgt.id in reachableIds || tgt.cleared))
+                        val isPreviewPath = src.id in reachableIds
+                        val lineCol = when {
+                            isActivePath -> DungeonGoldBright.copy(alpha = 0.80f)
+                            isPreviewPath -> HpGreen.copy(alpha = 0.65f)
+                            else -> DungeonBorderDim.copy(alpha = 0.42f)
+                        }
+                        val strokeW = when {
+                            isActivePath -> 2.4.dp.toPx()
+                            isPreviewPath -> 1.8.dp.toPx()
+                            else -> 1.2.dp.toPx()
+                        }
+                        drawLine(
+                            color = lineCol,
+                            start = p0,
+                            end = p1,
+                            strokeWidth = strokeW,
+                            pathEffect = if (isActivePath) null else PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                        )
+                    }
+                }
             }
 
             Column(
@@ -562,30 +600,54 @@ private fun DungeonMapTab(
 @Composable
 private fun RingHallTab(
     player: PlayerState,
+    stats: DerivedStats,
     onToggleTwinSoul: () -> Unit,
     onNurtureRing: (Int) -> Unit,
     onPreviewRingSound: (RingTier) -> Unit
 ) {
     var selectedIdx by remember(player.activeSoulId) { mutableIntStateOf(0) }
     var concentricView by remember { mutableStateOf(false) }
+    val heroSoul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
+    val clashActive = SynergyId.ICE_FIRE_CLASH in stats.activeSynergies
 
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // High-FPS Interactive Serrated Rune Spirit Ring Showcase!
+        // High-FPS Interactive Serrated Rune Spirit Ring + Martial Soul Showcase!
         PixelPanel(borderColor = DungeonGold, backgroundColor = DungeonStoneDark) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("魂环殿 · 锯齿符文环阵", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                    PixelSoulAndBoneArt.MartialSoulPixelShowcase(
+                        soulId = heroSoul.id,
+                        isEvolved = player.isEvolved,
+                        modifier = Modifier.size(46.dp)
+                    )
+                    Column {
+                        Text(
+                            text = if (player.isEvolved) "${heroSoul.evolvedName} · 觉醒态" else "${heroSoul.name} · 魂环殿",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DungeonGoldBright,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${heroSoul.form.displayName} · 战力攻${stats.atk}/魂${stats.maxMp}",
+                            color = ParchmentSecondary,
+                            fontSize = 10.sp,
+                            fontFamily = PixelMonoFont
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(MpAzure.copy(alpha = 0.16f))
-                        .border(1.dp, MpAzure.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                        .border(1.dp, MpAzure.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
                         .clickable { concentricView = !concentricView }
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
@@ -601,14 +663,13 @@ private fun RingHallTab(
 
             Spacer(Modifier.height(6.dp))
 
-            val heroSoul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
             val safeHighlight = selectedIdx.coerceIn(-1, player.activeRings.lastIndex)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(225.dp)
+                    .height(216.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, DungeonBorderDim.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .border(1.dp, DungeonBorderDim.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                     .clickable {
                         player.activeRings.getOrNull(safeHighlight)?.let { onPreviewRingSound(it.tier) }
                     },
@@ -622,7 +683,8 @@ private fun RingHallTab(
                     showFlankSatellites = false,
                     heroElement = heroSoul.element,
                     heroSpriteKey = heroSoul.spriteKey,
-                    isHeroEvolved = player.isEvolved
+                    isHeroEvolved = player.isEvolved,
+                    heroSoulId = heroSoul.id
                 )
             }
 
@@ -635,7 +697,7 @@ private fun RingHallTab(
             ) {
                 Text(
                     text = "魂环 ${player.activeRings.size}/${player.maxUnlockedRingSlots}(上限9) | 底蕴:${formatYears(player.heritageYears)}",
-                    color = ParchmentMuted,
+                    color = ParchmentSecondary,
                     fontSize = 10.sp,
                     fontFamily = PixelMonoFont,
                     maxLines = 1,
@@ -672,7 +734,7 @@ private fun RingHallTab(
                         Text(
                             text = "按斗罗大陆铁律：修炼至 10 级瓶颈后，前往猎魂森林击杀魂兽即可吸收第 1 枚魂环并晋升魂师！",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = ParchmentMuted
+                            color = ParchmentSecondary
                         )
                     }
                 }
@@ -682,6 +744,15 @@ private fun RingHallTab(
                 val isSelected = idx == selectedIdx
                 val nurtureCost = (ring.years * 0.25f).toInt().coerceIn(200, 15_000)
                 val canNurture = player.heritageYears >= nurtureCost && ring.years < 1_500_000
+                val liveMp = CombatEngine.effectiveMpCost(
+                    ring = ring,
+                    skill = ring.skill,
+                    maxMp = stats.maxMp,
+                    iceFireClashActive = clashActive,
+                    isBonusSkill = false,
+                    costReductionPct = stats.mpCostReduction
+                )
+                val cdTurns = ring.tier.skillCooldown
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -725,19 +796,25 @@ private fun RingHallTab(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             RingTierTag(ring.tier, ring.years)
-                            Text("来源:${ring.sourceBeast}", color = ParchmentMuted, fontSize = 10.sp, fontFamily = PixelMonoFont)
+                            Text(
+                                text = "${liveMp}MP · ${if (cdTurns > 0) "CD${cdTurns}T" else "无CD"} · 环径${(ring.tier.visualScale * 100).toInt()}%",
+                                color = ParchmentSecondary,
+                                fontSize = 10.sp,
+                                fontFamily = PixelMonoFont
+                            )
                         }
                         Spacer(Modifier.height(3.dp))
                         Text(ring.skill.description, style = MaterialTheme.typography.bodyMedium, color = ParchmentWhite)
                         ring.bonusSkill?.let { b ->
-                            Text("★ 十万年双魂技：${b.name}", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                            val bonusMp = CombatEngine.effectiveMpCost(ring, b, stats.maxMp, clashActive, true, stats.mpCostReduction)
+                            Text("★ 十万年双魂技：${b.name} (${bonusMp}MP · CD3T)", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
                         }
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(if (canNurture) Color(0xFF284F3A) else DungeonStoneMid)
+                                .background(if (canNurture) Color(0xFF214A35) else DungeonStoneMid)
                                 .border(1.dp, if (canNurture) HpGreen else DungeonBorderDim, RoundedCornerShape(7.dp))
                                 .clickable(enabled = canNurture) { onNurtureRing(idx) }
                                 .padding(horizontal = 7.dp, vertical = 4.dp)
@@ -765,71 +842,109 @@ private fun RingHallTab(
 
 @Composable
 private fun SpiritBonesTab(player: PlayerState) {
+    var selectedSlot by remember { mutableStateOf<BoneSlot?>(null) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item {
+        item(key = "anatomy_showcase") {
+            PixelSoulAndBoneArt.SpiritBoneAnatomyShowcase(
+                bones = player.bones,
+                externalBone = player.externalBone,
+                selectedSlot = selectedSlot,
+                onSelectSlot = { slot -> selectedSlot = if (selectedSlot == slot) null else slot }
+            )
+        }
+
+        item(key = "external_bone_card") {
             PixelPanel(borderColor = ElemPoison, backgroundColor = DungeonStoneMid) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ElemPoison, modifier = Modifier.size(16.dp))
-                    Text("可成长外附魂骨", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
-                }
-                Spacer(Modifier.height(5.dp))
-                val eb = player.externalBone
-                if (eb == null) {
-                    Text(
-                        "尚未融合外附魂骨。探索奇遇【外附魂骨秘窟】可获取八蛛矛或火龙翼！",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ParchmentMuted
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("${eb.name} [${eb.gradeLabel}]", style = MaterialTheme.typography.titleMedium, color = ElemPoison)
-                        Text(formatYears(eb.years), color = DungeonGoldBright, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    player.externalBone?.let { eb ->
+                        PixelSoulAndBoneArt.ExternalBonePixelIcon(
+                            bone = eb,
+                            modifier = Modifier.size(48.dp)
+                        )
+                    } ?: Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ElemPoison, modifier = Modifier.size(18.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("可成长外附魂骨", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
+                            player.externalBone?.let { eb ->
+                                Text(formatYears(eb.years), color = DungeonGoldBright, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                        val eb = player.externalBone
+                        if (eb == null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "尚未融合外附魂骨。探索奇遇【外附魂骨秘窟】可获取八蛛矛或火龙翼！",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ParchmentSecondary
+                            )
+                        } else {
+                            Spacer(Modifier.height(3.dp))
+                            Text("${eb.name} [${eb.gradeLabel}]", color = ElemPoison, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text(eb.passiveDesc, style = MaterialTheme.typography.bodyMedium, color = ParchmentWhite)
+                            Text(
+                                "已击杀精英/Boss：${player.elitesSlain + player.bossesSlain}（每次+500年成长）",
+                                color = HpGreen,
+                                fontSize = 10.sp,
+                                fontFamily = PixelMonoFont
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(eb.passiveDesc, style = MaterialTheme.typography.bodyMedium, color = ParchmentWhite)
-                    Text(
-                        "已击杀精英/Boss：${player.elitesSlain + player.bossesSlain}（每次+500年成长）",
-                        color = HpGreen,
-                        fontSize = 11.sp,
-                        fontFamily = PixelMonoFont
-                    )
                 }
             }
         }
 
         items(BoneSlot.entries) { slot ->
             val bone = player.bones[slot]
+            val isHighlighted = selectedSlot == slot
             PixelPanel(
-                borderColor = if (bone != null) bone.element.color else DungeonBorderDim.copy(alpha = 0.6f),
-                backgroundColor = DungeonStoneDark
+                borderColor = when {
+                    isHighlighted -> DungeonGoldBright
+                    bone != null -> bone.element.color
+                    else -> DungeonBorderDim.copy(alpha = 0.65f)
+                },
+                backgroundColor = if (isHighlighted) DungeonStoneLight else DungeonStoneDark
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("${slot.displayName} (${slot.statLabel})", style = MaterialTheme.typography.titleMedium, color = DungeonGold)
                     if (bone != null) {
-                        ElementTag(bone.element)
-                    } else {
-                        Text("空槽位", color = ParchmentMuted, fontSize = 11.sp, fontFamily = PixelMonoFont)
+                        PixelSoulAndBoneArt.SpiritBonePixelIcon(
+                            slot = slot,
+                            element = bone.element,
+                            years = bone.years,
+                            modifier = Modifier.size(48.dp)
+                        )
                     }
-                }
-                if (bone != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("${bone.name} · ${formatYears(bone.years)}", color = ParchmentWhite, fontSize = 12.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
-                    Text(
-                        "生命+${bone.hpBonus} 攻击+${bone.atkBonus} 防御+${bone.defBonus} 速度+${bone.spdBonus} 暴击+${(bone.critBonus * 100).toInt()}% 技伤+${(bone.skillDmgBonus * 100).toInt()}%",
-                        color = ParchmentMuted,
-                        fontSize = 11.sp,
-                        fontFamily = PixelMonoFont
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${slot.displayName} (${slot.statLabel})", style = MaterialTheme.typography.titleMedium, color = DungeonGold)
+                            if (bone != null) {
+                                ElementTag(bone.element)
+                            } else {
+                                Text("空槽位", color = ParchmentMuted, fontSize = 11.sp, fontFamily = PixelMonoFont)
+                            }
+                        }
+                        if (bone != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("${bone.name} · ${formatYears(bone.years)}", color = ParchmentWhite, fontSize = 12.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                            Text(
+                                "生命+${bone.hpBonus} 攻击+${bone.atkBonus} 防御+${bone.defBonus} 速度+${bone.spdBonus} 暴击+${(bone.critBonus * 100).toInt()}% 技伤+${(bone.skillDmgBonus * 100).toInt()}%",
+                                color = ParchmentSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = PixelMonoFont
+                            )
+                        }
+                    }
                 }
             }
         }
