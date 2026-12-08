@@ -17,10 +17,10 @@ object GameData {
             baseHp = 195, baseMp = 115, baseAtk = 22, baseDef = 16, baseSpd = 16, baseCrit = 0.10f,
             spriteKey = "grass",
             passiveTraitName = "春风吹又生",
-            passiveTraitDesc = "每回合末自动回复5%生命与6%魂力；控制命中+15%",
+            passiveTraitDesc = "每回合末自动回复3.5%生命与2.5%魂力；控制命中+15%",
             signatureArtName = "蓝银领域",
-            signatureArtDesc = "展开蓝银领域定身敌人1回合，吸取15%生命并回复20%魂力",
-            signatureCooldown = 3,
+            signatureArtDesc = "展开蓝银领域定身敌人1回合，回复14%生命与14%魂力（耗12%魂力）",
+            signatureCooldown = 4,
             innateSkillName = "蓝银缠绕 · 雏形",
             innateSkillDesc = "催动本命蓝银藤蔓抽击并尝试束缚敌方"
         ),
@@ -37,8 +37,8 @@ object GameData {
             passiveTraitName = "重力泥沼",
             passiveTraitDesc = "天生减伤12%，受击反弹22%自身防御的真实伤害",
             signatureArtName = "泰坦苍穹破",
-            signatureArtDesc = "立刻凝聚35%最大生命厚盾并重力砸击，附加2回合破甲",
-            signatureCooldown = 3,
+            signatureArtDesc = "立刻凝聚32%最大生命厚盾并重力砸击，附加2回合破甲（耗24%魂力）",
+            signatureCooldown = 4,
             innateSkillName = "巨猿重拳",
             innateSkillDesc = "裹挟重力挥出沉重一拳并生成少量护盾"
         ),
@@ -55,8 +55,8 @@ object GameData {
             passiveTraitName = "浴火涅槃",
             passiveTraitDesc = "每局濒死触发1次浴火重生(回50%血)；灼烧伤害+25%",
             signatureArtName = "凤凰啸天击",
-            signatureArtDesc = "引爆敌方全部灼烧层数造成高额真伤，并附加2层新灼烧",
-            signatureCooldown = 3,
+            signatureArtDesc = "引爆敌方全部灼烧层数造成高额真伤，并附加2层新灼烧（耗24%魂力）",
+            signatureCooldown = 4,
             innateSkillName = "邪火羽箭",
             innateSkillDesc = "喷射炙热邪火灼伤目标并附加1层灼烧"
         ),
@@ -73,8 +73,8 @@ object GameData {
             passiveTraitName = "极致之冰",
             passiveTraitDesc = "对冰冻/破甲目标伤害+30%，寒意天生穿透护甲",
             signatureArtName = "永冻之域",
-            signatureArtDesc = "85%概率冰冻敌人1回合、施加2回合破甲并打出穿甲寒斩",
-            signatureCooldown = 3,
+            signatureArtDesc = "高概率冰冻敌人1回合、施加2回合破甲并打出穿甲寒斩（耗24%魂力）",
+            signatureCooldown = 4,
             innateSkillName = "冰碧寒螯",
             innateSkillDesc = "挥动极寒蝎螯刺击敌方并尝试冻结"
         ),
@@ -91,8 +91,8 @@ object GameData {
             passiveTraitName = "雷霆龙化",
             passiveTraitDesc = "每满30级解锁一重龙化(30/60/90级攻击+8%/+16%/+25%)",
             signatureArtName = "真龙怒雷",
-            signatureArtDesc = "3段必中连锁紫雷轰击，击破敌方护盾并高概率麻痹",
-            signatureCooldown = 3,
+            signatureArtDesc = "3段必中连锁紫雷轰击，击破敌方护盾并高概率麻痹（耗24%魂力）",
+            signatureCooldown = 4,
             innateSkillName = "雷霆龙爪",
             innateSkillDesc = "龙爪裹挟电弧撕裂目标"
         ),
@@ -109,8 +109,8 @@ object GameData {
             passiveTraitName = "极速先手",
             passiveTraitDesc = "天生闪避+14%，速度高于敌方时额外获得暴击与伤害加成",
             signatureArtName = "疾风残影",
-            signatureArtDesc = "高速3连斩且本回合闪避+45%，同时回复12%最大魂力",
-            signatureCooldown = 2,
+            signatureArtDesc = "高速3连斩且本回合闪避+45%（消耗18%魂力）",
+            signatureCooldown = 3,
             innateSkillName = "燕翼风刃",
             innateSkillDesc = "极速掠过连续劈出2道风刃"
         ),
@@ -127,7 +127,7 @@ object GameData {
             passiveTraitName = "乱披风蓄势",
             passiveTraitDesc = "连续攻击叠层(每层+10%攻，上限5层)+天生无视18%防御",
             signatureArtName = "大须弥炸环",
-            signatureArtDesc = "【昊天锤独享】震碎当前最高年限魂环，2回合攻击×2.85并轰出毁灭重击",
+            signatureArtDesc = "【昊天锤独享】震碎当前最高年限魂环，2回合攻击×1.85并轰出毁灭重击",
             signatureCooldown = 0,
             innateSkillName = "乱披风 · 起势",
             innateSkillDesc = "抡动乌黑重锤砸击敌方，无视部分防御并叠加乱披风"
@@ -145,8 +145,8 @@ object GameData {
             passiveTraitName = "剧毒侵蚀",
             passiveTraitDesc = "所有攻击自动叠1层中毒；剧毒真伤无视防御且额外+30%",
             signatureArtName = "碧磷毒阵",
-            signatureArtDesc = "瞬间叠加3层剧毒并立刻结算一次全额剧毒爆发真伤",
-            signatureCooldown = 3,
+            signatureArtDesc = "瞬间叠加3层剧毒并立刻结算一次剧毒爆发真伤（耗24%魂力）",
+            signatureCooldown = 4,
             innateSkillName = "碧磷毒牙",
             innateSkillDesc = "喷吐腐蚀毒雾侵蚀目标并叠毒"
         ),
@@ -163,8 +163,8 @@ object GameData {
             passiveTraitName = "天使神辉",
             passiveTraitDesc = "对暗/毒目标伤害+25%，开战自带12%最大生命圣光护盾",
             signatureArtName = "天使领域",
-            signatureArtDesc = "回复25%生命并降下神圣裁决伤害，附加2回合致盲",
-            signatureCooldown = 3,
+            signatureArtDesc = "回复22%生命并降下神圣裁决伤害，附加2回合致盲（耗24%魂力）",
+            signatureCooldown = 4,
             innateSkillName = "圣光剑芒",
             innateSkillDesc = "挥洒金色圣晖斩击并略微疗愈自身"
         ),
@@ -181,8 +181,8 @@ object GameData {
             passiveTraitName = "精神探测共享",
             passiveTraitDesc = "暴击+10%、暴伤+20%，魂环安全吸收上限天生+18%",
             signatureArtName = "灵魂冲击",
-            signatureArtDesc = "无视防御的精神必暴打击，附加2回合致盲与诅咒",
-            signatureCooldown = 3,
+            signatureArtDesc = "高穿甲精神必暴打击，附加2回合致盲与诅咒（耗24%魂力）",
+            signatureCooldown = 4,
             innateSkillName = "精神干扰",
             innateSkillDesc = "以精神射线洞穿识海，高暴击并干扰敌方攻击"
         )
@@ -400,10 +400,14 @@ object GameData {
         excludeBaseNames = excludeBaseNames
     )
 
-    fun generateSpiritBone(stageIndex: Int, preferredElement: ElementType? = null): SpiritBone {
+    fun generateSpiritBone(
+        stageIndex: Int,
+        preferredElement: ElementType? = null,
+        yearsBonusMult: Float = 1f
+    ): SpiritBone {
         val slot = BoneSlot.entries.random()
         val elem = preferredElement ?: ElementType.entries.random()
-        val years = when (stageIndex) {
+        val baseYears = when (stageIndex) {
             0 -> Random.nextInt(400, 1200)
             1 -> Random.nextInt(1500, 5500)
             2 -> Random.nextInt(5500, 18000)
@@ -412,6 +416,7 @@ object GameData {
             5 -> Random.nextInt(80000, 160000)
             else -> Random.nextInt(120000, 340000)
         }
+        val years = (baseYears * yearsBonusMult.coerceIn(1f, 1.5f)).toInt()
         val rawScale = years / 10000f
         val scale = if (rawScale <= 8.5f) {
             rawScale.coerceAtLeast(0.35f)
@@ -548,7 +553,7 @@ object GameData {
     ): DungeonEvent = GameEventsAndSkills.generateRandomEvent(stageIndex, player, forceSudden)
 
     fun generateMerchantStock(stageIndex: Int): List<MerchantItem> = listOf(
-        MerchantItem("pot", "香肠大叔恢复香肠 x2", "战斗中立即回复45%生命与45%魂力（受难度影响）", 75 + stageIndex * 8, "POTION"),
+        MerchantItem("pot", "香肠大叔恢复香肠 x2", "战斗中立即回复40%生命与38%魂力（受难度影响）", 75 + stageIndex * 8, "POTION"),
         MerchantItem("herb_limit", "鲸胶淬体膏", "永久提升魂环安全吸收上限 +18%", 110 + stageIndex * 28, "HERB_LIMIT"),
         MerchantItem("bone_box", "神秘万年魂骨匣", "随机开出一件符合当前章节的高年份常规魂骨", 145 + stageIndex * 42, "BONE"),
         MerchantItem("polish", "锯齿魂环锻造石", "当前所有已装备魂环年限暴涨 +25%", 135 + stageIndex * 46, "RING_POLISH")

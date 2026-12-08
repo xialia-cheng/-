@@ -120,7 +120,16 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     private var targetMood: BgmMood = BgmMood.TITLE_PEACE
 
     @Volatile
+    private var pendingMoodRequest: BgmMood? = null
+
+    @Volatile
     private var moodCrossfade: Float = 1f // 1f = fully on targetMood
+
+    @Volatile
+    var combatTensionEnraged: Boolean = false
+
+    @Volatile
+    var combatTensionLowHp: Boolean = false
 
     @Volatile
     private var duckLevel: Float = 1f // smoothly ducks BGM when high-impact SFX plays
@@ -181,11 +190,14 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     // =========================================================================
 
     fun setBgmMood(mood: BgmMood) {
-        if (mood != targetMood) {
-            currentMood = targetMood
-            targetMood = mood
-            moodCrossfade = 0f
+        if (mood != targetMood && mood != pendingMoodRequest) {
+            pendingMoodRequest = mood
         }
+    }
+
+    fun setCombatTension(enraged: Boolean, lowHp: Boolean) {
+        combatTensionEnraged = enraged
+        combatTensionLowHp = lowHp
     }
 
     fun onAppBackground() {
@@ -652,73 +664,76 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             RingTier.HUNDRED_THOUSAND_YEAR -> 330f
             RingTier.MILLION_YEAR -> 523f
         }
-        voices += Voice(0.00f, 0.16f, ringPitch * 0.75f, ringPitch * 1.55f, Wave.FM_BELL, 0.36f, fmRatio = 3.2f, fmDepth = 1.5f)
+        // Stage 1: Tier-scaled Spirit Ring Ignition Chime
+        voices += Voice(0.00f, 0.18f, ringPitch * 0.78f, ringPitch * 1.48f, Wave.FM_BELL, 0.36f, fmRatio = 3.1f, fmDepth = 1.6f, pan = -0.18f, decayRate = 4.2f)
+        voices += Voice(0.02f, 0.22f, ringPitch * 1.18f, ringPitch * 1.50f, Wave.PLUCK_STRING, 0.26f, pan = 0.20f, decayRate = 4.6f)
         if (tier.ordinal >= RingTier.TEN_THOUSAND_YEAR.ordinal) {
-            voices += Voice(0.00f, 0.36f, 82f, 44f, Wave.SINE, 0.56f, attack = 0.005f)
+            voices += Voice(0.00f, 0.40f, 96f, 40f, Wave.SINE, 0.56f, attack = 0.004f, expSweep = true, decayRate = 3.2f)
         }
 
+        // Stage 2 & 3: Elemental Body + Tail
         when (element) {
             ElementType.GRASS -> {
-                voices += Voice(0.06f, 0.15f, 950f, 2400f, Wave.LP_NOISE, 0.26f, cutoff = 0.28f)
-                voices += Voice(0.09f, 0.24f, 587f, 880f, Wave.TRIANGLE, 0.38f)
-                voices += Voice(0.14f, 0.26f, 1175f, 1046f, Wave.SINE, 0.28f)
+                voices += Voice(0.05f, 0.16f, 950f, 2600f, Wave.BP_NOISE, 0.28f, cutoff = 0.32f, pan = -0.22f)
+                voices += Voice(0.08f, 0.28f, 587.33f, 880f, Wave.BREATH_FLUTE, 0.36f, vibratoHz = 5.5f, vibratoDepth = 0.02f, pan = 0.18f)
+                voices += Voice(0.14f, 0.30f, 1174.66f, 1046.5f, Wave.PLUCK_STRING, 0.32f, pan = -0.10f)
             }
             ElementType.EARTH -> {
-                voices += Voice(0.06f, 0.38f, 110f, 36f, Wave.SINE, 0.64f, attack = 0.004f)
-                voices += Voice(0.06f, 0.28f, 300f, 70f, Wave.BITCRUSH_NOISE, 0.42f, cutoff = 0.16f)
-                voices += Voice(0.08f, 0.20f, 140f, 62f, Wave.SAW, 0.28f)
+                voices += Voice(0.05f, 0.44f, 128f, 34f, Wave.SINE, 0.64f, attack = 0.003f, expSweep = true, decayRate = 2.8f)
+                voices += Voice(0.06f, 0.26f, 480f, 85f, Wave.BITCRUSH_NOISE, 0.42f, cutoff = 0.20f, expSweep = true, pan = -0.15f)
+                voices += Voice(0.08f, 0.26f, 165f, 58f, Wave.SOFT_SAT_SAW, 0.30f, expSweep = true, pan = 0.15f)
             }
             ElementType.FIRE -> {
-                voices += Voice(0.05f, 0.36f, 400f, 1800f, Wave.BITCRUSH_NOISE, 0.40f, cutoff = 0.26f)
-                voices += Voice(0.08f, 0.28f, 240f, 95f, Wave.SAW, 0.30f)
-                voices += Voice(0.06f, 0.24f, 120f, 58f, Wave.SINE, 0.52f)
+                voices += Voice(0.05f, 0.36f, 460f, 2100f, Wave.BP_NOISE, 0.42f, cutoff = 0.30f, pan = 0.18f)
+                voices += Voice(0.07f, 0.30f, 260f, 88f, Wave.SOFT_SAT_SAW, 0.32f, expSweep = true, pan = -0.16f)
+                voices += Voice(0.06f, 0.28f, 136f, 52f, Wave.SINE, 0.54f, expSweep = true)
             }
             ElementType.ICE -> {
-                voices += Voice(0.06f, 0.22f, 1760f, 2637f, Wave.FM_BELL, 0.40f, fmRatio = 3.5f, fmDepth = 2.0f)
-                voices += Voice(0.11f, 0.26f, 2349f, 1975f, Wave.FM_BELL, 0.34f, fmRatio = 4.1f, fmDepth = 1.6f)
-                voices += Voice(0.07f, 0.18f, 3200f, 4500f, Wave.LP_NOISE, 0.22f, cutoff = 0.45f)
+                voices += Voice(0.05f, 0.12f, 3800f, 5200f, Wave.BP_NOISE, 0.24f, cutoff = 0.48f, pan = 0.25f)
+                voices += Voice(0.06f, 0.26f, 1760f, 2637f, Wave.FM_BELL, 0.40f, fmRatio = 3.5f, fmDepth = 2.1f, pan = -0.22f, decayRate = 3.2f)
+                voices += Voice(0.11f, 0.30f, 2349f, 1975f, Wave.FM_BELL, 0.36f, fmRatio = 4.1f, fmDepth = 1.6f, pan = 0.22f, decayRate = 2.9f)
             }
             ElementType.THUNDER -> {
-                voices += Voice(0.05f, 0.11f, 1600f, 420f, Wave.SQUARE, 0.34f)
-                voices += Voice(0.08f, 0.10f, 2200f, 520f, Wave.SAW, 0.30f)
-                voices += Voice(0.07f, 0.28f, 2800f, 300f, Wave.BITCRUSH_NOISE, 0.40f, cutoff = 0.38f)
-                voices += Voice(0.09f, 0.32f, 95f, 42f, Wave.SINE, 0.56f)
+                voices += Voice(0.05f, 0.10f, 1750f, 420f, Wave.SQUARE, 0.34f, expSweep = true, pan = -0.30f)
+                voices += Voice(0.08f, 0.10f, 2350f, 520f, Wave.SOFT_SAT_SAW, 0.30f, expSweep = true, pan = 0.30f)
+                voices += Voice(0.06f, 0.26f, 3200f, 320f, Wave.BP_NOISE, 0.40f, cutoff = 0.44f, expSweep = true)
+                voices += Voice(0.09f, 0.36f, 108f, 38f, Wave.SINE, 0.58f, expSweep = true)
             }
             ElementType.WIND -> {
-                voices += Voice(0.05f, 0.30f, 500f, 3400f, Wave.LP_NOISE, 0.34f, cutoff = 0.34f)
-                voices += Voice(0.08f, 0.18f, 987f, 1480f, Wave.SINE, 0.32f)
-                voices += Voice(0.15f, 0.20f, 1318f, 1975f, Wave.TRIANGLE, 0.28f)
+                voices += Voice(0.04f, 0.32f, 580f, 3600f, Wave.BP_NOISE, 0.36f, cutoff = 0.38f, pan = -0.28f)
+                voices += Voice(0.08f, 0.24f, 987.77f, 1480f, Wave.BREATH_FLUTE, 0.34f, vibratoHz = 6.2f, vibratoDepth = 0.024f, pan = 0.24f)
+                voices += Voice(0.14f, 0.24f, 1318.5f, 1975f, Wave.PLUCK_STRING, 0.30f, pan = -0.14f)
             }
             ElementType.METAL -> {
-                voices += Voice(0.06f, 0.36f, 880f, 872f, Wave.FM_BELL, 0.46f, fmRatio = 3.73f, fmDepth = 3.2f)
-                voices += Voice(0.07f, 0.24f, 1760f, 1200f, Wave.FM_BELL, 0.34f, fmRatio = 2.41f, fmDepth = 2.4f)
-                voices += Voice(0.06f, 0.12f, 2600f, 900f, Wave.LP_NOISE, 0.28f, cutoff = 0.42f)
+                voices += Voice(0.05f, 0.11f, 3200f, 980f, Wave.BP_NOISE, 0.30f, cutoff = 0.46f, expSweep = true)
+                voices += Voice(0.06f, 0.38f, 880f, 872f, Wave.FM_BELL, 0.46f, fmRatio = 3.73f, fmDepth = 3.2f, pan = -0.18f, decayRate = 2.8f)
+                voices += Voice(0.07f, 0.28f, 1760f, 1320f, Wave.FM_BELL, 0.34f, fmRatio = 2.41f, fmDepth = 2.4f, pan = 0.22f, decayRate = 3.4f)
             }
             ElementType.POISON -> {
-                voices += Voice(0.06f, 0.28f, 1400f, 600f, Wave.LP_NOISE, 0.30f, cutoff = 0.24f)
-                voices += Voice(0.07f, 0.20f, 466f, 293f, Wave.FM_BELL, 0.38f, fmRatio = 1.65f, fmDepth = 2.2f)
-                voices += Voice(0.14f, 0.22f, 370f, 233f, Wave.SAW, 0.22f)
+                voices += Voice(0.06f, 0.28f, 1500f, 560f, Wave.BP_NOISE, 0.32f, cutoff = 0.26f, pan = -0.20f)
+                voices += Voice(0.07f, 0.24f, 466.16f, 293.66f, Wave.FM_BELL, 0.38f, fmRatio = 1.65f, fmDepth = 2.2f, pan = 0.18f)
+                voices += Voice(0.13f, 0.26f, 369.99f, 220f, Wave.SOFT_SAT_SAW, 0.24f, vibratoHz = 7.5f, vibratoDepth = 0.03f)
             }
             ElementType.LIGHT -> {
-                voices += Voice(0.06f, 0.36f, 784f, 788f, Wave.FM_BELL, 0.42f, fmRatio = 2.0f, fmDepth = 1.1f)
-                voices += Voice(0.10f, 0.36f, 1175f, 1180f, Wave.FM_BELL, 0.38f, fmRatio = 2.0f, fmDepth = 0.9f)
-                voices += Voice(0.15f, 0.38f, 1568f, 1574f, Wave.SINE, 0.30f)
+                voices += Voice(0.06f, 0.38f, 783.99f, 788f, Wave.FM_BELL, 0.42f, fmRatio = 2.0f, fmDepth = 1.1f, pan = -0.22f, decayRate = 2.6f)
+                voices += Voice(0.10f, 0.38f, 1174.66f, 1180f, Wave.PLUCK_STRING, 0.36f, pan = 0.22f, decayRate = 2.8f)
+                voices += Voice(0.15f, 0.40f, 1567.98f, 1574f, Wave.BREATH_FLUTE, 0.30f, vibratoHz = 4.8f, vibratoDepth = 0.015f)
             }
             ElementType.DARK -> {
-                voices += Voice(0.05f, 0.40f, 180f, 45f, Wave.SINE, 0.60f)
-                voices += Voice(0.07f, 0.34f, 311f, 185f, Wave.FM_BELL, 0.42f, fmRatio = 1.414f, fmDepth = 2.5f)
-                voices += Voice(0.06f, 0.28f, 700f, 160f, Wave.BITCRUSH_NOISE, 0.30f, cutoff = 0.16f)
+                voices += Voice(0.05f, 0.42f, 195f, 44f, Wave.SINE, 0.62f, expSweep = true, decayRate = 2.7f)
+                voices += Voice(0.07f, 0.36f, 311.13f, 185f, Wave.FM_BELL, 0.42f, fmRatio = 1.414f, fmDepth = 2.5f, pan = -0.24f)
+                voices += Voice(0.06f, 0.28f, 760f, 160f, Wave.BITCRUSH_NOISE, 0.30f, cutoff = 0.18f, pan = 0.24f)
             }
         }
 
         if (isCrit) {
-            voices += Voice(0.12f, 0.24f, 1318f, 1975f, Wave.FM_BELL, 0.40f, fmRatio = 2.5f, fmDepth = 1.6f)
-            voices += Voice(0.10f, 0.16f, 150f, 48f, Wave.SINE, 0.52f, attack = 0.003f)
+            voices += Voice(0.11f, 0.28f, 1318.5f, 1975.5f, Wave.FM_BELL, 0.42f, fmRatio = 2.5f, fmDepth = 1.6f, pan = 0.16f)
+            voices += Voice(0.10f, 0.18f, 165f, 46f, Wave.SINE, 0.54f, attack = 0.002f, expSweep = true)
         }
 
         playLayered(
-            durationSec = 0.64f,
-            echoMix = 0.30f,
+            durationSec = 0.68f,
+            echoMix = 0.32f,
             jitterPitch = true,
             duckBgm = tier.ordinal >= RingTier.TEN_THOUSAND_YEAR.ordinal || isCrit,
             voices = voices
@@ -905,10 +920,18 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         if (tryPlayRawAsset(if (isCrit) "crit_hit" else "basic_attack")) return
         val variant = Random.nextInt(3)
         if (audioStyle == AudioStyle.RETRO_8BIT) {
+            val baseF = when (element) {
+                ElementType.METAL -> 560f
+                ElementType.THUNDER -> 640f
+                ElementType.ICE -> 720f
+                ElementType.EARTH -> 260f
+                ElementType.DARK -> 290f
+                else -> 430f
+            } + variant * 45f + (if (isCrit) 210f else 0f)
             submitJsfxr(
                 JsfxrParams(
                     wave = if (isCrit) Wave.SAW else Wave.SQUARE,
-                    baseFreq = if (isCrit) 680f + variant * 60f else 420f + variant * 45f,
+                    baseFreq = baseF,
                     freqSlide = -900f,
                     attack = 0.002f,
                     sustain = if (isCrit) 0.06f else 0.04f,
@@ -921,23 +944,108 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             return
         }
         val impactFreq = floatArrayOf(175f, 195f, 160f)[variant]
-        val clangFreq = if (element == ElementType.METAL) 920f + variant * 55f else 540f + variant * 40f
-        playLayered(
-            durationSec = if (isCrit) 0.36f else 0.24f,
-            echoMix = if (isCrit) 0.24f else 0.14f,
-            jitterPitch = true,
-            duckBgm = isCrit,
-            voices = buildList {
-                add(Voice(0.00f, 0.085f, 1500f, 420f, Wave.LP_NOISE, 0.30f, cutoff = 0.36f))
-                add(Voice(0.025f, 0.13f, impactFreq, 54f, Wave.SINE, 0.56f, attack = 0.002f))
-                add(Voice(0.025f, 0.10f, clangFreq, 240f, Wave.FM_BELL, 0.32f, fmRatio = 2.7f, fmDepth = 1.8f))
-                if (isCrit) {
-                    add(Voice(0.055f, 0.24f, 1046f, 1568f, Wave.FM_BELL, 0.44f, fmRatio = 2.0f, fmDepth = 1.3f))
-                    add(Voice(0.035f, 0.18f, 130f, 42f, Wave.SINE, 0.58f, attack = 0.002f))
+        val voices = buildList {
+            when (element) {
+                ElementType.GRASS -> {
+                    add(Voice(0.00f, 0.08f, 1100f, 2400f, Wave.BP_NOISE, 0.28f, cutoff = 0.34f, pan = -0.15f))
+                    add(Voice(0.02f, 0.14f, 523.25f + variant * 32f, 349.23f, Wave.PLUCK_STRING, 0.36f, pan = 0.12f))
+                    add(Voice(0.02f, 0.11f, impactFreq, 64f, Wave.SINE, 0.44f, expSweep = true))
+                }
+                ElementType.EARTH -> {
+                    add(Voice(0.00f, 0.11f, 500f, 110f, Wave.BITCRUSH_NOISE, 0.36f, cutoff = 0.22f))
+                    add(Voice(0.01f, 0.19f, 145f + variant * 12f, 40f, Wave.SINE, 0.64f, attack = 0.002f, expSweep = true))
+                    add(Voice(0.02f, 0.14f, 240f, 120f, Wave.SOFT_SAT_SAW, 0.26f, expSweep = true))
+                }
+                ElementType.FIRE -> {
+                    add(Voice(0.00f, 0.13f, 700f, 2200f, Wave.BP_NOISE, 0.36f, cutoff = 0.30f))
+                    add(Voice(0.02f, 0.14f, impactFreq, 54f, Wave.SINE, 0.52f, expSweep = true))
+                    add(Voice(0.03f, 0.12f, 320f + variant * 25f, 140f, Wave.SOFT_SAT_SAW, 0.28f))
+                }
+                ElementType.ICE -> {
+                    add(Voice(0.00f, 0.07f, 3400f, 4800f, Wave.BP_NOISE, 0.24f, cutoff = 0.48f))
+                    add(Voice(0.02f, 0.16f, 1568f + variant * 75f, 2093f, Wave.FM_BELL, 0.36f, fmRatio = 3.5f, fmDepth = 1.9f))
+                    add(Voice(0.02f, 0.11f, impactFreq, 60f, Wave.SINE, 0.42f, expSweep = true))
+                }
+                ElementType.THUNDER -> {
+                    add(Voice(0.00f, 0.07f, 1650f + variant * 90f, 460f, Wave.SQUARE, 0.32f, expSweep = true, pan = -0.2f))
+                    add(Voice(0.02f, 0.12f, 2400f, 340f, Wave.BP_NOISE, 0.32f, cutoff = 0.44f, pan = 0.2f))
+                    add(Voice(0.02f, 0.14f, 150f, 46f, Wave.SINE, 0.56f, expSweep = true))
+                }
+                ElementType.WIND -> {
+                    add(Voice(0.00f, 0.13f, 650f, 3000f, Wave.BP_NOISE, 0.34f, cutoff = 0.38f, pan = -0.22f))
+                    add(Voice(0.03f, 0.14f, 880f + variant * 45f, 1318f, Wave.BREATH_FLUTE, 0.28f, pan = 0.22f))
+                    add(Voice(0.02f, 0.10f, impactFreq * 1.1f, 70f, Wave.TRIANGLE, 0.34f))
+                }
+                ElementType.METAL -> {
+                    add(Voice(0.00f, 0.085f, 2200f, 620f, Wave.BP_NOISE, 0.30f, cutoff = 0.42f))
+                    add(Voice(0.02f, 0.15f, 940f + variant * 60f, 420f, Wave.FM_BELL, 0.40f, fmRatio = 3.2f, fmDepth = 2.4f))
+                    add(Voice(0.02f, 0.13f, impactFreq, 52f, Wave.SINE, 0.56f, attack = 0.002f, expSweep = true))
+                }
+                ElementType.POISON -> {
+                    add(Voice(0.00f, 0.11f, 1300f, 520f, Wave.BP_NOISE, 0.28f, cutoff = 0.26f))
+                    add(Voice(0.02f, 0.15f, 440f + variant * 28f, 277f, Wave.FM_BELL, 0.36f, fmRatio = 1.65f, fmDepth = 2.0f))
+                    add(Voice(0.03f, 0.12f, 155f, 58f, Wave.SINE, 0.46f, expSweep = true))
+                }
+                ElementType.LIGHT -> {
+                    add(Voice(0.00f, 0.09f, 1600f, 2400f, Wave.LP_NOISE, 0.22f, cutoff = 0.35f))
+                    add(Voice(0.02f, 0.18f, 784f + variant * 45f, 1046.5f, Wave.PLUCK_STRING, 0.36f, pan = -0.14f))
+                    add(Voice(0.02f, 0.16f, 1175f, 1180f, Wave.FM_BELL, 0.32f, fmRatio = 2.0f, fmDepth = 1.0f, pan = 0.14f))
+                }
+                ElementType.DARK -> {
+                    add(Voice(0.00f, 0.12f, 920f, 190f, Wave.BITCRUSH_NOISE, 0.28f, cutoff = 0.20f))
+                    add(Voice(0.02f, 0.18f, 311.13f + variant * 20f, 220f, Wave.FM_BELL, 0.38f, fmRatio = 1.414f, fmDepth = 2.2f))
+                    add(Voice(0.01f, 0.16f, 140f, 42f, Wave.SINE, 0.56f, expSweep = true))
                 }
             }
+            if (isCrit) {
+                add(Voice(0.055f, 0.24f, 1046f, 1568f, Wave.FM_BELL, 0.44f, fmRatio = 2.0f, fmDepth = 1.3f, pan = 0.18f))
+                add(Voice(0.035f, 0.18f, 136f, 42f, Wave.SINE, 0.58f, attack = 0.002f, expSweep = true))
+            }
+        }
+        playLayered(
+            durationSec = if (isCrit) 0.38f else 0.26f,
+            echoMix = if (isCrit) 0.25f else 0.15f,
+            jitterPitch = true,
+            duckBgm = isCrit,
+            voices = voices
         )
     }
+
+    fun playSkillCooldownDenied() = playLayered(
+        durationSec = 0.22f,
+        echoMix = 0.12f,
+        cueKey = "cd_denied",
+        minGapMs = 90L,
+        voices = listOf(
+            Voice(0.00f, 0.08f, 220f, 185f, Wave.TRIANGLE, 0.34f, attack = 0.003f),
+            Voice(0.07f, 0.10f, 165f, 130f, Wave.SINE, 0.38f, attack = 0.003f)
+        )
+    )
+
+    fun playBossEnrage() = playLayered(
+        durationSec = 0.96f,
+        echoMix = 0.38f,
+        cueKey = "boss_enrage",
+        duckBgm = true,
+        voices = listOf(
+            Voice(0.00f, 0.24f, 96f, 42f, Wave.SINE, 0.68f, attack = 0.004f, expSweep = true),
+            Voice(0.18f, 0.42f, 88f, 36f, Wave.SINE, 0.72f, attack = 0.004f, expSweep = true),
+            Voice(0.02f, 0.54f, 146.83f, 220f, Wave.SOFT_SAT_SAW, 0.34f, attack = 0.025f, pan = -0.22f),
+            Voice(0.10f, 0.58f, 233.08f, 220f, Wave.FM_BELL, 0.44f, fmRatio = 2.75f, fmDepth = 2.4f, pan = 0.22f),
+            Voice(0.18f, 0.44f, 900f, 240f, Wave.BITCRUSH_NOISE, 0.32f, cutoff = 0.28f)
+        )
+    )
+
+    fun playStatusImmune() = playLayered(
+        durationSec = 0.28f,
+        echoMix = 0.24f,
+        cueKey = "status_immune",
+        minGapMs = 80L,
+        voices = listOf(
+            Voice(0.00f, 0.20f, 1244.5f, 1240f, Wave.FM_BELL, 0.38f, fmRatio = 2.41f, fmDepth = 1.8f, pan = -0.18f, decayRate = 4.0f),
+            Voice(0.04f, 0.22f, 1864.6f, 1858f, Wave.FM_BELL, 0.32f, fmRatio = 3.0f, fmDepth = 1.4f, pan = 0.18f, decayRate = 4.2f)
+        )
+    )
 
     fun playEnemyHit(isSpecial: Boolean) {
         if (tryPlayRawAsset(if (isSpecial) "enemy_special" else "enemy_hit")) return
@@ -1251,24 +1359,72 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     )
 
     // =========================================================================
-    // 4. REAL-TIME STEREO MIXER + 4-MOOD DYNAMIC BGM SYNTHESIZER
+    // 4. REAL-TIME STEREO MIXER + 64-BEAT MULTI-VOICE DYNAMIC BGM SYNTHESIZER
     // =========================================================================
 
+    private class BgmDeckState {
+        var padPhase1: Double = 0.0
+        var padPhase2: Double = 0.0
+        var padPhase3: Double = 0.0
+        var leadPhase: Double = 0.0
+        var flutePhase: Double = 0.0
+        var harmPhase: Double = 0.0
+        var arpPhase: Double = 0.0
+        var subPhase: Double = 0.0
+        var lfsr: Int = 0xACE1
+        var hpState: Double = 0.0
+        var prevNoise: Double = 0.0
+    }
+
+    private class StereoBgmReverb {
+        private val tap1 = (0.023f * SAMPLE_RATE).toInt()
+        private val tap2 = (0.037f * SAMPLE_RATE).toInt()
+        private val bufL = FloatArray(tap2 + 4)
+        private val bufR = FloatArray(tap2 + 4)
+        private var idx = 0
+        private var lpL = 0f
+        private var lpR = 0f
+
+        fun process(inL: Float, inR: Float): Pair<Float, Float> {
+            val rIdx1 = (idx - tap1 + bufL.size) % bufL.size
+            val rIdx2 = (idx - tap2 + bufL.size) % bufL.size
+            val wetRawL = bufR[rIdx1] * 0.55f + bufL[rIdx2] * 0.35f
+            val wetRawR = bufL[rIdx1] * 0.55f + bufR[rIdx2] * 0.35f
+            lpL += 0.28f * (wetRawL - lpL)
+            lpR += 0.28f * (wetRawR - lpR)
+            bufL[idx] = (inL + lpL * 0.22f).coerceIn(-1.2f, 1.2f)
+            bufR[idx] = (inR + lpR * 0.22f).coerceIn(-1.2f, 1.2f)
+            idx = (idx + 1) % bufL.size
+            return (inL + lpL * 0.16f) to (inR + lpR * 0.16f)
+        }
+    }
+
     private var bgmGlobalFrame: Long = 0L
-    private var bgmPadPhase1: Double = 0.0
-    private var bgmPadPhase2: Double = 0.0
-    private var bgmSubPhase: Double = 0.0
+    private var activeDeck = BgmDeckState()
+    private var fadingDeck = BgmDeckState()
+    private val bgmReverb = StereoBgmReverb()
 
     internal fun activeSfxCount(): Int = activeVoices.size
 
     internal fun mixOneBlock(outInterleaved: FloatArray, frames: Int) {
+        val requested = pendingMoodRequest
+        if (requested != null && requested != targetMood) {
+            currentMood = targetMood
+            targetMood = requested
+            fadingDeck = activeDeck
+            activeDeck = BgmDeckState()
+            moodCrossfade = 0f
+            pendingMoodRequest = null
+        }
+
         val bgmGain = if (isBgmEnabled && !isMuted) bgmVolume * (if (focusDucked) 0.25f else 1f) else 0f
         val sfxGainMaster = if (!isMuted) sfxVolume * (if (focusDucked) 0.50f else 1f) else 0f
         val style = audioStyle
+        val tension = (if (combatTensionEnraged) 0.6f else 0f) + (if (combatTensionLowHp) 0.4f else 0f)
 
         // Smooth duck recovery (~400ms back to 1.0)
         val duckRecoveryPerFrame = 1f / (SAMPLE_RATE * 0.40f)
-        val crossfadeStepPerFrame = 1f / (SAMPLE_RATE * 0.35f)
+        val crossfadeStepPerFrame = 1f / (SAMPLE_RATE * 0.42f)
 
         for (f in 0 until frames) {
             if (duckLevel < 1f) {
@@ -1282,17 +1438,18 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             var mixR = 0f
 
             if (bgmGain > 0.001f) {
-                val (tL, tR) = synthBgmSample(targetMood, style, bgmGlobalFrame)
+                val (tL, tR) = synthBgmSample(targetMood, style, bgmGlobalFrame, activeDeck, tension)
                 val (bL, bR) = if (moodCrossfade < 0.999f) {
-                    val (cL, cR) = synthBgmSample(currentMood, style, bgmGlobalFrame)
+                    val (cL, cR) = synthBgmSample(currentMood, style, bgmGlobalFrame, fadingDeck, tension * 0.5f)
                     val m = moodCrossfade
                     (cL * (1f - m) + tL * m) to (cR * (1f - m) + tR * m)
                 } else {
                     tL to tR
                 }
+                val (revL, revR) = bgmReverb.process(bL, bR)
                 val effBgm = bgmGain * duckLevel
-                mixL += bL * effBgm
-                mixR += bR * effBgm
+                mixL += revL * effBgm
+                mixR += revR * effBgm
             }
             bgmGlobalFrame++
 
@@ -1339,45 +1496,137 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
 
     internal fun renderBgmBlock(mood: BgmMood, style: AudioStyle, frames: Int): FloatArray {
         val out = FloatArray(frames * 2)
+        val deck = BgmDeckState()
+        val rev = StereoBgmReverb()
         var frameIdx = 0L
         for (f in 0 until frames) {
-            val (l, r) = synthBgmSample(mood, style, frameIdx++)
+            val (rawL, rawR) = synthBgmSample(mood, style, frameIdx++, deck, 0f)
+            val (l, r) = rev.process(rawL, rawR)
             out[f * 2] = tanh(l.toDouble()).toFloat()
             out[f * 2 + 1] = tanh(r.toDouble()).toFloat()
         }
         return out
     }
 
+    // 64-beat A/A'/B/C Pentatonic Xianxia Motifs (D minor / F major pentatonic)
     private val titleMotif = floatArrayOf(
-        293.66f, 440.00f, 523.25f, 440.00f,
-        349.23f, 523.25f, 587.33f, 440.00f,
-        392.00f, 587.33f, 698.46f, 587.33f,
-        440.00f, 523.25f, 440.00f, 293.66f
+        // A (0..15)
+        293.66f, 440.00f, 523.25f, 440.00f,  349.23f, 523.25f, 587.33f, 440.00f,
+        392.00f, 587.33f, 698.46f, 587.33f,  440.00f, 523.25f, 440.00f, 293.66f,
+        // A' (16..31)
+        349.23f, 523.25f, 587.33f, 698.46f,  659.25f, 587.33f, 523.25f, 440.00f,
+        392.00f, 440.00f, 523.25f, 587.33f,  440.00f, 392.00f, 349.23f, 293.66f,
+        // B (32..47)
+        587.33f, 698.46f, 880.00f, 698.46f,  659.25f, 587.33f, 523.25f, 440.00f,
+        523.25f, 587.33f, 698.46f, 783.99f,  880.00f, 783.99f, 698.46f, 587.33f,
+        // C (48..63)
+        698.46f, 659.25f, 587.33f, 523.25f,  440.00f, 523.25f, 587.33f, 440.00f,
+        392.00f, 440.00f, 523.25f, 392.00f,  349.23f, 440.00f, 293.66f, 293.66f
     )
+    private val titleCounter = floatArrayOf(
+        // B-section lush flute counter-melody (64 beats, silent or harmonic in A/A', lyrical in B/C)
+        0f, 0f, 0f, 0f,  0f, 0f, 0f, 0f,  0f, 0f, 0f, 0f,  0f, 0f, 0f, 0f,
+        440.00f, 0f, 523.25f, 0f,  587.33f, 0f, 523.25f, 0f,  440.00f, 0f, 392.00f, 0f,  440.00f, 0f, 293.66f, 0f,
+        880.00f, 783.99f, 698.46f, 587.33f,  523.25f, 587.33f, 698.46f, 587.33f,
+        698.46f, 783.99f, 880.00f, 1046.50f,  880.00f, 783.99f, 698.46f, 587.33f,
+        523.25f, 587.33f, 698.46f, 587.33f,  523.25f, 440.00f, 392.00f, 440.00f,
+        523.25f, 440.00f, 392.00f, 349.23f,  440.00f, 523.25f, 587.33f, 440.00f
+    )
+
     private val exploreMotif = floatArrayOf(
-        392.00f, 440.00f, 523.25f, 587.33f,
-        659.25f, 587.33f, 523.25f, 440.00f,
-        392.00f, 523.25f, 587.33f, 783.99f,
-        659.25f, 587.33f, 440.00f, 392.00f
+        // A
+        392.00f, 440.00f, 523.25f, 587.33f,  659.25f, 587.33f, 523.25f, 440.00f,
+        392.00f, 523.25f, 587.33f, 783.99f,  659.25f, 587.33f, 440.00f, 392.00f,
+        // A'
+        440.00f, 523.25f, 659.25f, 587.33f,  523.25f, 440.00f, 392.00f, 329.63f,
+        392.00f, 440.00f, 523.25f, 659.25f,  783.99f, 659.25f, 587.33f, 523.25f,
+        // B
+        783.99f, 880.00f, 1046.50f, 880.00f, 783.99f, 659.25f, 587.33f, 523.25f,
+        659.25f, 783.99f, 880.00f, 783.99f,  659.25f, 587.33f, 523.25f, 440.00f,
+        // C
+        523.25f, 587.33f, 659.25f, 783.99f,  659.25f, 587.33f, 523.25f, 440.00f,
+        392.00f, 440.00f, 523.25f, 440.00f,  392.00f, 329.63f, 392.00f, 440.00f
     )
+    private val exploreCounter = floatArrayOf(
+        0f, 0f, 0f, 0f,  0f, 0f, 0f, 0f,  0f, 0f, 0f, 0f,  0f, 0f, 0f, 0f,
+        523.25f, 0f, 587.33f, 0f,  659.25f, 0f, 523.25f, 0f,  440.00f, 0f, 392.00f, 0f,  440.00f, 0f, 523.25f, 0f,
+        587.33f, 659.25f, 783.99f, 659.25f,  587.33f, 523.25f, 440.00f, 392.00f,
+        523.25f, 659.25f, 783.99f, 659.25f,  587.33f, 523.25f, 440.00f, 392.00f,
+        783.99f, 0f, 659.25f, 0f,  587.33f, 0f, 523.25f, 0f,
+        440.00f, 0f, 523.25f, 0f,  587.33f, 0f, 392.00f, 0f
+    )
+
     private val combatMotif = floatArrayOf(
-        293.66f, 293.66f, 440.00f, 392.00f,
-        349.23f, 440.00f, 523.25f, 440.00f,
-        587.33f, 523.25f, 440.00f, 349.23f,
-        392.00f, 440.00f, 523.25f, 587.33f
+        // A
+        293.66f, 293.66f, 440.00f, 392.00f,  349.23f, 440.00f, 523.25f, 440.00f,
+        587.33f, 523.25f, 440.00f, 349.23f,  392.00f, 440.00f, 523.25f, 587.33f,
+        // A'
+        293.66f, 349.23f, 440.00f, 523.25f,  587.33f, 523.25f, 440.00f, 392.00f,
+        349.23f, 392.00f, 440.00f, 523.25f,  440.00f, 392.00f, 349.23f, 293.66f,
+        // B
+        587.33f, 587.33f, 698.46f, 659.25f,  587.33f, 523.25f, 440.00f, 523.25f,
+        698.46f, 659.25f, 587.33f, 523.25f,  698.46f, 783.99f, 880.00f, 698.46f,
+        // C
+        587.33f, 523.25f, 440.00f, 392.00f,  349.23f, 440.00f, 523.25f, 587.33f,
+        659.25f, 587.33f, 523.25f, 440.00f,  392.00f, 440.00f, 349.23f, 293.66f
     )
+    private val combatCounter = floatArrayOf(
+        0f, 0f, 0f, 0f,  0f, 0f, 0f, 0f,  0f, 0f, 0f, 0f,  0f, 0f, 0f, 0f,
+        587.33f, 0f, 523.25f, 0f,  440.00f, 0f, 523.25f, 0f,  698.46f, 0f, 587.33f, 0f,  523.25f, 0f, 440.00f, 0f,
+        880.00f, 880.00f, 783.99f, 698.46f,  659.25f, 587.33f, 523.25f, 587.33f,
+        783.99f, 698.46f, 659.25f, 587.33f,  880.00f, 1046.50f, 1174.66f, 880.00f,
+        783.99f, 698.46f, 587.33f, 523.25f,  587.33f, 698.46f, 880.00f, 783.99f,
+        698.46f, 587.33f, 523.25f, 440.00f,  523.25f, 587.33f, 440.00f, 587.33f
+    )
+
     private val bossMotif = floatArrayOf(
-        293.66f, 349.23f, 440.00f, 587.33f,
-        523.25f, 587.33f, 698.46f, 587.33f,
-        659.25f, 587.33f, 523.25f, 440.00f,
-        349.23f, 440.00f, 587.33f, 880.00f
+        // A
+        293.66f, 349.23f, 440.00f, 587.33f,  523.25f, 587.33f, 698.46f, 587.33f,
+        659.25f, 587.33f, 523.25f, 440.00f,  349.23f, 440.00f, 587.33f, 880.00f,
+        // A'
+        880.00f, 783.99f, 698.46f, 587.33f,  659.25f, 587.33f, 523.25f, 440.00f,
+        392.00f, 440.00f, 523.25f, 587.33f,  698.46f, 587.33f, 440.00f, 349.23f,
+        // B
+        587.33f, 698.46f, 880.00f, 1046.50f, 880.00f, 783.99f, 698.46f, 659.25f,
+        698.46f, 880.00f, 1046.50f, 1174.66f, 1046.50f, 880.00f, 783.99f, 698.46f,
+        // C
+        659.25f, 698.46f, 880.00f, 783.99f,  698.46f, 659.25f, 587.33f, 523.25f,
+        440.00f, 523.25f, 587.33f, 698.46f,  880.00f, 698.46f, 587.33f, 440.00f
+    )
+    private val bossCounter = floatArrayOf(
+        440.00f, 0f, 523.25f, 0f,  698.46f, 0f, 587.33f, 0f,  523.25f, 0f, 440.00f, 0f,  587.33f, 0f, 698.46f, 0f,
+        587.33f, 523.25f, 440.00f, 392.00f,  440.00f, 523.25f, 587.33f, 698.46f,
+        880.00f, 783.99f, 698.46f, 659.25f,  587.33f, 523.25f, 440.00f, 523.25f,
+        1174.66f, 1046.50f, 880.00f, 783.99f,  1046.50f, 880.00f, 783.99f, 698.46f,
+        880.00f, 1046.50f, 1174.66f, 1318.51f, 1174.66f, 1046.50f, 880.00f, 783.99f,
+        783.99f, 698.46f, 659.25f, 587.33f,  523.25f, 587.33f, 698.46f, 783.99f,
+        880.00f, 783.99f, 698.46f, 587.33f,  523.25f, 440.00f, 587.33f, 440.00f
     )
 
-    private val titleBass = floatArrayOf(73.42f, 87.31f, 98.00f, 110.00f)
-    private val combatBass = floatArrayOf(73.42f, 73.42f, 87.31f, 98.00f)
-    private val bossBass = floatArrayOf(73.42f, 65.41f, 82.41f, 73.42f)
+    private val titleBass = floatArrayOf(
+        73.42f, 87.31f, 98.00f, 110.00f,  87.31f, 98.00f, 110.00f, 73.42f,
+        98.00f, 110.00f, 87.31f, 98.00f,  110.00f, 98.00f, 87.31f, 73.42f
+    )
+    private val exploreBass = floatArrayOf(
+        98.00f, 110.00f, 130.81f, 98.00f,  110.00f, 98.00f, 87.31f, 98.00f,
+        130.81f, 110.00f, 98.00f, 110.00f,  87.31f, 98.00f, 110.00f, 98.00f
+    )
+    private val combatBass = floatArrayOf(
+        73.42f, 73.42f, 87.31f, 98.00f,  73.42f, 87.31f, 98.00f, 73.42f,
+        98.00f, 87.31f, 110.00f, 98.00f,  87.31f, 98.00f, 110.00f, 73.42f
+    )
+    private val bossBass = floatArrayOf(
+        73.42f, 65.41f, 82.41f, 73.42f,  87.31f, 82.41f, 98.00f, 73.42f,
+        98.00f, 110.00f, 87.31f, 82.41f,  110.00f, 98.00f, 87.31f, 73.42f
+    )
 
-    private fun synthBgmSample(mood: BgmMood, style: AudioStyle, frame: Long): Pair<Float, Float> {
+    private fun synthBgmSample(
+        mood: BgmMood,
+        style: AudioStyle,
+        frame: Long,
+        deck: BgmDeckState,
+        tension: Float
+    ): Pair<Float, Float> {
         val beatDurSec = when (mood) {
             BgmMood.TITLE_PEACE -> 0.56f
             BgmMood.EXPLORE -> 0.42f
@@ -1396,63 +1645,203 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             BgmMood.COMBAT -> combatMotif
             BgmMood.BOSS_EPIC -> bossMotif
         }
+        val counterArr = when (mood) {
+            BgmMood.TITLE_PEACE -> titleCounter
+            BgmMood.EXPLORE -> exploreCounter
+            BgmMood.COMBAT -> combatCounter
+            BgmMood.BOSS_EPIC -> bossCounter
+        }
         val bassArr = when (mood) {
-            BgmMood.TITLE_PEACE, BgmMood.EXPLORE -> titleBass
+            BgmMood.TITLE_PEACE -> titleBass
+            BgmMood.EXPLORE -> exploreBass
             BgmMood.COMBAT -> combatBass
             BgmMood.BOSS_EPIC -> bossBass
         }
 
-        val bassF = bassArr[(beatIndex / 4) % bassArr.size].toDouble()
-        val noteF = motif[beatIndex % motif.size].toDouble()
+        val step64 = beatIndex % 64
+        val bassF = bassArr[(step64 / 4) % bassArr.size].toDouble()
+        val noteF = motif[step64].toDouble()
+        val counterF = counterArr[step64].toDouble()
 
-        bgmPadPhase1 = (bgmPadPhase1 + TWO_PI * bassF / SAMPLE_RATE) % TWO_PI
-        bgmPadPhase2 = (bgmPadPhase2 + TWO_PI * (bassF * 1.5) / SAMPLE_RATE) % TWO_PI
-        bgmSubPhase = (bgmSubPhase + TWO_PI * (bassF * 2.0) / SAMPLE_RATE) % TWO_PI
+        // Step continuous oscillators cleanly inside this deck (zero crossfade pitch bugs!)
+        deck.padPhase1 = (deck.padPhase1 + TWO_PI * bassF / SAMPLE_RATE) % TWO_PI
+        deck.padPhase2 = (deck.padPhase2 + TWO_PI * (bassF * 1.5) / SAMPLE_RATE) % TWO_PI
+        deck.padPhase3 = (deck.padPhase3 + TWO_PI * (bassF * 2.25) / SAMPLE_RATE) % TWO_PI
+        deck.subPhase = (deck.subPhase + TWO_PI * (bassF * 2.0) / SAMPLE_RATE) % TWO_PI
 
-        // Stereo pad drone (calibrated for audible -14 dBFS phone playback!)
-        val padL = (sin(bgmPadPhase1) * 0.60 + sin(bgmPadPhase2) * 0.28) * 0.17
-        val padR = (sin(bgmPadPhase1 + 0.35) * 0.60 + sin(bgmPadPhase2 - 0.25) * 0.28) * 0.17
+        // Advance LFSR noise generator for drums / flute breath
+        val nBit = ((deck.lfsr shr 0) xor (deck.lfsr shr 2) xor (deck.lfsr shr 3) xor (deck.lfsr shr 5)) and 1
+        deck.lfsr = (deck.lfsr shr 1) or (nBit shl 15)
+        val whiteNoise = if ((deck.lfsr and 1) == 1) 1.0 else -1.0
+        val hpNoise = whiteNoise - deck.prevNoise * 0.86
+        deck.prevNoise = whiteNoise
+        deck.hpState += 0.35 * (hpNoise - deck.hpState)
 
-        // Lead instrument (Xianxia Guzheng/Flute vs Retro 8-bit Square/Triangle)
-        val leadL: Double
-        val leadR: Double
+        // Dynamic tension 16th-note ostinato accent (for Boss Enrage / Low HP)
+        var tensionPulse = 0.0
+        if (tension > 0.05f && (mood == BgmMood.COMBAT || mood == BgmMood.BOSS_EPIC)) {
+            val subStep = (beatPos * 4f).toInt().coerceIn(0, 3)
+            val subPos = (beatPos * 4f) - subStep
+            val subMult = if (subStep % 2 == 0) 2.0 else 3.0
+            deck.arpPhase = (deck.arpPhase + TWO_PI * (bassF * subMult) / SAMPLE_RATE) % TWO_PI
+            val subEnv = exp(-subPos * 7.5)
+            tensionPulse = sin(deck.arpPhase) * subEnv * 0.14 * tension.toDouble()
+        }
+
         if (style == AudioStyle.RETRO_8BIT) {
-            val sqPhase = (noteF * tNote) % 1.0
-            val sq = if (sqPhase < 0.25) 1.0 else -1.0
-            val env = (1.0 - exp(-tNote * 120.0)) * exp(-tNote * 5.2) * fadeOut
-            val panOffset = if (beatIndex % 2 == 0) 0.18 else -0.18
-            val sig = sq * env * 0.20
-            leadL = sig * (1.0 - panOffset)
-            leadR = sig * (1.0 + panOffset)
-        } else {
-            val pluckEnv = (1.0 - exp(-tNote * 95.0)) * exp(-tNote * 3.8) * fadeOut
-            val ang = TWO_PI * noteF * tNote
-            val guzheng = (sin(ang) * 0.62 + sin(ang * 2.0) * 0.26 + sin(ang * 3.0) * 0.12) * pluckEnv * 0.26
-            // Gentle stereo width alternation per note
-            val pan = if (beatIndex % 2 == 0) 0.16 else -0.16
-            leadL = guzheng * (1.0 - pan)
-            leadR = guzheng * (1.0 + pan)
-        }
+            // Authentic 4-channel Chiptune: Triangle Bass + 25% Pulse 1 Lead + 50% Pulse 2 Harmony + LFSR Drum Kit
+            val triVal = 1.0 - 4.0 * abs(((deck.padPhase1 / TWO_PI) % 1.0) - 0.5)
+            val bassSig = triVal * 0.19
 
-        // Combat & Boss rhythmic war drums!
-        var drum = 0.0
-        if (mood == BgmMood.COMBAT || mood == BgmMood.BOSS_EPIC) {
-            val isKickBeat = (beatIndex % 2 == 0) || (mood == BgmMood.BOSS_EPIC && beatIndex % 4 == 3)
-            if (isKickBeat && tNote < 0.16) {
-                val kickEnv = exp(-tNote * 22.0)
-                val kickFreq = 52.0 + 78.0 * exp(-tNote * 34.0)
-                drum = sin(TWO_PI * kickFreq * tNote) * kickEnv * (if (mood == BgmMood.BOSS_EPIC) 0.30 else 0.22)
+            deck.leadPhase = (deck.leadPhase + noteF / SAMPLE_RATE) % 1.0
+            val p1 = if (deck.leadPhase < 0.25) 1.0 else -1.0
+            val p1Env = (1.0 - exp(-tNote * 130.0)) * exp(-tNote * 5.0) * fadeOut
+            val p1Sig = p1 * p1Env * 0.18
+
+            var p2SigL = 0.0
+            var p2SigR = 0.0
+            if (counterF > 1f) {
+                deck.flutePhase = (deck.flutePhase + counterF / SAMPLE_RATE) % 1.0
+                val p2 = if (deck.flutePhase < 0.50) 1.0 else -1.0
+                val p2Env = (1.0 - exp(-tNote * 45.0)) * exp(-tNote * 2.4) * fadeOut
+                p2SigL = p2 * p2Env * 0.085
+                p2SigR = p2 * p2Env * 0.115
+            } else {
+                // Subtle delayed fifth harmony on beat 0/2
+                deck.harmPhase = (deck.harmPhase + (noteF * 0.75) / SAMPLE_RATE) % 1.0
+                val h = if (deck.harmPhase < 0.50) 1.0 else -1.0
+                val hEnv = exp(-tNote * 7.0) * fadeOut
+                p2SigL = h * hEnv * 0.06
+                p2SigR = h * hEnv * 0.04
             }
+
+            var chipDrum = 0.0
+            if (mood == BgmMood.COMBAT || mood == BgmMood.BOSS_EPIC) {
+                val isKick = (step64 % 2 == 0) || (mood == BgmMood.BOSS_EPIC && step64 % 4 == 3)
+                if (isKick && tNote < 0.12) {
+                    chipDrum += sin(TWO_PI * (55.0 + 95.0 * exp(-tNote * 40.0)) * tNote) * exp(-tNote * 26.0) * 0.22
+                }
+                if (step64 % 4 == 2 && tNote < 0.09) {
+                    chipDrum += deck.hpState * exp(-tNote * 32.0) * 0.14
+                }
+                if (beatPos in 0.50f..0.62f) {
+                    chipDrum += deck.hpState * exp(-(beatPos - 0.50f) * 38.0) * 0.07
+                }
+            } else if (mood == BgmMood.EXPLORE && step64 % 2 == 1 && tNote < 0.05) {
+                chipDrum += deck.hpState * exp(-tNote * 48.0) * 0.04
+            }
+
+            val pan = if (step64 % 2 == 0) 0.18 else -0.18
+            val outL = bassSig + p1Sig * (1.0 - pan) + p2SigL + chipDrum + tensionPulse
+            val outR = bassSig + p1Sig * (1.0 + pan) + p2SigR + chipDrum + tensionPulse
+            return outL.toFloat() to outR.toFloat()
         }
 
-        return (padL + leadL + drum).toFloat() to (padR + leadR + drum).toFloat()
+        // === XIANXIA_HYBRID: Multi-Voice Stereo Orchestration ===
+        // 1. Warm Stereo Fifth + Ninth String Pad with gentle breathing LFO
+        val breathLfo = 0.90 + 0.10 * sin(bgmGlobalFrame * 0.00018)
+        val padL = (sin(deck.padPhase1) * 0.52 + sin(deck.padPhase2) * 0.28 + sin(deck.padPhase3) * 0.12) * 0.16 * breathLfo
+        val padR = (sin(deck.padPhase1 + 0.38) * 0.52 + sin(deck.padPhase2 - 0.28) * 0.28 + sin(deck.padPhase3 + 0.22) * 0.12) * 0.16 * breathLfo
+
+        // 2. Expressive Guzheng / Pipa Plucked Lead with subtle pitch vibrato
+        deck.leadPhase = (deck.leadPhase + TWO_PI * noteF / SAMPLE_RATE) % TWO_PI
+        val vib = sin(tNote * 34.0) * 0.005 * (1.0 - exp(-tNote * 8.0))
+        val ang = deck.leadPhase + vib * 10.0
+        val pluckEnv = (1.0 - exp(-tNote * 110.0)) * exp(-tNote * 3.9) * fadeOut
+        val guzheng = (sin(ang) * 0.58 + sin(ang * 2.0) * 0.26 + sin(ang * 3.0) * 0.11 + sin(ang * 4.0) * 0.05) * pluckEnv * 0.24
+        val leadPan = if (step64 % 2 == 0) 0.18 else -0.18
+        val leadL = guzheng * (1.0 - leadPan)
+        val leadR = guzheng * (1.0 + leadPan)
+
+        // 3. Dizi / Bamboo Flute B-Section Counter-Melody (with airy breath overtone)
+        var fluteL = 0.0
+        var fluteR = 0.0
+        if (counterF > 1f) {
+            deck.flutePhase = (deck.flutePhase + TWO_PI * counterF / SAMPLE_RATE) % TWO_PI
+            val fluteVib = sin(tNote * 31.0) * 0.012
+            val fEnv = (1.0 - exp(-tNote * 18.0)) * exp(-tNote * 1.45) * fadeOut
+            val fluteTone = (sin(deck.flutePhase + fluteVib * 6.0) * 0.74 + sin(deck.flutePhase * 2.0) * 0.18 + deck.hpState * 0.045) * fEnv * 0.15
+            fluteL = fluteTone * 1.18
+            fluteR = fluteTone * 0.82
+        }
+
+        // 4. Shimmering Pentatonic Chime / Guqin Harmonic on bar downbeats
+        var chimeL = 0.0
+        var chimeR = 0.0
+        if (step64 % 4 == 0) {
+            val chimeFreq = noteF * 2.0
+            deck.harmPhase = (deck.harmPhase + TWO_PI * chimeFreq / SAMPLE_RATE) % TWO_PI
+            val chimeEnv = (1.0 - exp(-tNote * 140.0)) * exp(-tNote * 5.2) * fadeOut
+            val chimeSig = (sin(deck.harmPhase) * 0.7 + sin(deck.harmPhase * 2.5) * 0.25) * chimeEnv * 0.095
+            chimeL = chimeSig * 0.78
+            chimeR = chimeSig * 1.22
+        }
+
+        // 5. Layered Percussion (Woodblock in Explore; Taiko + Rim + 16th Hat + Gong in Combat/Boss)
+        var drumL = 0.0
+        var drumR = 0.0
+        when (mood) {
+            BgmMood.EXPLORE -> {
+                if (step64 % 2 == 1 && tNote < 0.045) {
+                    val wood = sin(TWO_PI * 740.0 * tNote) * exp(-tNote * 62.0) * 0.07
+                    drumL += wood * 0.85
+                    drumR += wood * 1.15
+                }
+            }
+            BgmMood.COMBAT, BgmMood.BOSS_EPIC -> {
+                val isKickBeat = (step64 % 2 == 0) || (mood == BgmMood.BOSS_EPIC && step64 % 4 == 3)
+                if (isKickBeat && tNote < 0.18) {
+                    val kickEnv = exp(-tNote * 22.0)
+                    val kickFreq = 50.0 + 82.0 * exp(-tNote * 36.0)
+                    val k = sin(TWO_PI * kickFreq * tNote) * kickEnv * (if (mood == BgmMood.BOSS_EPIC) 0.28 else 0.20)
+                    drumL += k
+                    drumR += k
+                }
+                // Crisp rim/snare on backbeats
+                if (step64 % 4 == 2 && tNote < 0.10) {
+                    val rim = (deck.hpState * 0.65 + sin(TWO_PI * 210.0 * tNote) * 0.35) * exp(-tNote * 34.0) * 0.12
+                    drumL += rim * 1.12
+                    drumR += rim * 0.88
+                }
+                // Subtle 8th-note metallic hi-hat texture
+                if (beatPos in 0.50f..0.64f) {
+                    val ht = (beatPos - 0.50f) * beatDurSec.toDouble()
+                    val hat = deck.hpState * exp(-ht * 55.0) * (if (mood == BgmMood.BOSS_EPIC) 0.065 else 0.042)
+                    drumL += hat * 0.80
+                    drumR += hat * 1.20
+                }
+                // Ceremonial gong shimmer at start of B-section (step 32)
+                if (mood == BgmMood.BOSS_EPIC && step64 == 32 && tNote < 0.22) {
+                    val gong = (sin(TWO_PI * 146.83 * tNote) * 0.5 + sin(TWO_PI * 214.0 * tNote) * 0.3 + deck.hpState * 0.2) * exp(-tNote * 6.5) * 0.14
+                    drumL += gong
+                    drumR += gong
+                }
+            }
+            else -> {}
+        }
+
+        val outL = (padL + leadL + fluteL + chimeL + drumL + tensionPulse).toFloat()
+        val outR = (padR + leadR + fluteR + chimeR + drumR + tensionPulse).toFloat()
+        return outL to outR
     }
 
     // =========================================================================
     // 5. SYNTHESIS ENGINES: POLYPHONIC VOICE + JSFXR 8-BIT + OPTIONAL RAW LAYER
     // =========================================================================
 
-    internal enum class Wave { SINE, TRIANGLE, SQUARE, SAW, FM_BELL, LP_NOISE, BITCRUSH_NOISE }
+    internal enum class Wave {
+        SINE,
+        TRIANGLE,
+        SQUARE,
+        SAW,
+        FM_BELL,
+        LP_NOISE,
+        BITCRUSH_NOISE,
+        PLUCK_STRING,
+        BREATH_FLUTE,
+        BP_NOISE,
+        SOFT_SAT_SAW
+    }
 
     internal data class Voice(
         val startSec: Float,
@@ -1464,7 +1853,12 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         val attack: Float = 0.006f,
         val fmRatio: Float = 2.0f,
         val fmDepth: Float = 1.2f,
-        val cutoff: Float = 0.25f
+        val cutoff: Float = 0.25f,
+        val pan: Float = 0f,
+        val decayRate: Float = 3.4f,
+        val expSweep: Boolean = false,
+        val vibratoHz: Float = 0f,
+        val vibratoDepth: Float = 0f
     )
 
     internal data class JsfxrParams(
@@ -1595,9 +1989,9 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
 
             val raw = when (params.wave) {
                 Wave.SQUARE -> if ((phase % 1.0) < params.dutyCycle) 0.9f else -0.9f
-                Wave.SAW -> (((phase % 1.0) * 2.0) - 1.0).toFloat() * 0.9f
+                Wave.SAW, Wave.SOFT_SAT_SAW -> (((phase % 1.0) * 2.0) - 1.0).toFloat() * 0.9f
                 Wave.TRIANGLE -> 1f - 4f * abs((phase % 1.0).toFloat() - 0.5f)
-                Wave.BITCRUSH_NOISE, Wave.LP_NOISE -> {
+                Wave.BITCRUSH_NOISE, Wave.LP_NOISE, Wave.BP_NOISE -> {
                     if (i % 4 == 0) {
                         val bit = ((lfsr shr 0) xor (lfsr shr 2) xor (lfsr shr 3) xor (lfsr shr 5)) and 1
                         lfsr = (lfsr shr 1) or (bit shl 15)
@@ -1642,14 +2036,10 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         pan: Float = 0f,
         style: AudioStyle = AudioStyle.XIANXIA_HYBRID
     ): FloatArray {
-        val tailSec = if (echoMix > 0.01f) 0.24f else 0.03f
+        val tailSec = if (echoMix > 0.01f) 0.28f else 0.03f
         val totalFrames = ((durationSec + tailSec) * SAMPLE_RATE).toInt().coerceAtLeast(1024)
         val mixL = FloatArray(totalFrames)
         val mixR = FloatArray(totalFrames)
-
-        val panRad = ((pan.coerceIn(-1f, 1f) + 1f) * 0.25f) * PI
-        val baseGainL = cos(panRad).toFloat() * 1.28f
-        val baseGainR = sin(panRad).toFloat() * 1.28f
 
         for ((vIdx, v) in voices.withIndex()) {
             val startIdx = (v.startSec * SAMPLE_RATE).toInt().coerceAtLeast(0)
@@ -1661,27 +2051,44 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             var phase = 0.0
             var modPhase = 0.0
             var lpState = 0f
+            var hpState = 0f
+            var prevWhite = 0f
             var heldNoise = 0f
             var lfsr = (0xACE1 xor (v.startFreq.toInt() * 31)).coerceAtLeast(1)
 
-            // Subtle per-voice stereo spread for lush polyphony
-            val vSpread = if (vIdx % 2 == 0) 0.12f else -0.12f
-            val vGainL = (baseGainL * (1f - vSpread)).coerceAtLeast(0.2f)
-            val vGainR = (baseGainR * (1f + vSpread)).coerceAtLeast(0.2f)
+            // Combine global pan + explicit voice pan + gentle polyphonic spread
+            val vSpread = if (vIdx % 2 == 0) 0.09f else -0.09f
+            val effectivePan = (pan + v.pan + vSpread).coerceIn(-0.92f, 0.92f)
+            val vPanRad = ((effectivePan + 1f) * 0.25f) * PI
+            val vGainL = (cos(vPanRad) * 1.28).toFloat()
+            val vGainR = (sin(vPanRad) * 1.28).toFloat()
 
-            val effectiveWave = if (style == AudioStyle.RETRO_8BIT && v.wave == Wave.FM_BELL) {
+            val effectiveWave = if (style == AudioStyle.RETRO_8BIT &&
+                (v.wave == Wave.FM_BELL || v.wave == Wave.PLUCK_STRING || v.wave == Wave.BREATH_FLUTE)
+            ) {
                 Wave.SQUARE
             } else {
                 v.wave
             }
 
+            val sFreq = v.startFreq.coerceAtLeast(24f)
+            val eFreq = v.endFreq.coerceAtLeast(24f)
+
             for (idx in startIdx until endIdx) {
                 val localI = idx - startIdx
                 val t = localI.toFloat() / len
-                val curFreq = (v.startFreq + (v.endFreq - v.startFreq) * t) * pitchScale
+                val sweepF = if (v.expSweep) {
+                    (sFreq * Math.pow((eFreq / sFreq).toDouble(), t.toDouble())).toFloat()
+                } else {
+                    sFreq + (eFreq - sFreq) * t
+                }
+                val vibMod = if (v.vibratoHz > 0f && v.vibratoDepth > 0f) {
+                    1f + sin(TWO_PI * v.vibratoHz * (localI.toDouble() / SAMPLE_RATE)).toFloat() * v.vibratoDepth
+                } else 1f
+                val curFreq = sweepF * pitchScale * vibMod
 
                 val attEnv = if (localI < attackSamples) localI.toFloat() / attackSamples else 1f
-                val decEnv = exp((-t * 3.4f).toDouble()).toFloat()
+                val decEnv = exp((-t * v.decayRate).toDouble()).toFloat()
                 val env = attEnv * decEnv * (1f - (t * t * t * 0.22f))
 
                 val dtPhase = curFreq.toDouble() / SAMPLE_RATE
@@ -1692,10 +2099,30 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                     Wave.TRIANGLE -> 1f - 4f * abs((phase % 1.0).toFloat() - 0.5f)
                     Wave.SQUARE -> if ((phase % 1.0) < 0.42) 0.88f else -0.88f
                     Wave.SAW -> (((phase % 1.0) * 2.0) - 1.0).toFloat() * 0.88f
+                    Wave.SOFT_SAT_SAW -> {
+                        val s = (((phase % 1.0) * 2.0) - 1.0) * 1.5
+                        tanh(s).toFloat() * 0.86f
+                    }
                     Wave.FM_BELL -> {
                         modPhase += dtPhase * v.fmRatio
                         val modIndex = v.fmDepth * (1f - t * 0.65f)
                         sin(TWO_PI * phase + modIndex * sin(TWO_PI * modPhase)).toFloat()
+                    }
+                    Wave.PLUCK_STRING -> {
+                        // Brightness decays faster than body resonance, simulating plucked strings
+                        val bright = (1f - t).coerceAtLeast(0f)
+                        val h1 = sin(TWO_PI * phase).toFloat() * 0.62f
+                        val h2 = sin(TWO_PI * phase * 2.0).toFloat() * 0.26f * (0.3f + 0.7f * bright)
+                        val h3 = sin(TWO_PI * phase * 3.0).toFloat() * 0.14f * bright * bright
+                        h1 + h2 + h3
+                    }
+                    Wave.BREATH_FLUTE -> {
+                        val bit = ((lfsr shr 0) xor (lfsr shr 2) xor (lfsr shr 3) xor (lfsr shr 5)) and 1
+                        lfsr = (lfsr shr 1) or (bit shl 15)
+                        val white = if ((lfsr and 1) == 1) 1f else -1f
+                        lpState += 0.25f * (white - lpState)
+                        val pure = sin(TWO_PI * phase).toFloat() * 0.78f + sin(TWO_PI * phase * 2.0).toFloat() * 0.16f
+                        pure + lpState * 0.14f
                     }
                     Wave.LP_NOISE -> {
                         val bit = ((lfsr shr 0) xor (lfsr shr 2) xor (lfsr shr 3) xor (lfsr shr 5)) and 1
@@ -1704,8 +2131,16 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                         lpState += v.cutoff * (white - lpState)
                         lpState
                     }
+                    Wave.BP_NOISE -> {
+                        val bit = ((lfsr shr 0) xor (lfsr shr 2) xor (lfsr shr 3) xor (lfsr shr 5)) and 1
+                        lfsr = (lfsr shr 1) or (bit shl 15)
+                        val white = if ((lfsr and 1) == 1) 1f else -1f
+                        val hp = white - prevWhite * 0.85f
+                        prevWhite = white
+                        hpState += v.cutoff * (hp - hpState)
+                        hpState
+                    }
                     Wave.BITCRUSH_NOISE -> {
-                        // Retro 8-bit sample-and-hold quantized explosion noise!
                         val holdStep = (3 + (t * 8).toInt()).coerceAtLeast(2)
                         if (localI % holdStep == 0) {
                             val bit = ((lfsr shr 0) xor (lfsr shr 2) xor (lfsr shr 3) xor (lfsr shr 5)) and 1
@@ -1724,19 +2159,28 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             }
         }
 
-        // Cross-stereo ping-pong shimmer echo!
+        // 3-tap LP-damped spatial stereo room reverb (warm natural tail without harsh ringing)
         if (echoMix > 0.01f) {
-            val tap1 = (0.088f * SAMPLE_RATE).toInt()
-            val tap2 = (0.172f * SAMPLE_RATE).toInt()
+            val tap1 = (0.047f * SAMPLE_RATE).toInt()
+            val tap2 = (0.097f * SAMPLE_RATE).toInt()
+            val tap3 = (0.167f * SAMPLE_RATE).toInt()
+            var wetLpL = 0f
+            var wetLpR = 0f
             for (i in tap1 until totalFrames) {
-                var fbL = mixR[i - tap1] * echoMix
-                var fbR = mixL[i - tap1] * echoMix
+                var rawL = mixR[i - tap1] * (echoMix * 0.72f)
+                var rawR = mixL[i - tap1] * (echoMix * 0.72f)
                 if (i >= tap2) {
-                    fbL += mixL[i - tap2] * (echoMix * 0.45f)
-                    fbR += mixR[i - tap2] * (echoMix * 0.45f)
+                    rawL += mixL[i - tap2] * (echoMix * 0.48f)
+                    rawR += mixR[i - tap2] * (echoMix * 0.48f)
                 }
-                mixL[i] += fbL
-                mixR[i] += fbR
+                if (i >= tap3) {
+                    rawL += mixR[i - tap3] * (echoMix * 0.28f)
+                    rawR += mixL[i - tap3] * (echoMix * 0.28f)
+                }
+                wetLpL += 0.34f * (rawL - wetLpL)
+                wetLpR += 0.34f * (rawR - wetLpR)
+                mixL[i] += wetLpL
+                mixR[i] += wetLpR
             }
         }
 

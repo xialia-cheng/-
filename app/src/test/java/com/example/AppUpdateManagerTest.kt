@@ -17,6 +17,8 @@ class AppUpdateManagerTest {
         assertTrue(AppUpdateManager.isNewerVersion("v9.0", "8.0"))
         assertTrue(AppUpdateManager.isNewerVersion("10.0", "9.9"))
         assertTrue(AppUpdateManager.isNewerVersion("8.1", "8.0"))
+        assertTrue(AppUpdateManager.isNewerVersion("v9.1", "9.0"))
+        assertFalse(AppUpdateManager.isNewerVersion("v9.0", "9.0"))
         assertFalse(AppUpdateManager.isNewerVersion("v8.0", "8.0"))
         assertFalse(AppUpdateManager.isNewerVersion("7.9", "8.0"))
     }

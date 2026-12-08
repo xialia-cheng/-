@@ -27,11 +27,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -49,8 +51,8 @@ import com.example.model.SpiritRing
 import com.example.ui.theme.*
 
 /**
- * Refined Xianxia Twilight Glass-Card frame with smooth rounded corners,
- * subtle vertical luminous depth gradient, top specular sheen, and crisp gradient border.
+ * High-contrast Xianxia Twilight Glass-Card frame with crisp gradient border
+ * and deepened obsidian inner backdrop for WCAG AA+ readability.
  */
 fun Modifier.pixelFrame(
     backgroundColor: Color = DungeonStoneDark,
@@ -58,26 +60,25 @@ fun Modifier.pixelFrame(
     cornerRadius: Dp = 12.dp
 ): Modifier {
     val shape = RoundedCornerShape(cornerRadius)
-    val topBg = lerp(backgroundColor, Color(0xFF394B87), 0.14f)
-    val botBg = lerp(backgroundColor, Color(0xFF0A0E1F), 0.22f)
+    val topBg = lerp(backgroundColor, Color(0xFF283666), 0.14f)
+    val botBg = lerp(backgroundColor, DungeonAbyss, 0.34f)
     val borderBrush = Brush.verticalGradient(
         colors = listOf(
-            borderColor.copy(alpha = 0.92f),
-            borderColor.copy(alpha = 0.42f)
+            borderColor.copy(alpha = 0.96f),
+            borderColor.copy(alpha = 0.56f)
         )
     )
     return this
         .clip(shape)
         .background(Brush.verticalGradient(listOf(topBg, botBg)), shape)
-        .border(width = 1.2.dp, brush = borderBrush, shape = shape)
+        .border(width = 1.3.dp, brush = borderBrush, shape = shape)
         .drawBehind {
             val r = cornerRadius.toPx()
-            // Subtle top glass edge highlight
             drawLine(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color.White.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.24f),
                         Color.Transparent
                     )
                 ),
@@ -118,10 +119,11 @@ fun PixelButton(
     testTag: String? = null
 ) {
     val shape = RoundedCornerShape(10.dp)
-    val bgTop = if (enabled) lerp(containerColor, Color.White, 0.14f) else DungeonStoneMid.copy(alpha = 0.65f)
-    val bgBot = if (enabled) lerp(containerColor, Color.Black, 0.20f) else DungeonStoneDark.copy(alpha = 0.65f)
-    val bd = if (enabled) borderColor else DungeonBorderDim.copy(alpha = 0.55f)
-    val fg = if (enabled) contentColor else ParchmentMuted.copy(alpha = 0.7f)
+    val bgTop = if (enabled) lerp(containerColor, Color.White, 0.08f) else Color(0xFF151C36)
+    val bgBot = if (enabled) lerp(containerColor, Color.Black, 0.28f) else Color(0xFF0B1024)
+    val bd = if (enabled) borderColor else DungeonBorderDim.copy(alpha = 0.60f)
+    val fg = if (enabled) contentColor else ParchmentMuted.copy(alpha = 0.78f)
+    val textShadow = Shadow(color = Color(0xE0040712), offset = Offset(1f, 1.5f), blurRadius = 2f)
 
     val baseMod = modifier
         .defaultMinSize(minHeight = 48.dp)
@@ -129,8 +131,8 @@ fun PixelButton(
         .clip(shape)
         .background(Brush.verticalGradient(listOf(bgTop, bgBot)), shape)
         .border(
-            width = 1.2.dp,
-            brush = Brush.verticalGradient(listOf(bd, bd.copy(alpha = 0.45f))),
+            width = 1.3.dp,
+            brush = Brush.verticalGradient(listOf(bd, bd.copy(alpha = 0.55f))),
             shape = shape
         )
         .clickable(enabled = enabled, onClick = onClick)
@@ -156,7 +158,7 @@ fun PixelButton(
             Text(
                 text = text,
                 color = fg,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.merge(TextStyle(shadow = textShadow)),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -165,9 +167,12 @@ fun PixelButton(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = fg.copy(alpha = 0.82f),
-                fontSize = 10.sp,
-                fontFamily = PixelMonoFont,
+                color = fg.copy(alpha = 0.90f),
+                style = TextStyle(
+                    fontSize = 10.sp,
+                    fontFamily = PixelMonoFont,
+                    shadow = textShadow
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -278,10 +283,10 @@ fun HeroLiveStatusHud(
     Column(
         modifier = modifier
             .clip(cardShape)
-            .background(Color(0xD80D1329))
+            .background(Color(0xE80A0F24))
             .border(
                 width = 1.dp,
-                color = if (shatterBuffTurns > 0) RingCrimson.copy(alpha = 0.9f) else DungeonGold.copy(alpha = 0.58f),
+                color = if (shatterBuffTurns > 0) RingCrimson.copy(alpha = 0.92f) else DungeonGold.copy(alpha = 0.65f),
                 shape = cardShape
             )
             .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 7.dp),
@@ -305,7 +310,7 @@ fun HeroLiveStatusHud(
             )
             Text(
                 text = "Lv.${player.level}",
-                color = if (player.isLevelLocked) DangerRed else ParchmentWhite,
+                color = if (player.isLevelLocked) DangerRedBright else ParchmentWhite,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = PixelMonoFont
@@ -313,8 +318,8 @@ fun HeroLiveStatusHud(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(player.difficulty.accentColor.copy(alpha = 0.22f))
-                    .border(1.dp, player.difficulty.accentColor.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
+                    .background(lerp(DungeonAbyss, player.difficulty.accentColor, 0.24f))
+                    .border(1.dp, player.difficulty.accentColor.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 4.dp, vertical = 1.dp)
             ) {
                 Text(
@@ -334,7 +339,7 @@ fun HeroLiveStatusHud(
         ) {
             Text(
                 text = if (player.shield > 0) "HP ${player.hp}/${stats.maxHp}(+${player.shield})" else "HP ${player.hp}/${stats.maxHp}",
-                color = if (player.hp < stats.maxHp * 0.30f) DangerRed else HpGreen,
+                color = if (player.hp < stats.maxHp * 0.30f) DangerRedBright else HpGreen,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = PixelMonoFont,
@@ -367,7 +372,7 @@ fun HeroLiveStatusHud(
             } else if (player.backlashPenaltyPct > 0f) {
                 Text(
                     text = "反噬-${(player.backlashPenaltyPct * 100).toInt()}%",
-                    color = DangerRed,
+                    color = DangerRedBright,
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = PixelMonoFont
@@ -487,6 +492,8 @@ fun PixelSegmentedBar(
     val barShape = RoundedCornerShape(6.dp)
     val highlightFill = lerp(fillColor, Color.White, 0.35f)
 
+    val isLowVital = max > 0 && targetFrac < 0.25f && (fillColor == HpGreen || fillColor == HpCrimson)
+
     Column(modifier = modifier) {
         if (label != null) {
             Row(
@@ -496,7 +503,7 @@ fun PixelSegmentedBar(
             ) {
                 Text(
                     text = label,
-                    color = ParchmentMuted,
+                    color = ParchmentSecondary,
                     fontSize = 10.sp,
                     fontFamily = PixelMonoFont,
                     fontWeight = FontWeight.Bold,
@@ -507,7 +514,7 @@ fun PixelSegmentedBar(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = if (shieldValue > 0) "$current/$max (+$shieldValue)" else "$current/$max",
-                    color = ParchmentWhite,
+                    color = if (isLowVital) DangerRedBright else ParchmentWhite,
                     fontSize = 10.sp,
                     fontFamily = PixelMonoFont,
                     fontWeight = FontWeight.Bold
@@ -521,8 +528,12 @@ fun PixelSegmentedBar(
                 .fillMaxWidth()
                 .height(height)
                 .clip(barShape)
-                .background(Color(0xFF0B1022))
-                .border(1.dp, DungeonBorderDim.copy(alpha = 0.65f), barShape)
+                .background(Color(0xFF070B19))
+                .border(
+                    width = if (isLowVital) 1.3.dp else 1.dp,
+                    color = if (isLowVital) DangerRedBright.copy(alpha = 0.88f) else DungeonBorderDim.copy(alpha = 0.72f),
+                    shape = barShape
+                )
                 .padding(1.5.dp)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -556,7 +567,7 @@ fun PixelSegmentedBar(
                 for (i in 1 until segments) {
                     val x = i * step
                     drawLine(
-                        color = Color(0x38090D1C),
+                        color = Color(0x40050814),
                         start = Offset(x, 0f),
                         end = Offset(x, size.height),
                         strokeWidth = 1.dp.toPx()
@@ -581,15 +592,15 @@ fun StatMetricChip(
     Row(
         modifier = modifier
             .clip(shape)
-            .background(Color(0xFF10162D))
-            .border(1.dp, DungeonBorderDim.copy(alpha = 0.55f), shape)
+            .background(Color(0xFF0C1228))
+            .border(1.dp, DungeonBorderDim.copy(alpha = 0.65f), shape)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            color = ParchmentMuted,
+            color = ParchmentSecondary,
             fontSize = 10.sp,
             fontFamily = PixelMonoFont
         )
@@ -612,8 +623,8 @@ fun ElementTag(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(element.color.copy(alpha = 0.22f))
-            .border(1.dp, element.color.copy(alpha = 0.85f), shape)
+            .background(lerp(DungeonAbyss, element.color, 0.22f))
+            .border(1.dp, element.color.copy(alpha = 0.88f), shape)
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(
@@ -635,12 +646,12 @@ fun RingTierTag(
     val shape = RoundedCornerShape(6.dp)
     val label = formatYears(years)
     val borderCol = if (tier == RingTier.TEN_THOUSAND_YEAR) tier.edgeColor else tier.primaryColor
-    val bgCol = if (tier == RingTier.TEN_THOUSAND_YEAR) Color(0xFF131024) else tier.primaryColor.copy(alpha = 0.20f)
+    val bgCol = if (tier == RingTier.TEN_THOUSAND_YEAR) Color(0xFF100D22) else lerp(DungeonAbyss, tier.primaryColor, 0.20f)
     Box(
         modifier = modifier
             .clip(shape)
             .background(bgCol)
-            .border(1.dp, borderCol.copy(alpha = 0.88f), shape)
+            .border(1.dp, borderCol.copy(alpha = 0.90f), shape)
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(
@@ -687,7 +698,7 @@ fun SaveCodeDialog(
                 Text(
                     text = "纯单机本地自动保存。可复制下方存档码备份，或粘贴存档码恢复进度：",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ParchmentMuted
+                    color = ParchmentSecondary
                 )
                 Box(
                     modifier = Modifier

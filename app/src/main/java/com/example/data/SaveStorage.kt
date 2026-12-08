@@ -134,16 +134,30 @@ class SaveStorage(context: Context) {
         put("startingGoldLv", t.startingGoldLv)
         put("gearResonanceLv", t.gearResonanceLv)
         put("critMasteryLv", t.critMasteryLv)
+        put("elemAffinityLv", t.elemAffinityLv)
+        put("armorBreakLv", t.armorBreakLv)
+        put("soulPoolLv", t.soulPoolLv)
+        put("spiritCostCtrlLv", t.spiritCostCtrlLv)
+        put("ironBodyLv", t.ironBodyLv)
+        put("agilityStepLv", t.agilityStepLv)
+        put("fortuneHunterLv", t.fortuneHunterLv)
     }
 
     private fun decodeTalents(j: JSONObject): ReincarnationTalents = ReincarnationTalents(
-        divinityPoints = j.optInt("divinityPoints", 0),
-        totalGodAscensions = j.optInt("totalGodAscensions", 0),
-        innateBoostLv = j.optInt("innateBoostLv", 0),
-        safeLimitLv = j.optInt("safeLimitLv", 0),
-        startingGoldLv = j.optInt("startingGoldLv", 0),
-        gearResonanceLv = j.optInt("gearResonanceLv", 0),
-        critMasteryLv = j.optInt("critMasteryLv", 0)
+        divinityPoints = j.optInt("divinityPoints", 0).coerceAtLeast(0),
+        totalGodAscensions = j.optInt("totalGodAscensions", 0).coerceAtLeast(0),
+        innateBoostLv = j.optInt("innateBoostLv", 0).coerceIn(0, 3),
+        safeLimitLv = j.optInt("safeLimitLv", 0).coerceIn(0, 5),
+        startingGoldLv = j.optInt("startingGoldLv", 0).coerceIn(0, 5),
+        gearResonanceLv = j.optInt("gearResonanceLv", 0).coerceIn(0, 5),
+        critMasteryLv = j.optInt("critMasteryLv", 0).coerceIn(0, 5),
+        elemAffinityLv = j.optInt("elemAffinityLv", 0).coerceIn(0, 5),
+        armorBreakLv = j.optInt("armorBreakLv", 0).coerceIn(0, 5),
+        soulPoolLv = j.optInt("soulPoolLv", 0).coerceIn(0, 5),
+        spiritCostCtrlLv = j.optInt("spiritCostCtrlLv", 0).coerceIn(0, 4),
+        ironBodyLv = j.optInt("ironBodyLv", 0).coerceIn(0, 5),
+        agilityStepLv = j.optInt("agilityStepLv", 0).coerceIn(0, 5),
+        fortuneHunterLv = j.optInt("fortuneHunterLv", 0).coerceIn(0, 5)
     )
 
     private fun encodeSkill(s: SpiritSkill): JSONObject = JSONObject().apply {

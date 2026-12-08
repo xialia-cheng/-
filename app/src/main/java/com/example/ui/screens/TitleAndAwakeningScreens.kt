@@ -29,6 +29,7 @@ import com.example.data.GameData
 import com.example.model.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
+import com.example.ui.vfx.PixelSoulAndBoneArt
 import com.example.ui.vfx.SerratedGearShowcaseCanvas
 
 @Composable
@@ -48,13 +49,18 @@ fun TitleScreen(
     onOpenReincarnation: () -> Unit,
     onOpenSaveDialog: () -> Unit
 ) {
-    // Clean 3-ring Douluo showcase (5000yr Purple + 10000yr matte-ink Black + 5566yr Purple) encircling the hero
-    val demoRings = remember {
-        listOf(
-            SpiritRing("d1", 0, 5000, ElementType.THUNDER, null, "千年", GameData.generateSkillForElement(ElementType.THUNDER, 5000, 0)),
-            SpiritRing("d2", 1, 10000, ElementType.DARK, null, "万年", GameData.generateSkillForElement(ElementType.DARK, 10000, 1)),
-            SpiritRing("d3", 2, 5566, ElementType.THUNDER, null, "千年", GameData.generateSkillForElement(ElementType.THUNDER, 5566, 2))
-        )
+    // Showcase distinct proportional ring tiers & craftsmanship (100y -> 100k, togglable 1M God Ring!)
+    var showMillionTier by remember { mutableStateOf(false) }
+    val demoRings = remember(showMillionTier) {
+        buildList {
+            add(SpiritRing("d1", 0, 400, ElementType.GRASS, null, "百年", GameData.generateSkillForElement(ElementType.GRASS, 400, 0)))
+            add(SpiritRing("d2", 1, 5000, ElementType.THUNDER, null, "千年", GameData.generateSkillForElement(ElementType.THUNDER, 5000, 1)))
+            add(SpiritRing("d3", 2, 30000, ElementType.DARK, null, "万年", GameData.generateSkillForElement(ElementType.DARK, 30000, 2)))
+            add(SpiritRing("d4", 3, 120000, ElementType.FIRE, null, "十万年", GameData.generateSkillForElement(ElementType.FIRE, 120000, 3)))
+            if (showMillionTier) {
+                add(SpiritRing("d5", 4, 1000000, ElementType.LIGHT, null, "百万年", GameData.generateSkillForElement(ElementType.LIGHT, 1000000, 4)))
+            }
+        }
     }
     var previewAuditionIdx by remember { mutableIntStateOf(0) }
     val auditionTiers = remember {
@@ -158,14 +164,14 @@ fun TitleScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "锯齿符文魂环 · 专属环鸣音效 · 纯单机肉鸽地牢",
-                    color = ParchmentMuted,
+                    color = ParchmentSecondary,
                     fontSize = 11.sp,
                     fontFamily = PixelMonoFont,
                     textAlign = TextAlign.Center
                 )
             }
 
-            // Centerpiece Live High-FPS Clean Serrated Rune Spirit Ring Showcase encircling the hero
+            // Centerpiece Live High-FPS Tier-Scaled Serrated Rune Spirit Ring Showcase
             val showcaseShape = RoundedCornerShape(16.dp)
             Box(
                 modifier = Modifier
@@ -194,15 +200,37 @@ fun TitleScreen(
                     showFlankSatellites = false,
                     heroElement = ElementType.THUNDER,
                     heroSpriteKey = "thunder",
-                    isHeroEvolved = false
+                    isHeroEvolved = showMillionTier,
+                    heroSoulId = "blue_lightning_dragon"
                 )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xC80A0F24))
+                        .border(1.dp, if (showMillionTier) RingDivineGold else DungeonBorderDim, RoundedCornerShape(999.dp))
+                        .clickable {
+                            showMillionTier = !showMillionTier
+                            onPreviewRingSound(if (showMillionTier) RingTier.MILLION_YEAR else RingTier.HUNDRED_THOUSAND_YEAR)
+                        }
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = if (showMillionTier) "✦ 已显化百万年神环" else "显化百万年神环",
+                        color = if (showMillionTier) RingDivineGlow else ParchmentSecondary,
+                        fontSize = 9.sp,
+                        fontFamily = PixelMonoFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 10.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xB80E142B))
-                        .border(1.dp, DungeonGold.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                        .background(Color(0xC80A0F24))
+                        .border(1.dp, DungeonGold.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -242,7 +270,7 @@ fun TitleScreen(
                 }
                 PixelButton(
                     text = "武魂觉醒 · 开启新旅途",
-                    subtitle = "10大属性武魂 · 随机先天魂力",
+                    subtitle = "10大经典武魂 · 先天魂力觉醒",
                     leadingIcon = Icons.Default.AutoAwesome,
                     onClick = onNewAwakening,
                     modifier = Modifier.fillMaxWidth(),
@@ -324,6 +352,7 @@ fun AwakeningScreen(
     BackHandler(onBack = onBack)
     var selectedSoulId by remember { mutableStateOf(GameData.martialSouls.first().id) }
     var selectedDifficulty by remember { mutableStateOf(GameDifficulty.NORMAL) }
+    var previewEvolved by remember { mutableStateOf(false) }
     val selectedSoul = remember(selectedSoulId) { GameData.soulById(selectedSoulId) }
 
     Column(
@@ -348,56 +377,72 @@ fun AwakeningScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("觉醒殿 · 选择初始武魂", style = MaterialTheme.typography.titleLarge, color = DungeonGoldBright)
                 Text(
-                    "开局随机先天魂力 ${(7 + talents.innateBoostLv).coerceAtMost(10)}~10 级，附带本源锯齿魂环",
+                    "10 大斗罗经典武魂 · 先天 ${(6 + talents.innateBoostLv).coerceAtMost(10)}~10 级开局",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ParchmentMuted
+                    color = ParchmentSecondary
                 )
             }
         }
 
         Spacer(Modifier.height(10.dp))
 
-        // Selected Soul Detail Preview with structured Stat Grid Chips
+        // Selected Soul Detail Preview with live MartialSoulPixelShowcase + Evolved toggle
         PixelPanel(
-            borderColor = selectedSoul.element.color,
+            borderColor = if (previewEvolved) RingDivineGold else selectedSoul.element.color,
             backgroundColor = DungeonStoneMid,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    ElementTag(selectedSoul.element)
-                    Text(
-                        text = "${selectedSoul.name} → ${selectedSoul.evolvedName}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ParchmentWhite
-                    )
-                }
-                Box(
+                PixelSoulAndBoneArt.MartialSoulPixelShowcase(
+                    soulId = selectedSoul.id,
+                    isEvolved = previewEvolved,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(DungeonGold.copy(alpha = 0.16f))
-                        .border(1.dp, DungeonGold.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = selectedSoul.form.displayName,
-                        color = DungeonGoldBright,
-                        fontSize = 10.sp,
-                        fontFamily = PixelMonoFont,
-                        fontWeight = FontWeight.Bold
-                    )
+                        .size(66.dp)
+                        .clickable { previewEvolved = !previewEvolved }
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            ElementTag(selectedSoul.element)
+                            Text(
+                                text = if (previewEvolved) selectedSoul.evolvedName else selectedSoul.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (previewEvolved) RingDivineGlow else ParchmentWhite
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (previewEvolved) Color(0xFF3D2E10) else DungeonGold.copy(alpha = 0.16f))
+                                .border(1.dp, if (previewEvolved) RingDivineGold else DungeonGold.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                .clickable { previewEvolved = !previewEvolved }
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (previewEvolved) "进化态 ✦" else "${selectedSoul.form.displayName} (点看进化)",
+                                color = if (previewEvolved) RingDivineGlow else DungeonGoldBright,
+                                fontSize = 9.sp,
+                                fontFamily = PixelMonoFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(selectedSoul.description, style = MaterialTheme.typography.bodyMedium, color = ParchmentSecondary, maxLines = 2)
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(selectedSoul.description, style = MaterialTheme.typography.bodyMedium, color = ParchmentWhite)
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatMetricChip("生命", "${selectedSoul.baseHp}", HpGreen, Modifier.weight(1f))
@@ -463,7 +508,7 @@ fun AwakeningScreen(
                         )
                         Text(
                             text = "神格×${diff.divinityMult}",
-                            color = if (isSel) DungeonGoldBright else ParchmentMuted,
+                            color = if (isSel) DungeonGoldBright else ParchmentSecondary,
                             fontSize = 9.sp,
                             fontFamily = PixelMonoFont,
                             maxLines = 1
@@ -474,7 +519,7 @@ fun AwakeningScreen(
             Spacer(Modifier.height(5.dp))
             Text(
                 text = selectedDifficulty.description,
-                color = ParchmentMuted,
+                color = ParchmentSecondary,
                 fontSize = 10.sp,
                 fontFamily = PixelMonoFont
             )
@@ -482,7 +527,7 @@ fun AwakeningScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // List of all 10 Martial Souls (tapping plays each element's unique chime!)
+        // List of all 10 Martial Souls with 38dp Pixel Showcase Icons
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -501,10 +546,16 @@ fun AwakeningScreen(
                             selectedSoulId = soul.id
                             onPreviewSoul(soul.element)
                         }
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    PixelSoulAndBoneArt.MartialSoulPixelShowcase(
+                        soulId = soul.id,
+                        isEvolved = false,
+                        modifier = Modifier.size(38.dp),
+                        showFrame = false
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -518,7 +569,7 @@ fun AwakeningScreen(
                             )
                             Text(
                                 text = "[${soul.form.badge}]",
-                                color = ParchmentMuted,
+                                color = ParchmentSecondary,
                                 fontSize = 10.sp,
                                 fontFamily = PixelMonoFont
                             )
@@ -527,13 +578,13 @@ fun AwakeningScreen(
                         Text(
                             text = soul.title,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = ParchmentMuted
+                            color = ParchmentSecondary
                         )
                         if (soul.signatureArtName.isNotBlank()) {
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = "特质:${soul.passiveTraitName} · 秘技:【${soul.signatureArtName}】",
-                                color = if (soul.canShatterRings) RingCrimsonGlow else soul.element.color,
+                                color = if (soul.canShatterRings) RingCrimsonGlow else soul.element.glowColor,
                                 fontSize = 10.sp,
                                 fontFamily = PixelMonoFont,
                                 fontWeight = FontWeight.Bold
@@ -573,14 +624,38 @@ fun ReincarnationScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    data class TalentItem(val key: String, val title: String, val level: Int, val maxLv: Int, val desc: String)
-    val entries = listOf(
-        TalentItem("innate", "先天满魂力血脉", talents.innateBoostLv, 3, "开局先天魂力下限 +1 级（消耗3神格点）"),
-        TalentItem("limit", "神体淬炼", talents.safeLimitLv, 5, "魂环安全吸收年限上限永久 +15%（消耗3神格点）"),
-        TalentItem("gear", "锯齿符文共鸣", talents.gearResonanceLv, 5, "全体锯齿魂环主动技威力 +8%（消耗3神格点）"),
-        TalentItem("crit", "修罗暴击法则", talents.critMasteryLv, 5, "暴击率 +4%，暴击倍率 +10%（消耗3神格点）"),
-        TalentItem("gold", "七宝琉璃商脉", talents.startingGoldLv, 5, "开局初始金魂币 +120（消耗3神格点）")
+    data class TalentItem(
+        val key: String,
+        val category: String,
+        val title: String,
+        val level: Int,
+        val maxLv: Int,
+        val accent: Color,
+        val desc: String
     )
+    val categories = remember { listOf("全部", "攻伐战魂", "玄天绝学", "机缘造化") }
+    var selectedCategory by remember { mutableStateOf("全部") }
+
+    val allEntries = listOf(
+        // Path 1: 攻伐战魂 (Offensive Martial Path)
+        TalentItem("gear", "攻伐战魂", "锯齿符文共鸣", talents.gearResonanceLv, 5, RingPurpleGlow, "全体锯齿魂环主动技威力 +6%/级"),
+        TalentItem("crit", "攻伐战魂", "修罗暴击法则", talents.critMasteryLv, 5, DangerRedBright, "暴击率 +3.5%、暴击伤害 +8%/级"),
+        TalentItem("elem", "攻伐战魂", "本源元素亲和", talents.elemAffinityLv, 5, ElemFire, "同属性魂技共鸣 +4%、灼烧/剧毒DoT +6%/级"),
+        TalentItem("armor", "攻伐战魂", "破盾穿甲专精", talents.armorBreakLv, 5, ElemMetal, "全攻击额外无视防御 +3%、破盾伤害 +10%/级"),
+        // Path 2: 玄天绝学 (Mystic Heaven Arts)
+        TalentItem("soul_pool", "玄天绝学", "玄天魂海吐纳", talents.soulPoolLv, 5, MpAzure, "最大魂力上限 +6%、普攻回蓝额外 +1.5%上限/级"),
+        TalentItem("cost_ctrl", "玄天绝学", "魂技凝练节流", talents.spiritCostCtrlLv, 4, ElemIce, "所有魂环/本命/绝技消耗 -4%/级（上限-16%）"),
+        TalentItem("iron_body", "玄天绝学", "泰坦玄铁锻体", talents.ironBodyLv, 5, HpGreen, "最大生命 +6%、防御 +5%、开战护盾 +3%生命/级"),
+        TalentItem("agility", "玄天绝学", "鬼影迷踪身法", talents.agilityStepLv, 5, ElemWind, "速度 +2、闪避率 +2%、先手暴击率 +2%/级"),
+        // Path 3: 机缘造化 (Destiny & Fortune)
+        TalentItem("innate", "机缘造化", "先天满魂力血脉", talents.innateBoostLv, 3, DungeonGoldBright, "开局先天魂力下限 +1 级"),
+        TalentItem("limit", "机缘造化", "神体极限淬炼", talents.safeLimitLv, 5, ElemLight, "魂环安全吸收年限上限永久 +15%/级"),
+        TalentItem("gold", "机缘造化", "七宝琉璃商脉", talents.startingGoldLv, 5, ShieldAmber, "开局金魂币 +120/级（每2级+1恢复香肠）"),
+        TalentItem("fortune", "机缘造化", "斗罗气运眷顾", talents.fortuneHunterLv, 5, ElemPoison, "战斗经验/底蕴 +8%、精英爆骨率 +5%、魂骨年份 +6%/级")
+    )
+    val visibleEntries = remember(selectedCategory, allEntries) {
+        if (selectedCategory == "全部") allEntries else allEntries.filter { it.category == selectedCategory }
+    }
 
     Column(
         modifier = Modifier
@@ -600,15 +675,48 @@ fun ReincarnationScreen(
                 onClick = onBack
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text("轮回神殿 · 永久神格天赋", style = MaterialTheme.typography.titleLarge, color = DungeonGoldBright)
+                Text("轮回神殿 · 十二神格天赋", style = MaterialTheme.typography.titleLarge, color = DungeonGoldBright)
                 Text("当前可用轮回神格点：${talents.divinityPoints}", color = DungeonGold, fontFamily = PixelMonoFont, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-            items(entries, key = { it.key }) { item ->
+        Spacer(Modifier.height(10.dp))
+
+        // 3 Talent Branch Category Filter Chips
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            categories.forEach { cat ->
+                val isSel = cat == selectedCategory
+                val shape = RoundedCornerShape(8.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(shape)
+                        .background(if (isSel) DungeonGoldDeep else DungeonStoneDark)
+                        .border(1.dp, if (isSel) DungeonGoldBright else DungeonBorderDim, shape)
+                        .clickable { selectedCategory = cat }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = cat,
+                        color = if (isSel) DungeonGoldBright else ParchmentSecondary,
+                        fontSize = 10.sp,
+                        fontFamily = PixelMonoFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
+            items(visibleEntries, key = { it.key }) { item ->
                 val isMax = item.level >= item.maxLv
-                PixelPanel(borderColor = if (isMax) DungeonGold else ElemThunder, modifier = Modifier.fillMaxWidth()) {
+                val upgradeCost = ReincarnationTalents.upgradeCost(item.level)
+                val canAfford = !isMax && talents.divinityPoints >= upgradeCost
+                PixelPanel(borderColor = if (isMax) DungeonGold else item.accent, modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -617,10 +725,10 @@ fun ReincarnationScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(item.title, style = MaterialTheme.typography.titleMedium, color = ParchmentWhite)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                     repeat(item.maxLv) { pip ->
                                         Box(
                                             modifier = Modifier
@@ -631,14 +739,20 @@ fun ReincarnationScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text(item.desc, style = MaterialTheme.typography.bodyMedium, color = ParchmentMuted)
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = "[${item.category}] ${item.desc}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ParchmentSecondary
+                            )
                         }
                         Spacer(Modifier.width(10.dp))
                         PixelButton(
-                            text = if (isMax) "满级" else "强化",
+                            text = if (isMax) "满级" else "强化(${upgradeCost}点)",
                             onClick = { onUpgrade(item.key) },
-                            enabled = !isMax && talents.divinityPoints >= 3,
+                            enabled = canAfford,
+                            containerColor = if (canAfford) DungeonGoldDeep else DungeonStoneDark,
+                            borderColor = if (canAfford) DungeonGold else DungeonBorderDim,
                             testTag = "talent_upgrade_${item.key}"
                         )
                     }
