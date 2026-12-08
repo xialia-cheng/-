@@ -29,10 +29,15 @@ object EndlessAndGodhoodEngine {
 
     fun isEliteFloor(floor: Int): Boolean = floor > 0 && floor % 5 == 0 && floor % 10 != 0
 
-    fun rollAffixesForFloor(floor: Int, current: List<AbyssAffix>): List<AbyssAffix> {
+    fun rollAffixesForFloor(
+        floor: Int,
+        current: List<AbyssAffix>,
+        purifiedCount: Int = 0
+    ): List<AbyssAffix> {
         if (floor < 11) return emptyList()
-        val targetCount = ((floor - 1) / 10).coerceIn(1, 3)
-        if (current.size >= targetCount) return current.take(3)
+        val rawTarget = ((floor - 1) / 10).coerceIn(1, 3)
+        val targetCount = (rawTarget - purifiedCount.coerceAtLeast(0)).coerceIn(0, 3)
+        if (current.size >= targetCount) return current.take(targetCount)
         val result = current.toMutableList()
         val candidates = AbyssAffix.entries.filter { it !in result }.shuffled()
         for (affix in candidates) {
@@ -95,7 +100,10 @@ object EndlessAndGodhoodEngine {
         val ratio = nextRarity.scaleMult / tool.rarity.scaleMult
         return tool.copy(
             rarity = nextRarity,
-            enhanceLv = (tool.enhanceLv + if (upgraded) 1 else 2).coerceAtMost(12),
+            enhanceLv = maxOf(
+                tool.enhanceLv,
+                (tool.enhanceLv + if (upgraded) 1 else 2).coerceAtMost(CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL)
+            ),
             atkPct = tool.atkPct * ratio + 0.02f,
             defPct = tool.defPct * ratio + 0.02f,
             critBonus = (tool.critBonus * ratio + 0.01f).coerceAtMost(0.28f),
@@ -116,7 +124,7 @@ object EndlessAndGodhoodEngine {
         if (rings.isEmpty()) return "0环·初醒"
         val groups = rings.groupingBy { it.tier }.eachCount()
         val parts = listOf(
-            RingTier.MILLION_YEAR to "金",
+            RingTier.MILLION_YEAR to "神",
             RingTier.HUNDRED_THOUSAND_YEAR to "红",
             RingTier.TEN_THOUSAND_YEAR to "黑",
             RingTier.THOUSAND_YEAR to "紫",
@@ -153,22 +161,44 @@ object EndlessAndGodhoodEngine {
                 skill = sk
             )
         }
+        val hpFormMult = when (soul.form) {
+            SoulForm.BEAST -> 1.08f
+            SoulForm.PLANT -> 1.05f
+            else -> 1.0f
+        }
+        val atkFormMult = when (soul.form) {
+            SoulForm.TOOL -> 1.08f
+            SoulForm.BEAST -> 1.05f
+            else -> 1.0f
+        }
+        val defFormMult = when (soul.form) {
+            SoulForm.TOOL -> 1.04f
+            SoulForm.BEAST -> 1.03f
+            else -> 1.0f
+        }
+        val mpFormMult = when (soul.form) {
+            SoulForm.PLANT, SoulForm.SPECIAL -> 1.10f
+            else -> 1.0f
+        }
+        val startHp = (soul.baseHp * 5.2f * hpFormMult).roundToInt().coerceAtLeast(920)
+        val startMp = (260f * mpFormMult).roundToInt()
         val basePlayer = PlayerState(
             martialSoulId = soul.id,
             difficulty = GameDifficulty.NORMAL,
             innatePower = (8 + talents.innateBoostLv).coerceAtMost(10),
             level = 30,
-            maxHp = 680,
-            hp = 680,
-            maxMp = 210,
-            mp = 210,
-            baseAtk = 82,
-            baseDef = 42,
-            baseSpd = 22 + talents.agilityStepLv,
-            baseCrit = 0.14f,
+            maxHp = startHp,
+            hp = startHp,
+            maxMp = startMp,
+            mp = startMp,
+            baseAtk = (soul.baseAtk * 3.1f * atkFormMult).roundToInt().coerceAtLeast(75),
+            baseDef = (soul.baseDef * 2.8f * defFormMult).roundToInt().coerceAtLeast(40),
+            baseSpd = (soul.baseSpd + 6).coerceAtLeast(18),
+            baseCrit = (soul.baseCrit + 0.04f).coerceIn(0.10f, 0.22f),
             gold = 220 + talents.startingGoldLv * 50,
             potions = 4,
             rings = starterRings,
+            soulGuides = emptyMap(),
             spiritTool = generateSpiritTool(1, ToolRarity.RARE),
             currentStageIndex = 2
         )
@@ -195,6 +225,7 @@ object EndlessAndGodhoodEngine {
         }
         val artifact = artifactForPosition(primary)
         val sense = 120 + player.level + player.activeRings.count { it.years >= 100_000 } * 15
+        val existingRank = player.godhood.divineRank
         val god = GodhoodState(
             unlocked = true,
             primaryPosition = primary,
@@ -203,7 +234,10 @@ object EndlessAndGodhoodEngine {
             divinePower = 50,
             divineSense = sense,
             positionExp = player.godhood.positionExp,
-            superArtifact = artifact
+            superArtifact = artifact,
+            divineRank = if (existingRank == DivineRank.MORTAL) DivineRank.TIER_3_GOD else existingRank,
+            clearedDivineBossIds = player.godhood.clearedDivineBossIds,
+            claimedRankRewards = player.godhood.claimedRankRewards
         )
         return player.copy(godhood = god)
     }
@@ -242,7 +276,10 @@ object EndlessAndGodhoodEngine {
         position: GodPosition,
         enemyDef: Int,
         critChance: Float,
-        critMult: Float
+        critMult: Float,
+        skillDmgBonus: Float = 0f,
+        divineRank: DivineRank = DivineRank.TIER_3_GOD,
+        resonanceLv: Int = 0
     ): Pair<Int, Boolean> {
         val mult = when (position) {
             GodPosition.ASURA_GOD -> 4.30f
@@ -257,7 +294,9 @@ object EndlessAndGodhoodEngine {
         val isCrit = Random.nextFloat() < (critChance + if (position == GodPosition.DESTRUCTION_GOD) 0.25f else 0.12f)
         val appliedCrit = if (isCrit) critMult + 0.25f else 1f
         val trueShare = if (position == GodPosition.ASURA_GOD) 0.45f else 0.25f
-        val base = atk * mult * appliedCrit
+        val rankResonanceMult = 1f + divineRank.statBonusPct * 0.35f + resonanceLv.coerceIn(0, 10) * 0.025f
+        val skillFactor = 1f + skillDmgBonus.coerceIn(0f, 1.5f) * 0.45f
+        val base = atk * mult * appliedCrit * rankResonanceMult * skillFactor
         val dmg = max(1, (base * (1f - trueShare) * mitigation + base * trueShare).roundToInt())
         return dmg to isCrit
     }
@@ -265,7 +304,9 @@ object EndlessAndGodhoodEngine {
     fun calculateSuperArtifactFollowupDamage(
         atk: Int,
         artifact: SuperArtifact,
-        enemyDef: Int
+        enemyDef: Int,
+        skillDmgBonus: Float = 0f,
+        divineRank: DivineRank = DivineRank.TIER_3_GOD
     ): Int {
         val mult = when (artifact) {
             SuperArtifact.ASURA_DEMON_SWORD -> 1.25f
@@ -275,7 +316,8 @@ object EndlessAndGodhoodEngine {
         }
         val effDef = (enemyDef * 0.55f).coerceAtLeast(0f)
         val mitigation = 100f / (100f + effDef)
-        return max(12, (atk * mult * (0.72f * mitigation + 0.28f)).roundToInt())
+        val scale = (1f + divineRank.statBonusPct * 0.30f) * (1f + skillDmgBonus.coerceIn(0f, 1.5f) * 0.35f)
+        return max(12, (atk * mult * scale * (0.72f * mitigation + 0.28f)).roundToInt())
     }
 
     fun swapGodPosition(g: GodhoodState): GodhoodState? {
@@ -310,12 +352,15 @@ object EndlessAndGodhoodEngine {
         if (ringIndex !in list.indices) return null
         val target = list[ringIndex]
         if (target.years < 100_000 || target.years >= 1_000_000) return null
-        val heritageCost = 5_000
+        val heritageCost = if (player.godhood.divineRank.sublimationHalfCost) 2_500 else 5_000
         if (player.heritageYears < heritageCost) return null
 
+        val activeSoul = GameData.soulById(player.activeSoulId)
         val promoted = GameEventsAndSkills.ensureDualSkillForRing(
             ring = target.copy(years = 1_000_000),
-            excludeBaseNames = player.ownedSkillBaseNames
+            excludeBaseNames = player.ownedSkillBaseNames,
+            activeSoulElement = activeSoul.element,
+            activeSoulName = activeSoul.name
         )
         list[ringIndex] = promoted
         val updatedPlayer = (if (player.usingTwinSoul && player.twinSoulId != null) {
@@ -327,6 +372,63 @@ object EndlessAndGodhoodEngine {
             godhood = player.godhood.copy(divineSense = player.godhood.divineSense + 15)
         )
         return updatedPlayer to "第${ringIndex + 1}环凝神升华为【百万年璀璨神环】！双魂技与神识+15同步觉醒！"
+    }
+
+    fun autoCondenseEndlessBreakthroughRing(player: PlayerState, floor: Int): Pair<PlayerState, SpiritRing?> {
+        val list = player.activeRings.toMutableList()
+        val maxSlots = player.maxUnlockedRingSlots.coerceAtMost(9)
+        if (list.size >= maxSlots) return player to null
+        val activeSoul = GameData.soulById(player.activeSoulId)
+        var lastAdded: SpiritRing? = null
+        while (list.size < maxSlots && list.size < 9) {
+            val slotIdx = list.size
+            val years = when (slotIdx) {
+                3 -> (3_200 + floor * 180).coerceIn(3_200, 9_500)
+                4 -> (11_000 + floor * 260).coerceIn(11_000, 24_000)
+                5 -> (26_000 + floor * 380).coerceIn(26_000, 52_000)
+                6 -> (52_000 + floor * 450).coerceIn(52_000, 88_000)
+                7 -> (68_000 + floor * 500).coerceIn(68_000, 98_000)
+                else -> 100_000
+            }
+            val owned = (player.ownedSkillBaseNames + list.map { it.skill.baseName } + list.mapNotNull { it.bonusSkill?.baseName }).toSet()
+            val primarySkill = if (slotIdx == 6) {
+                GameEventsAndSkills.createMartialSoulAvatarSkill(
+                    element = activeSoul.element,
+                    years = years,
+                    soulName = activeSoul.name
+                )
+            } else {
+                GameEventsAndSkills.generateUniqueSkillForElement(
+                    element = activeSoul.element,
+                    years = years,
+                    slotIndex = slotIdx,
+                    isBonus = false,
+                    excludeBaseNames = owned
+                )
+            }
+            val rawRing = SpiritRing(
+                id = "endless_break_${slotIdx}_${System.currentTimeMillis()}_${Random.nextInt(100, 999)}",
+                slotIndex = slotIdx,
+                years = years,
+                element = activeSoul.element,
+                sourceBeast = "深渊突破灵魄·第${slotIdx + 1}环",
+                skill = primarySkill
+            )
+            val condensed = GameEventsAndSkills.ensureDualSkillForRing(
+                ring = rawRing,
+                excludeBaseNames = owned + primarySkill.baseName,
+                activeSoulElement = activeSoul.element,
+                activeSoulName = activeSoul.name
+            )
+            list += condensed
+            lastAdded = condensed
+        }
+        val updatedPlayer = if (player.usingTwinSoul && player.twinSoulId != null) {
+            player.copy(twinRings = list)
+        } else {
+            player.copy(rings = list)
+        }
+        return updatedPlayer to lastAdded
     }
 
     fun spawnEndlessEnemy(
@@ -365,27 +467,26 @@ object EndlessAndGodhoodEngine {
 
         val base = CombatEngine.spawnEnemy(
             template = tpl,
-            playerLevel = max(player.level, 8 + f * 2),
+            playerLevel = tpl.fixedLevel ?: max(player.level, 8 + f * 2),
             stageIndex = stageIdx,
             difficulty = player.difficulty
         )
         val rawScale = floorScale(f)
-        // Smooth blend between CombatEngine base stats and Scale(F) so early floors remain fair
-        // while floors 20..100+ accelerate exponentially.
-        val scaleFactor = (0.62f + rawScale * 0.24f).coerceIn(0.85f, 450f)
+        // Calibrated curve matching rebalanced 20k–120k hero growth without multiplicative blowout.
+        val scaleFactor = (0.58f + rawScale * 0.20f).coerceIn(0.80f, 320f)
         val affixes = if (endless.affixImmuneFloors > 0) emptyList() else endless.activeAffixes
 
-        val hpMult = scaleFactor * (if (player.slaughterDomainUnlocked) 0.92f else 1f)
-        val atkMult = scaleFactor * 0.86f * (if (player.slaughterDomainUnlocked) 0.92f else 1f)
-        val defMult = scaleFactor * 0.85f * (if (AbyssAffix.ARMOR_HARDENED in affixes) 1.18f else 1f) *
-            (if (player.slaughterDomainUnlocked) 0.92f else 1f)
+        val hpMult = scaleFactor
+        val atkMult = scaleFactor * 0.84f
+        val defMult = scaleFactor * 0.82f * (if (AbyssAffix.ARMOR_HARDENED in affixes) 1.18f else 1f)
         val spdMult = if (AbyssAffix.ENEMY_HASTE in affixes) 1.20f else 1.0f
 
         val finalHp = (base.maxHp * hpMult).roundToInt().coerceAtLeast(80)
         val finalAtk = (base.atk * atkMult).roundToInt().coerceAtLeast(12)
         val finalDef = (base.def * defMult).roundToInt().coerceAtLeast(8)
         val finalSpd = (base.spd * spdMult).roundToInt().coerceAtLeast(10)
-        val finalShield = if (isBoss) (finalHp * 0.22f).roundToInt() else base.shield
+        val shieldCap = (finalHp * 0.30f).roundToInt()
+        val finalShield = (if (isBoss) (finalHp * 0.22f).roundToInt() else base.shield).coerceIn(0, shieldCap)
         val enemySense = 45 + f * 3 + if (isBoss) 28 else 0
 
         return base.copy(

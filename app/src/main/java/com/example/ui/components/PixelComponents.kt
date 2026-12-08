@@ -585,21 +585,27 @@ fun PixelSegmentedBar(
                     fontFamily = PixelMonoFont,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    softWrap = false
                 )
                 Spacer(Modifier.width(4.dp))
+                val fmt = { v: Int -> if (max >= 10_000 || v >= 10_000) formatCompactCombatNumber(v) else formatCombatNumber(v) }
                 val labelText = if (shieldValue > 0) {
-                    "${formatCombatNumber(current)}/${formatCombatNumber(max)} (+${formatCombatNumber(shieldValue)})"
+                    "${fmt(current)}/${fmt(max)} (+${fmt(shieldValue)})"
                 } else {
-                    "${formatCombatNumber(current)}/${formatCombatNumber(max)}"
+                    "${fmt(current)}/${fmt(max)}"
                 }
                 Text(
                     text = labelText,
                     color = if (isLowVital) DangerRedBright else ParchmentWhite,
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     fontFamily = PixelMonoFont,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .wrapContentWidth(Alignment.End),
                     style = TextStyle(
                         shadow = Shadow(
                             color = Color(0xF003050D),
@@ -1106,4 +1112,10 @@ fun AppUpdateDialog(
 
 fun formatCombatNumber(value: Int): String =
     String.format(java.util.Locale.US, "%,d", value)
+
+fun formatCompactCombatNumber(value: Int): String = when {
+    value >= 100_000_000 -> String.format(java.util.Locale.US, "%.1f亿", value / 100_000_000.0)
+    value >= 10_000 -> String.format(java.util.Locale.US, "%.1f万", value / 10_000.0)
+    else -> value.toString()
+}
 

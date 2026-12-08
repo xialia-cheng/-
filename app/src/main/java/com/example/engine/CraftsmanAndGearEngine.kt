@@ -51,93 +51,86 @@ data class EnhanceOutcome(
  */
 object CraftsmanAndGearEngine {
 
-    const val MAX_ENHANCE_LEVEL = 15
+    const val MAX_ENHANCE_LEVEL = 10
     const val BLESSING_MAX = 100
     const val EPIC_PITY_THRESHOLD = 5
     const val LEGENDARY_PITY_THRESHOLD = 10
 
-    // Base gold cost per enhancement step (index = current enhanceLevel 0..14 -> upgrading to 1..15)
+    // Base gold cost per enhancement step (index = current enhanceLevel 0..9 -> upgrading to 1..10)
     private val baseStepGoldCosts = intArrayOf(
-        80,   // +0 -> +1
-        110,  // +1 -> +2
-        145,  // +2 -> +3
-        185,  // +3 -> +4
-        230,  // +4 -> +5
-        290,  // +5 -> +6
-        360,  // +6 -> +7
-        440,  // +7 -> +8
-        530,  // +8 -> +9
-        640,  // +9 -> +10
-        770,  // +10 -> +11
-        920,  // +11 -> +12
-        1090, // +12 -> +13
-        1280, // +13 -> +14
-        1500  // +14 -> +15
+        70,   // +0 -> +1
+        95,   // +1 -> +2
+        125,  // +2 -> +3
+        160,  // +3 -> +4
+        200,  // +4 -> +5
+        260,  // +5 -> +6
+        330,  // +6 -> +7
+        410,  // +7 -> +8
+        510,  // +8 -> +9
+        630   // +9 -> +10
     )
 
-    // Tiered success rates (%) for target level 1..15
+    // Tiered success rates (%) for target level 1..10 (+1..+5 guaranteed 100%)
     private val baseSuccessRates = intArrayOf(
         100, // +1
-        96,  // +2
-        92,  // +3
-        88,  // +4
-        85,  // +5
-        75,  // +6
-        68,  // +7
-        62,  // +8
-        56,  // +9
-        50,  // +10
-        45,  // +11
-        41,  // +12
-        37,  // +13
-        33,  // +14
-        30   // +15
+        100, // +2
+        100, // +3
+        100, // +4
+        100, // +5
+        72,  // +6
+        64,  // +7
+        56,  // +8
+        48,  // +9
+        42   // +10
     )
 
     /**
-     * Cumulative flat-stat bonus multiplier for a given enhance level (0..15).
-     * Each step adds `baseStepGoldCosts[lv] / 2200f`, making every step's stat gain strictly
-     * proportional to its gold cost (higher-cost tiers yield proportionally larger jumps!).
-     *
-     * Sample totals: +0 = 1.00x, +5 = 1.34x, +10 = 2.37x, +15 = 4.90x.
+     * Cumulative flat-stat bonus multiplier for a given enhance level (0..10, smoothly preserving legacy 11..15).
+     * Each step adds `baseStepGoldCosts[lv] / 2250f`, making every step's stat gain strictly
+     * proportional to its gold cost. Sample totals: +0 = 1.00x, +5 = 1.29x, +10 = 2.24x.
      */
     fun flatEnhanceMultiplier(enhanceLevel: Int): Float {
-        val clamped = enhanceLevel.coerceIn(0, MAX_ENHANCE_LEVEL)
+        val safe = enhanceLevel.coerceAtLeast(0)
+        val clamped = safe.coerceAtMost(MAX_ENHANCE_LEVEL)
         var bonus = 0f
         for (i in 0 until clamped) {
-            bonus += baseStepGoldCosts[i] / 2200f
+            bonus += baseStepGoldCosts[i] / 2250f
         }
-        return 1f + bonus
+        val legacyExtra = (safe.coerceAtMost(15) - MAX_ENHANCE_LEVEL).coerceAtLeast(0) * 0.08f
+        return 1f + bonus + legacyExtra
     }
 
     /**
      * Cumulative percentage-affix bonus multiplier for crit / armorPen / shieldBoost / skillDmg.
-     * Strictly proportional to step cost as well, tuned to avoid unbounded >100% overflow.
-     * Sample totals: +0 = 1.00x, +5 = 1.15x, +10 = 1.62x, +15 = 2.75x.
+     * Strictly proportional to step cost as well. Sample totals: +0 = 1.00x, +5 = 1.14x, +10 = 1.61x.
      */
     fun pctEnhanceMultiplier(enhanceLevel: Int): Float {
-        val clamped = enhanceLevel.coerceIn(0, MAX_ENHANCE_LEVEL)
+        val safe = enhanceLevel.coerceAtLeast(0)
+        val clamped = safe.coerceAtMost(MAX_ENHANCE_LEVEL)
         var bonus = 0f
         for (i in 0 until clamped) {
-            bonus += baseStepGoldCosts[i] / 4900f
+            bonus += baseStepGoldCosts[i] / 4600f
         }
-        return 1f + bonus
+        val legacyExtra = (safe.coerceAtMost(15) - MAX_ENHANCE_LEVEL).coerceAtLeast(0) * 0.04f
+        return 1f + bonus + legacyExtra
     }
 
     /** Incremental flat-multiplier delta gained when upgrading from [currentLevel] to [currentLevel + 1]. */
     fun stepFlatDeltaRatio(currentLevel: Int): Float {
         if (currentLevel !in 0 until MAX_ENHANCE_LEVEL) return 0f
-        return baseStepGoldCosts[currentLevel] / 2200f
+        return baseStepGoldCosts[currentLevel] / 2250f
     }
 
     fun boneEnhanceCost(bone: SpiritBone): Int {
         if (bone.enhanceLevel >= MAX_ENHANCE_LEVEL) return 0
+        val safeLv = bone.enhanceLevel.coerceAtLeast(0)
         val tierWeight = 0.72f + (bone.years / 35_000f).coerceIn(0f, 1.55f)
-        return (baseStepGoldCosts[bone.enhanceLevel] * tierWeight).roundToInt().coerceAtLeast(60)
+        return (baseStepGoldCosts[safeLv] * tierWeight).roundToInt().coerceAtLeast(35)
     }
 
     fun soulGuideEnhanceCost(guide: SoulGuide): Int {
         if (guide.enhanceLevel >= MAX_ENHANCE_LEVEL) return 0
+        val safeLv = guide.enhanceLevel.coerceAtLeast(0)
         val gradeWeight = 0.62f + guide.grade * 0.16f
         val qualityWeight = when (guide.quality) {
             SoulGuideQuality.COMMON -> 0.85f
@@ -145,7 +138,7 @@ object CraftsmanAndGearEngine {
             SoulGuideQuality.EPIC -> 1.16f
             SoulGuideQuality.LEGENDARY -> 1.32f
         }
-        return (baseStepGoldCosts[guide.enhanceLevel] * gradeWeight * qualityWeight).roundToInt().coerceAtLeast(60)
+        return (baseStepGoldCosts[safeLv] * gradeWeight * qualityWeight).roundToInt().coerceAtLeast(35)
     }
 
     fun baseSuccessRatePct(currentLevel: Int): Int {
@@ -162,12 +155,9 @@ object CraftsmanAndGearEngine {
         return (base + blessingBonus).coerceAtMost(99)
     }
 
-    fun blessingGainOnFailure(currentLevel: Int): Int {
-        return when {
-            currentLevel < 5 -> 35  // +1..+5: at most 3 failures guarantee 100%
-            currentLevel < 10 -> 28 // +6..+10: at most 4 failures guarantee 100%
-            else -> 25              // +11..+15: at most 4 failures guarantee 100%
-        }
+    fun blessingGainOnFailure(currentLevel: Int): Int = when {
+        currentLevel < 5 -> 50
+        else -> 50 // +6..+10: 2 failures guarantee 100% pity
     }
 
     fun attemptEnhance(
@@ -186,8 +176,9 @@ object CraftsmanAndGearEngine {
                 newBlessing = currentBlessing
             )
         }
+        val safeLevel = currentLevel.coerceAtLeast(0)
         val guaranteed = currentBlessing >= BLESSING_MAX
-        val chance = effectiveSuccessRatePct(currentLevel, currentBlessing)
+        val chance = effectiveSuccessRatePct(safeLevel, currentBlessing)
         val succeeded = guaranteed || rollPct <= chance
         return if (succeeded) {
             EnhanceOutcome(
@@ -195,7 +186,7 @@ object CraftsmanAndGearEngine {
                 guaranteedByPity = guaranteed,
                 cost = cost,
                 effectiveChancePct = chance,
-                newLevel = (currentLevel + 1).coerceAtMost(MAX_ENHANCE_LEVEL),
+                newLevel = (safeLevel + 1).coerceAtMost(MAX_ENHANCE_LEVEL),
                 newBlessing = 0
             )
         } else {
@@ -204,8 +195,8 @@ object CraftsmanAndGearEngine {
                 guaranteedByPity = false,
                 cost = cost,
                 effectiveChancePct = chance,
-                newLevel = currentLevel, // Never downgrades or destroys!
-                newBlessing = (currentBlessing + blessingGainOnFailure(currentLevel)).coerceAtMost(BLESSING_MAX)
+                newLevel = safeLevel, // Never downgrades or destroys!
+                newBlessing = (currentBlessing + blessingGainOnFailure(safeLevel)).coerceAtMost(BLESSING_MAX)
             )
         }
     }
@@ -235,8 +226,8 @@ object CraftsmanAndGearEngine {
             hp = if (guide.hpBonus > 0) (guide.hpBonus * fm).roundToInt() else 0,
             spd = if (guide.spdBonus > 0) (guide.spdBonus * (1f + (fm - 1f) * 0.45f)).roundToInt() else 0,
             armorPenPct = if (guide.armorPenPct > 0f) (guide.armorPenPct * pm).coerceAtMost(0.32f) else 0f,
-            shieldBoostPct = if (guide.shieldBoostPct > 0f) (guide.shieldBoostPct * pm).coerceAtMost(0.85f) else 0f,
-            mpRegenPerTurn = if (guide.mpRegenPerTurn > 0) (guide.mpRegenPerTurn * fm).roundToInt() else 0,
+            shieldBoostPct = if (guide.shieldBoostPct > 0f) (guide.shieldBoostPct * pm).coerceAtMost(0.60f) else 0f,
+            mpRegenPerTurn = if (guide.mpRegenPerTurn > 0) (guide.mpRegenPerTurn * (1f + (fm - 1f) * 0.40f)).roundToInt() else 0,
             crit = if (guide.critBonus > 0f) (guide.critBonus * pm).coerceAtMost(0.28f) else 0f,
             skillDmg = if (guide.skillDmgBonus > 0f) (guide.skillDmgBonus * pm).coerceAtMost(0.95f) else 0f
         )
@@ -273,9 +264,9 @@ object CraftsmanAndGearEngine {
         return quality to (nextEpicPity to nextLegPity)
     }
 
-    /** Power score used to compare whether a newly dropped Soul Guide is stronger than an equipped one. */
-    fun soulGuidePowerScore(guide: SoulGuide): Int {
-        val s = effectiveSoulGuideStats(guide)
+    /** Power score used to compare Soul Guide effective strength (or unenhanced base when levelOverride = 0). */
+    fun soulGuidePowerScore(guide: SoulGuide, levelOverride: Int = guide.enhanceLevel): Int {
+        val s = effectiveSoulGuideStats(guide, levelOverride)
         return s.atk * 4 + s.def * 4 + s.hp + s.spd * 18 +
             (s.armorPenPct * 2200).roundToInt() +
             (s.shieldBoostPct * 1600).roundToInt() +
@@ -284,12 +275,36 @@ object CraftsmanAndGearEngine {
             (s.skillDmg * 1800).roundToInt()
     }
 
-    fun bonePowerScore(bone: SpiritBone): Int {
-        val s = effectiveBoneStats(bone)
+    /** Unenhanced (+0) base power score so high-quality drops never get auto-salvaged by a +10 starter item. */
+    fun soulGuideBasePowerScore(guide: SoulGuide): Int = soulGuidePowerScore(guide, levelOverride = 0)
+
+    fun bonePowerScore(bone: SpiritBone, levelOverride: Int = bone.enhanceLevel): Int {
+        val s = effectiveBoneStats(bone, levelOverride)
         return s.atk * 4 + s.def * 4 + s.hp + s.spd * 18 +
             (s.crit * 2600).roundToInt() +
             (s.dodge * 2200).roundToInt() +
             (s.skillDmg * 1800).roundToInt()
+    }
+
+    /** Unenhanced (+0) base power score for Spirit Bones. */
+    fun boneBasePowerScore(bone: SpiritBone): Int = bonePowerScore(bone, levelOverride = 0)
+
+    /** 100% lossless enhancement & blessing inheritance when upgrading an occupied bone slot. */
+    fun inheritBoneEnhancement(newBone: SpiritBone, existing: SpiritBone?): SpiritBone {
+        if (existing == null) return newBone
+        return newBone.copy(
+            enhanceLevel = maxOf(existing.enhanceLevel, newBone.enhanceLevel).coerceAtLeast(0),
+            blessing = existing.blessing.coerceIn(0, BLESSING_MAX)
+        )
+    }
+
+    /** 100% lossless enhancement & blessing inheritance when upgrading an occupied Soul Guide slot. */
+    fun inheritSoulGuideEnhancement(newGuide: SoulGuide, existing: SoulGuide?): SoulGuide {
+        if (existing == null) return newGuide
+        return newGuide.copy(
+            enhanceLevel = maxOf(existing.enhanceLevel, newGuide.enhanceLevel).coerceAtLeast(0),
+            blessing = existing.blessing.coerceIn(0, BLESSING_MAX)
+        )
     }
 
     private val attackNames = listOf("连发诸葛神弩", "烈阳定装炮", "审判之刃", "破军射线管", "龙吟星辰炮", "弑神湮灭炮")
@@ -319,8 +334,8 @@ object CraftsmanAndGearEngine {
             }
         }
 
-        // Smooth super-linear grade power matching Lv.10..Lv.95 progression
-        val gradeScale = grade.toFloat().pow(1.55f)
+        // Dampened grade curve calibrated against rebalanced base stats (prevents 40x flat runaway)
+        val gradeScale = grade.toFloat().pow(1.22f)
         val qMult = quality.statMultiplier
         val power = gradeScale * qMult
         val rollSub = rng.nextFloat()
@@ -337,7 +352,7 @@ object CraftsmanAndGearEngine {
 
         when (slot) {
             SoulGuideSlot.ATTACK -> {
-                atk = (26f * power).roundToInt().coerceAtLeast(18)
+                atk = (22f * power).roundToInt().coerceAtLeast(18)
                 armorPen = (0.03f + grade * 0.011f) * (0.85f + qMult * 0.25f)
                 if (rollSub < 0.55f) {
                     crit = ((0.025f + grade * 0.006f) * (0.8f + qMult * 0.25f)).coerceAtMost(0.16f)
@@ -346,28 +361,28 @@ object CraftsmanAndGearEngine {
                 }
             }
             SoulGuideSlot.DEFENSE -> {
-                def = (22f * power).roundToInt().coerceAtLeast(15)
-                hp = (115f * power).roundToInt().coerceAtLeast(90)
-                shieldBoost = ((0.08f + grade * 0.028f) * (0.85f + qMult * 0.22f)).coerceAtMost(0.48f)
+                def = (18f * power).roundToInt().coerceAtLeast(15)
+                hp = (95f * power).roundToInt().coerceAtLeast(85)
+                shieldBoost = ((0.06f + grade * 0.022f) * (0.85f + qMult * 0.20f)).coerceAtMost(0.38f)
             }
             SoulGuideSlot.SUPPORT -> {
-                mpRegen = (7f + grade * 4.5f * qMult).roundToInt().coerceAtLeast(8)
-                hp = (75f * power).roundToInt().coerceAtLeast(60)
+                mpRegen = (6f + grade * 3.8f * qMult).roundToInt().coerceAtLeast(8)
+                hp = (65f * power).roundToInt().coerceAtLeast(60)
                 if (rollSub < 0.50f) {
                     skillDmg = ((0.05f + grade * 0.020f) * (0.8f + qMult * 0.25f)).coerceAtMost(0.40f)
                 } else {
-                    def = (14f * power).roundToInt().coerceAtLeast(10)
+                    def = (12f * power).roundToInt().coerceAtLeast(10)
                 }
             }
             SoulGuideSlot.SPECIAL -> {
-                spd = (3f + grade * 2.2f * (0.75f + qMult * 0.25f)).roundToInt().coerceAtLeast(3)
+                spd = (3f + grade * 2.0f * (0.75f + qMult * 0.25f)).roundToInt().coerceAtLeast(3)
                 crit = ((0.03f + grade * 0.007f) * (0.85f + qMult * 0.25f)).coerceAtMost(0.18f)
                 if (rollSub < 0.34f) {
                     armorPen = ((0.025f + grade * 0.009f) * (0.85f + qMult * 0.22f)).coerceAtMost(0.18f)
                 } else if (rollSub < 0.68f) {
-                    mpRegen = (5f + grade * 3.0f * qMult).roundToInt().coerceAtLeast(6)
+                    mpRegen = (5f + grade * 2.6f * qMult).roundToInt().coerceAtLeast(6)
                 } else {
-                    atk = (16f * power).roundToInt().coerceAtLeast(12)
+                    atk = (14f * power).roundToInt().coerceAtLeast(12)
                 }
             }
         }
@@ -378,9 +393,8 @@ object CraftsmanAndGearEngine {
             SoulGuideSlot.SUPPORT -> supportNames
             SoulGuideSlot.SPECIAL -> specialNames
         }
-        val baseName = namePool[(grade - 1).coerceIn(0, namePool.lastIndex).let { idx ->
-            ((idx + rng.nextInt(2)) % namePool.size)
-        }]
+        val poolIdx = ((grade - 1) * namePool.lastIndex / 8f).roundToInt().coerceIn(0, namePool.lastIndex)
+        val baseName = namePool[(poolIdx + rng.nextInt(2)).coerceAtMost(namePool.lastIndex)]
 
         return SoulGuide(
             id = "sg_${System.currentTimeMillis()}_${rng.nextInt(1000, 9999)}",
@@ -393,7 +407,7 @@ object CraftsmanAndGearEngine {
             hpBonus = hp,
             spdBonus = spd,
             armorPenPct = armorPen.coerceAtMost(0.22f),
-            shieldBoostPct = shieldBoost.coerceAtMost(0.50f),
+            shieldBoostPct = shieldBoost.coerceAtMost(0.42f),
             mpRegenPerTurn = mpRegen,
             critBonus = crit,
             skillDmgBonus = skillDmg,
@@ -416,15 +430,15 @@ object CraftsmanAndGearEngine {
         return out
     }
 
-    /** Unified Chinese year formatter across the entire game: <10,000 -> xxxx年, >=10,000 -> x.x万年 */
+    /** Unified Chinese year formatter across the entire game: <10,000 -> xxxx年, >=10,000 -> x.x万年 (truncated cleanly to tenths) */
     fun formatYearsChinese(years: Int): String {
         val safe = years.coerceAtLeast(0)
-        return when {
-            safe >= 10_000 -> {
-                if (safe % 10_000 == 0) "${safe / 10_000}万年"
-                else String.format(java.util.Locale.US, "%.1f万年", safe / 10_000f)
-            }
-            else -> "${safe}年"
+        return if (safe >= 10_000) {
+            val tenths = safe / 1_000
+            if (tenths % 10 == 0) "${tenths / 10}万年"
+            else "${tenths / 10}.${tenths % 10}万年"
+        } else {
+            "${safe}年"
         }
     }
 

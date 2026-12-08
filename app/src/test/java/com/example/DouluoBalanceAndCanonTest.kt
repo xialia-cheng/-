@@ -617,13 +617,13 @@ class DouluoBalanceAndCanonTest {
         }
 
         // Failure never downgrades and accumulates blessing to 100% guaranteed success
-        var lv = 12
+        var lv = 7
         var blessing = 0
         var guard = 0
         while (blessing < 100 && guard < 20) {
             val res = CraftsmanAndGearEngine.attemptEnhance(lv, blessing, cost = 1000, rollPct = 99)
             if (res.succeeded) {
-                assertEquals(13, res.newLevel)
+                assertEquals(8, res.newLevel)
                 assertEquals(0, res.newBlessing)
                 break
             } else {
@@ -640,6 +640,11 @@ class DouluoBalanceAndCanonTest {
         assertEquals(lv + 1, guaranteed.newLevel)
         assertEquals(0, guaranteed.newBlessing)
 
+        // +10 hard cap blocks further enhancement
+        val cappedOutcome = CraftsmanAndGearEngine.attemptEnhance(10, 0, cost = 1000, rollPct = 0)
+        assertFalse("Enhancement must stop at +10 cap", cappedOutcome.succeeded)
+        assertEquals(10, cappedOutcome.newLevel)
+
         // Forge pity: 5th pull guarantees >= EPIC, 10th pull guarantees LEGENDARY
         val (epicPityQ, _) = CraftsmanAndGearEngine.rollForgeQuality(epicPityCount = 4, legendaryPityCount = 4, roll0To99 = 99)
         assertTrue("5th forge must guarantee EPIC or higher, got $epicPityQ", epicPityQ == SoulGuideQuality.EPIC || epicPityQ == SoulGuideQuality.LEGENDARY)
@@ -647,5 +652,93 @@ class DouluoBalanceAndCanonTest {
         assertEquals("10th forge must guarantee LEGENDARY", SoulGuideQuality.LEGENDARY, legPityQ)
         assertEquals(0, nextPity.first)
         assertEquals(0, nextPity.second)
+    }
+
+    @Test
+    fun `canon 7th ring matches martial soul element, grants Martial Soul Avatar +50 pct stats and -15 pct same-element MP`() {
+        val phoenix = GameData.soulById("evil_phoenix")
+        val avatarSkill = GameEventsAndSkills.createMartialSoulAvatarSkill(phoenix.element, 55_000, phoenix.name)
+        assertEquals(SkillEffectType.MARTIAL_SOUL_AVATAR, avatarSkill.effectType)
+        assertEquals(phoenix.element, avatarSkill.element)
+
+        // Even if dropped/saved with mismatched element, ensureCanonSeventhRingAndDualSkills harmonizes slot 6
+        val mismatched7 = SpiritRing(
+            id = "r7",
+            slotIndex = 6,
+            years = 55_000,
+            element = ElementType.ICE,
+            sourceBeast = "冰帝蝎",
+            skill = GameData.generateSkillForElement(ElementType.ICE, 55_000, 6)
+        )
+        val harmonized = GameEventsAndSkills.ensureCanonSeventhRingAndDualSkills(
+            rings = listOf(mismatched7),
+            activeSoulElement = phoenix.element,
+            activeSoulName = phoenix.name
+        ).single()
+        assertEquals(phoenix.element, harmonized.element)
+        assertEquals(SkillEffectType.MARTIAL_SOUL_AVATAR, harmonized.skill.effectType)
+
+        // Avatar grants +50% all combat stats and -15% same-element ring MP cost
+        val p = PlayerState(
+            martialSoulId = phoenix.id,
+            level = 75,
+            maxHp = 3000,
+            hp = 3000,
+            maxMp = 900,
+            mp = 900,
+            baseAtk = 360,
+            baseDef = 180,
+            baseSpd = 40,
+            rings = listOf(harmonized)
+        )
+        val baseStats = CombatEngine.computeDerivedStats(p, ReincarnationTalents(), avatarActive = false)
+        val avatarStats = CombatEngine.computeDerivedStats(p, ReincarnationTalents(), avatarActive = true)
+        assertTrue("Avatar must boost maxHp by ~50%", avatarStats.maxHp >= (baseStats.maxHp * 1.45f).toInt())
+        assertTrue("Avatar must boost atk by ~50%", avatarStats.atk >= (baseStats.atk * 1.45f).toInt())
+        assertTrue("Avatar must boost def by ~50%", avatarStats.def >= (baseStats.def * 1.45f).toInt())
+        assertTrue("Avatar must boost spd by ~50%", avatarStats.spd >= (baseStats.spd * 1.45f).toInt())
+
+        val fireSkill = GameData.generateSkillForElement(ElementType.FIRE, 25_000, 3)
+        val fireRing = SpiritRing("rf", 3, 25_000, ElementType.FIRE, null, "火猿", fireSkill)
+        val normalMp = CombatEngine.finalRingMpCost(fireRing, fireSkill, avatarStats, false, isBonusSkill = false, avatarActive = false, activeSoulElement = phoenix.element)
+        val discountedMp = CombatEngine.finalRingMpCost(fireRing, fireSkill, avatarStats, false, isBonusSkill = false, avatarActive = true, activeSoulElement = phoenix.element)
+        assertTrue("Same-element skill MP ($discountedMp) must drop ~15% under Avatar vs $normalMp", discountedMp < normalMp)
+
+        assertEquals(5, CombatEngine.ringSkillCooldown(RingTier.TEN_THOUSAND_YEAR, isBonusSkill = false, isAvatarSkill = true))
+        assertEquals(4, CombatEngine.ringSkillCooldown(RingTier.MILLION_YEAR, isBonusSkill = false, isAvatarSkill = true))
+    }
+
+    @Test
+    fun `story rivals use canon fixed levels and preset skill rosters, and gear upgrades inherit 100 pct without losing +0 comparisons`() {
+        val expectedLevels = mapOf(
+            "dai_mubai" to 37,
+            "tang_san" to 43,
+            "hu_liena" to 54,
+            "dugu_bo" to 92,
+            "qian_renxue" to 86,
+            "bibi_dong" to 99
+        )
+        assertEquals(expectedLevels, GameData.storyRivals.associate { (it.storyRivalId ?: it.id) to (it.fixedLevel ?: -1) })
+        GameData.storyRivals.forEach { rival ->
+            assertTrue("Story rival ${rival.name} must define presetSkills", !rival.presetSkills.isNullOrEmpty())
+            val spawned = CombatEngine.spawnEnemy(rival, playerLevel = 100, stageIndex = 6, difficulty = GameDifficulty.NORMAL)
+            assertEquals("Story rival ${rival.name} level must stay canon-fixed", rival.fixedLevel, spawned.level)
+        }
+
+        // Lossless inheritance & +0 base quality comparison
+        val oldGuide = CraftsmanAndGearEngine.generateSoulGuide(stageIndex = 2, slotOverride = SoulGuideSlot.ATTACK, qualityOverride = SoulGuideQuality.COMMON)
+            .copy(enhanceLevel = 8, blessing = 65)
+        val betterGuide = CraftsmanAndGearEngine.generateSoulGuide(stageIndex = 6, slotOverride = SoulGuideSlot.ATTACK, qualityOverride = SoulGuideQuality.LEGENDARY)
+        assertTrue(CraftsmanAndGearEngine.soulGuideBasePowerScore(betterGuide) > CraftsmanAndGearEngine.soulGuideBasePowerScore(oldGuide))
+        val inheritedGuide = CraftsmanAndGearEngine.inheritSoulGuideEnhancement(betterGuide, oldGuide)
+        assertEquals(8, inheritedGuide.enhanceLevel)
+        assertEquals(65, inheritedGuide.blessing)
+
+        val oldBone = GameData.generateSpiritBone(stageIndex = 1, preferredElement = ElementType.FIRE).copy(enhanceLevel = 7, blessing = 40)
+        val betterBone = GameData.generateSpiritBone(stageIndex = 5, preferredElement = ElementType.FIRE)
+        assertTrue(CraftsmanAndGearEngine.boneBasePowerScore(betterBone) > CraftsmanAndGearEngine.boneBasePowerScore(oldBone))
+        val inheritedBone = CraftsmanAndGearEngine.inheritBoneEnhancement(betterBone, oldBone)
+        assertEquals(7, inheritedBone.enhanceLevel)
+        assertEquals(40, inheritedBone.blessing)
     }
 }

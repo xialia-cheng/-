@@ -18,7 +18,7 @@ object GameData {
             baseHp = 195, baseMp = 115, baseAtk = 22, baseDef = 16, baseSpd = 16, baseCrit = 0.10f,
             spriteKey = "grass",
             passiveTraitName = "春风吹又生",
-            passiveTraitDesc = "回合末回3.5%血/2.5%魂 · 控制+15%",
+            passiveTraitDesc = "回合末回3.5%血/2.5%魂 · 治疗+12%/控制+15%",
             signatureArtName = "蓝银领域",
             signatureArtDesc = "定身1回合 · 回14%血与14%魂（耗12%魂）",
             signatureCooldown = 4,
@@ -32,11 +32,11 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.EARTH,
             title = "厚盾反伤 · 重力震慑",
-            description = "天生减伤12%并反弹防御真伤，攻守稳健的重装兽武魂。",
+            description = "天生减伤10%并反震防御与来伤，攻守稳健的重装兽武魂。",
             baseHp = 240, baseMp = 95, baseAtk = 25, baseDef = 22, baseSpd = 12, baseCrit = 0.10f,
             spriteKey = "earth",
             passiveTraitName = "重力泥沼",
-            passiveTraitDesc = "减伤12% · 受击反伤22%防御",
+            passiveTraitDesc = "减伤10% · 受击反伤(16%防+12%来伤,≤65%攻)",
             signatureArtName = "泰坦苍穹破",
             signatureArtDesc = "获32%最大生命厚盾并破甲2回合（耗24%魂）",
             signatureCooldown = 4,
@@ -68,11 +68,11 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.ICE,
             title = "极致之冰 · 冰冻破防",
-            description = "对冰冻/破甲目标增伤30%，擅长强控与穿甲斩杀。",
+            description = "对冰冻/破甲目标全招式增伤30%，擅长强控与穿甲斩杀。",
             baseHp = 188, baseMp = 120, baseAtk = 27, baseDef = 16, baseSpd = 18, baseCrit = 0.15f,
             spriteKey = "ice",
             passiveTraitName = "极致之冰",
-            passiveTraitDesc = "对冰冻/破甲目标增伤30%",
+            passiveTraitDesc = "对冰冻/破甲目标全招式增伤30%",
             signatureArtName = "永冻之域",
             signatureArtDesc = "高概率冰冻1回合+破甲2回合（耗24%魂）",
             signatureCooldown = 4,
@@ -86,16 +86,16 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.THUNDER,
             title = "雷霆龙化 · 破盾连锁",
-            description = "每30级解锁一重龙化增攻（最高+25%），破盾雷伤凌厉。",
+            description = "每30级解锁一重龙化增攻（最高+25%）与破盾+30%，雷伤凌厉。",
             baseHp = 205, baseMp = 105, baseAtk = 30, baseDef = 16, baseSpd = 18, baseCrit = 0.18f,
             spriteKey = "thunder",
             passiveTraitName = "雷霆龙化",
-            passiveTraitDesc = "30/60/90级攻击+8%/16%/25%",
+            passiveTraitDesc = "30/60/90级攻+8/16/25% · 破盾+10/20/30%",
             signatureArtName = "真龙怒雷",
             signatureArtDesc = "3段连锁紫雷破盾并概率麻痹（耗24%魂）",
             signatureCooldown = 4,
             innateSkillName = "雷霆龙爪",
-            innateSkillDesc = "雷弧双爪撕裂目标"
+            innateSkillDesc = "雷弧双爪2段撕裂并概率震晕破盾"
         ),
         MartialSoul(
             id = "swift_swallow",
@@ -104,11 +104,11 @@ object GameData {
             form = SoulForm.BEAST,
             element = ElementType.WIND,
             title = "极速先手 · 疾风连斩",
-            description = "天生高闪避+14%，先手压制可获额外暴击与伤害加成。",
+            description = "天生高闪避+14%，速度占优时享额外+10%暴击与+15%先手增伤。",
             baseHp = 170, baseMp = 110, baseAtk = 25, baseDef = 12, baseSpd = 26, baseCrit = 0.20f,
             spriteKey = "wind",
             passiveTraitName = "极速先手",
-            passiveTraitDesc = "闪避+14% · 先手享额外暴击增伤",
+            passiveTraitDesc = "闪避+14% · 速>=敌90%触发先手暴击与增伤",
             signatureArtName = "疾风残影",
             signatureArtDesc = "极速3连斩且本回合闪避+45%（耗18%魂）",
             signatureCooldown = 3,
@@ -122,14 +122,14 @@ object GameData {
             form = SoulForm.TOOL,
             element = ElementType.METAL,
             title = "乱披风蓄势 · 大须弥炸环",
-            description = "连击叠攻（最高+50%）+穿甲18%，独享无消耗爆发炸环。",
+            description = "连击叠攻+8%/层（5层+40%）+穿甲18%，独享无消耗爆发炸环。",
             baseHp = 200, baseMp = 100, baseAtk = 33, baseDef = 15, baseSpd = 15, baseCrit = 0.22f,
             spriteKey = "metal",
             passiveTraitName = "乱披风蓄势",
-            passiveTraitDesc = "连击叠攻+10%/层(5层) · 穿甲18%",
+            passiveTraitDesc = "连击叠攻+8%/层(5层) · 穿甲18%",
             signatureArtName = "大须弥炸环",
-            signatureArtDesc = "震碎最高年限魂环，轰出重击且2回合攻×1.85",
-            signatureCooldown = 0,
+            signatureArtDesc = "震碎最高年限魂环，2回合攻+65%（加算爆发池，1T冷却）",
+            signatureCooldown = 1,
             innateSkillName = "乱披风 · 起势",
             innateSkillDesc = "重锤破防砸击并叠加乱披风"
         ),
@@ -387,7 +387,286 @@ object GameData {
         )
     }
 
-    // ======================== CANON STORY RIVALS (1v1 SPIRIT MASTER BOT DUELS) ========================
+    data class DivineBossDef(
+        val id: String,
+        val tierRank: DivineRank,
+        val promoteTo: DivineRank,
+        val template: EnemyTemplate,
+        val mechanicTitle: String,
+        val mechanicDesc: String,
+        val heritageReward: Int,
+        val positionExpReward: Int,
+        val goldReward: Int
+    )
+
+    val divineRealmBosses: List<DivineBossDef> = listOf(
+        DivineBossDef(
+            id = "divine_thunder_enforcer",
+            tierRank = DivineRank.TIER_3_GOD,
+            promoteTo = DivineRank.TIER_2_GOD,
+            template = EnemyTemplate(
+                id = "divine_thunder_enforcer",
+                name = "雷霆执法神官",
+                stageIndex = 6,
+                isElite = true,
+                isBoss = true,
+                element = ElementType.THUNDER,
+                secondaryElement = ElementType.METAL,
+                baseYears = 350_000,
+                hpScale = 6.91f,
+                atkScale = 1.45f,
+                defScale = 1.15f,
+                spdBase = 34,
+                spriteKey = "human_spirit_knight",
+                specialSkillName = "神罚紫雷锁",
+                introQuote = "“越界登神者，先过神界巡查雷霆律法一关！”",
+                fixedLevel = 100,
+                divineBossMechanic = "THUNDER_OVERCHARGE"
+            ),
+            mechanicTitle = "三回合雷核过载",
+            mechanicDesc = "每3回合引动神罚过载，附加感电冲击并强化神官爆发",
+            heritageReward = 3_000,
+            positionExpReward = 70,
+            goldReward = 950
+        ),
+        DivineBossDef(
+            id = "divine_icefire_twins",
+            tierRank = DivineRank.TIER_3_GOD,
+            promoteTo = DivineRank.TIER_2_GOD,
+            template = EnemyTemplate(
+                id = "divine_icefire_twins",
+                name = "冰火双生神官",
+                stageIndex = 6,
+                isElite = true,
+                isBoss = true,
+                element = ElementType.ICE,
+                secondaryElement = ElementType.FIRE,
+                baseYears = 450_000,
+                hpScale = 8.00f,
+                atkScale = 1.55f,
+                defScale = 1.20f,
+                spdBase = 35,
+                spriteKey = "empress",
+                specialSkillName = "双极神炎冻",
+                introQuote = "“寒渊凝甲、烈阳焚魂，双生律法岂是凡魂可破！”",
+                fixedLevel = 101,
+                divineBossMechanic = "ICE_FIRE_PHASE"
+            ),
+            mechanicTitle = "冰甲火攻交替律",
+            mechanicDesc = "偶数回合凝结玄冰护盾，奇数回合触发双极炎爆",
+            heritageReward = 3_600,
+            positionExpReward = 80,
+            goldReward = 1_100
+        ),
+        DivineBossDef(
+            id = "divine_poseidon_echo",
+            tierRank = DivineRank.TIER_2_GOD,
+            promoteTo = DivineRank.TIER_1_MAIN_GOD,
+            template = EnemyTemplate(
+                id = "divine_poseidon_echo",
+                name = "沧溟主神·波塞冬神念",
+                stageIndex = 6,
+                isElite = true,
+                isBoss = true,
+                element = ElementType.ICE,
+                secondaryElement = ElementType.THUNDER,
+                baseYears = 620_000,
+                hpScale = 10.27f,
+                atkScale = 1.65f,
+                defScale = 1.28f,
+                spdBase = 36,
+                spriteKey = "whale",
+                specialSkillName = "无定风波·十三戟",
+                introQuote = "“吾乃沧溟海神之念，能挡三叉戟潮汐压境者方可位列主神！”",
+                fixedLevel = 102,
+                divineBossMechanic = "TIDAL_PRESSURE"
+            ),
+            mechanicTitle = "潮汐虹吸与深海壁垒",
+            mechanicDesc = "神念压制吸取少量魂力，并在血量骤降时唤起潮汐神盾",
+            heritageReward = 4_400,
+            positionExpReward = 95,
+            goldReward = 1_350
+        ),
+        DivineBossDef(
+            id = "divine_seraph_echo",
+            tierRank = DivineRank.TIER_2_GOD,
+            promoteTo = DivineRank.TIER_1_MAIN_GOD,
+            template = EnemyTemplate(
+                id = "divine_seraph_echo",
+                name = "圣域主神·六翼天使神念",
+                stageIndex = 6,
+                isElite = true,
+                isBoss = true,
+                element = ElementType.LIGHT,
+                secondaryElement = ElementType.FIRE,
+                baseYears = 780_000,
+                hpScale = 11.60f,
+                atkScale = 1.75f,
+                defScale = 1.32f,
+                spdBase = 38,
+                spriteKey = "story_qian_renxue",
+                specialSkillName = "太阳神域·真火劫",
+                introQuote = "“太阳真火之下，一切伪神虚妄都将化作灰烬！”",
+                fixedLevel = 103,
+                divineBossMechanic = "SOLAR_PURGE"
+            ),
+            mechanicTitle = "太阳净世与护体圣炎",
+            mechanicDesc = "定期净化部分减益并反震炽烈圣炎",
+            heritageReward = 5_000,
+            positionExpReward = 105,
+            goldReward = 1_550
+        ),
+        DivineBossDef(
+            id = "divine_life_destruction",
+            tierRank = DivineRank.TIER_1_MAIN_GOD,
+            promoteTo = DivineRank.GOD_KING,
+            template = EnemyTemplate(
+                id = "divine_life_destruction",
+                name = "生命与毁灭·双神王投影",
+                stageIndex = 6,
+                isElite = true,
+                isBoss = true,
+                element = ElementType.GRASS,
+                secondaryElement = ElementType.THUNDER,
+                baseYears = 950_000,
+                hpScale = 14.88f,
+                atkScale = 1.85f,
+                defScale = 1.38f,
+                spdBase = 39,
+                spriteKey = "human_slaughter_contra",
+                specialSkillName = "生灭轮转紫雷破",
+                introQuote = "“执掌神界生死两极——接得住这一轮生灭交替吗？”",
+                fixedLevel = 105,
+                divineBossMechanic = "LIFE_DESTRUCTION_CYCLE"
+            ),
+            mechanicTitle = "生灭双神王投影",
+            mechanicDesc = "奇数回合生命回溯护体，偶数回合毁灭紫雷增伤",
+            heritageReward = 6_000,
+            positionExpReward = 120,
+            goldReward = 1_850
+        ),
+        DivineBossDef(
+            id = "divine_asura_sovereign",
+            tierRank = DivineRank.TIER_1_MAIN_GOD,
+            promoteTo = DivineRank.GOD_KING,
+            template = EnemyTemplate(
+                id = "divine_asura_sovereign",
+                name = "执法神王·修罗剑尊真身",
+                stageIndex = 6,
+                isElite = true,
+                isBoss = true,
+                element = ElementType.METAL,
+                secondaryElement = ElementType.DARK,
+                baseYears = 1_150_000,
+                hpScale = 15.46f,
+                atkScale = 1.95f,
+                defScale = 1.40f,
+                spdBase = 41,
+                spriteKey = "story_bibi_dong",
+                specialSkillName = "修罗审判血绝剑",
+                introQuote = "“无剑不破，无盾不碎——这是修罗神王的执法一剑！”",
+                fixedLevel = 106,
+                divineBossMechanic = "ASURA_SHIELD_SUNDER"
+            ),
+            mechanicTitle = "修罗血剑破盾斩",
+            mechanicDesc = "高破甲重斩额外削蚀我方护盾并附加杀气压制",
+            heritageReward = 6_800,
+            positionExpReward = 130,
+            goldReward = 2_100
+        ),
+        DivineBossDef(
+            id = "divine_dragon_god",
+            tierRank = DivineRank.GOD_KING,
+            promoteTo = DivineRank.SUPREME_GOD_KING,
+            template = EnemyTemplate(
+                id = "divine_dragon_god",
+                name = "太古龙神·九彩龙魂",
+                stageIndex = 6,
+                isElite = true,
+                isBoss = true,
+                element = ElementType.LIGHT,
+                secondaryElement = ElementType.THUNDER,
+                baseYears = 1_450_000,
+                hpScale = 16.80f,
+                atkScale = 2.05f,
+                defScale = 1.44f,
+                spdBase = 42,
+                spriteKey = "dragon",
+                specialSkillName = "九彩龙神创世息",
+                introQuote = "“统御元素万灵之始祖龙魂在此——展示你神王格调！”",
+                fixedLevel = 107,
+                divineBossMechanic = "DRAGON_MULTIAURA"
+            ),
+            mechanicTitle = "九彩元素轮转龙息",
+            mechanicDesc = "随回合轮转护体龙鳞与多段龙息吐息",
+            heritageReward = 7_500,
+            positionExpReward = 140,
+            goldReward = 2_400
+        ),
+        DivineBossDef(
+            id = "divine_genesis_tribulation",
+            tierRank = DivineRank.GOD_KING,
+            promoteTo = DivineRank.SUPREME_GOD_KING,
+            template = EnemyTemplate(
+                id = "divine_genesis_tribulation",
+                name = "时空乱流·创世神劫",
+                stageIndex = 6,
+                isElite = true,
+                isBoss = true,
+                element = ElementType.DARK,
+                secondaryElement = ElementType.LIGHT,
+                baseYears = 1_850_000,
+                hpScale = 17.66f,
+                atkScale = 2.15f,
+                defScale = 1.48f,
+                spdBase = 44,
+                spriteKey = "dragon",
+                specialSkillName = "创世终焉时空裂",
+                introQuote = "“跨越一切神阶的终极时空劫难——胜者方证至高创世神王！”",
+                fixedLevel = 108,
+                divineBossMechanic = "GENESIS_PHASE2"
+            ),
+            mechanicTitle = "半血二阶段·虚空圣盾劫",
+            mechanicDesc = "生命低于50%时清散减益、凝结虚空神盾并蓄力释放终极创世劫",
+            heritageReward = 8_000,
+            positionExpReward = 160,
+            goldReward = 2_800
+        )
+    )
+
+    fun divineBossById(bossId: String): DivineBossDef? =
+        divineRealmBosses.firstOrNull { it.id == bossId }
+
+    private fun rivalSkill(
+        id: String,
+        name: String,
+        desc: String,
+        element: ElementType,
+        mult: Float,
+        effect: SkillEffectType,
+        hitCount: Int = 1,
+        statusChance: Float = 0f,
+        shieldPct: Float = 0f,
+        healPct: Float = 0f,
+        armorPenPct: Float = 0f,
+        baseName: String = name
+    ) = SpiritSkill(
+        id = id,
+        name = name,
+        description = desc,
+        element = element,
+        multiplier = mult,
+        mpCost = 40,
+        effectType = effect,
+        hitCount = hitCount,
+        statusChance = statusChance,
+        shieldPct = shieldPct,
+        healPct = healPct,
+        armorPenPct = armorPenPct,
+        baseName = baseName
+    )
+
+    // ======================== CANON STORY RIVALS (FIXED LEVELS & BESPOKE SKILL ROSTERS) ========================
     val storyRivals: List<EnemyTemplate> = listOf(
         EnemyTemplate(
             id = "rival_dai_mubai",
@@ -406,9 +685,15 @@ object GameData {
             specialSkillName = "白虎流星雨",
             introQuote = "“白虎附体！敢接我邪眸白虎三招吗？”",
             isSpiritMaster = true,
-            martialSoulId = "evil_phoenix",
+            martialSoulId = "spirit_eyes",
             presetRingYears = listOf(450, 900, 2_200),
-            storyRivalId = "dai_mubai"
+            storyRivalId = "dai_mubai",
+            fixedLevel = 37,
+            presetSkills = listOf(
+                rivalSkill("dai_1", "白虎护身障", "凝结白虎罡气护体抗衡", ElementType.LIGHT, 1.24f, SkillEffectType.SHIELD_SLAM, shieldPct = 0.16f),
+                rivalSkill("dai_2", "白虎烈光波", "白虎吐息烈光贯破护甲", ElementType.METAL, 1.38f, SkillEffectType.ARMOR_SHRED, statusChance = 0.52f, armorPenPct = 0.25f),
+                rivalSkill("dai_3", "白虎金刚变", "狂化虎躯霸道猛击", ElementType.LIGHT, 1.52f, SkillEffectType.DAMAGE, shieldPct = 0.12f, armorPenPct = 0.20f)
+            )
         ),
         EnemyTemplate(
             id = "rival_tang_san",
@@ -429,7 +714,14 @@ object GameData {
             isSpiritMaster = true,
             martialSoulId = "blue_silver_grass",
             presetRingYears = listOf(420, 680, 2_100, 10_500),
-            storyRivalId = "tang_san"
+            storyRivalId = "tang_san",
+            fixedLevel = 43,
+            presetSkills = listOf(
+                rivalSkill("ts_1", "蓝银缠绕", "蓝银草藤蔓飞射缠绕", ElementType.GRASS, 1.24f, SkillEffectType.DRAIN_VAMP, statusChance = 0.36f, healPct = 0.14f),
+                rivalSkill("ts_2", "寄生毒种", "暗布蓝银种子汲毒噬体", ElementType.POISON, 1.22f, SkillEffectType.POISON_BLAST, statusChance = 0.72f, healPct = 0.10f),
+                rivalSkill("ts_3", "蛛网束缚", "青藤大网束缚敌势", ElementType.GRASS, 1.32f, SkillEffectType.DRAIN_VAMP, statusChance = 0.45f, healPct = 0.12f),
+                rivalSkill("ts_4", "蓝银囚笼", "四环万年突刺封锁阵", ElementType.GRASS, 1.44f, SkillEffectType.SHIELD_SLAM, shieldPct = 0.15f, statusChance = 0.32f)
+            )
         ),
         EnemyTemplate(
             id = "rival_hu_liena",
@@ -450,7 +742,15 @@ object GameData {
             isSpiritMaster = true,
             martialSoulId = "spirit_eyes",
             presetRingYears = listOf(500, 950, 3_200, 7_500, 18_000),
-            storyRivalId = "hu_liena"
+            storyRivalId = "hu_liena",
+            fixedLevel = 54,
+            presetSkills = listOf(
+                rivalSkill("hln_1", "狐魅", "粉雾扰乱敌方心神", ElementType.DARK, 1.24f, SkillEffectType.CURSE_SIPHON, statusChance = 0.45f),
+                rivalSkill("hln_2", "惑心魔波", "精神脉冲削弱敌攻", ElementType.DARK, 1.32f, SkillEffectType.CURSE_SIPHON, statusChance = 0.55f, armorPenPct = 0.20f),
+                rivalSkill("hln_3", "妖狐迷雾", "燃起妖狐赤炎灼烧", ElementType.FIRE, 1.38f, SkillEffectType.BURN_STRIKE, statusChance = 0.65f),
+                rivalSkill("hln_4", "魅影突袭", "三段幽魅鬼步连斩", ElementType.DARK, 0.52f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.20f),
+                rivalSkill("hln_5", "倾城妖魅", "全力魅惑震荡精神吸血", ElementType.DARK, 1.52f, SkillEffectType.DRAIN_VAMP, statusChance = 0.50f, healPct = 0.15f, armorPenPct = 0.26f)
+            )
         ),
         EnemyTemplate(
             id = "rival_dugu_bo",
@@ -471,7 +771,19 @@ object GameData {
             isSpiritMaster = true,
             martialSoulId = "jade_phosphor_serpent",
             presetRingYears = listOf(600, 950, 2_400, 6_200, 14_000, 25_000, 38_000, 52_000, 68_000),
-            storyRivalId = "dugu_bo"
+            storyRivalId = "dugu_bo",
+            fixedLevel = 92,
+            presetSkills = listOf(
+                rivalSkill("dgb_1", "碧磷毒雾", "散布蚀骨绿毒", ElementType.POISON, 1.24f, SkillEffectType.POISON_BLAST, statusChance = 0.72f),
+                rivalSkill("dgb_2", "蛇皇缠绕", "蛇尾盘绞汲取气血", ElementType.GRASS, 1.28f, SkillEffectType.DRAIN_VAMP, statusChance = 0.38f, healPct = 0.12f),
+                rivalSkill("dgb_3", "碧磷紫毒", "剧毒侵蚀深层破防", ElementType.POISON, 1.36f, SkillEffectType.POISON_BLAST, statusChance = 0.76f, armorPenPct = 0.18f),
+                rivalSkill("dgb_4", "毒牙穿刺", "二段淬毒獠牙突袭", ElementType.POISON, 0.72f, SkillEffectType.MULTI_HIT, hitCount = 2, armorPenPct = 0.22f, statusChance = 0.65f),
+                rivalSkill("dgb_5", "碧磷红毒", "高温焚毒灼烧经脉", ElementType.POISON, 1.46f, SkillEffectType.BURN_STRIKE, statusChance = 0.74f),
+                rivalSkill("dgb_6", "剧毒领域", "六环毒域熔甲蚀防", ElementType.POISON, 1.50f, SkillEffectType.ARMOR_SHRED, statusChance = 0.68f, armorPenPct = 0.28f),
+                rivalSkill("dgb_7", "碧磷蛇皇真身", "第七魂环武魂真身化皇增幅", ElementType.POISON, 1.15f, SkillEffectType.MARTIAL_SOUL_AVATAR, shieldPct = 0.16f, armorPenPct = 0.15f, baseName = "武魂真身"),
+                rivalSkill("dgb_8", "时光凝固", "蛇皇精神压迫凝滞敌躯", ElementType.GRASS, 1.56f, SkillEffectType.FREEZE_STRIKE, statusChance = 0.45f, armorPenPct = 0.25f),
+                rivalSkill("dgb_9", "碧磷神光", "第九魂技漫天毒光绝杀", ElementType.POISON, 1.64f, SkillEffectType.POISON_BLAST, statusChance = 0.78f, armorPenPct = 0.32f)
+            )
         ),
         EnemyTemplate(
             id = "rival_qian_renxue",
@@ -492,7 +804,18 @@ object GameData {
             isSpiritMaster = true,
             martialSoulId = "six_winged_angel",
             presetRingYears = listOf(650, 980, 3_500, 8_200, 18_000, 35_000, 62_000, 105_000),
-            storyRivalId = "qian_renxue"
+            storyRivalId = "qian_renxue",
+            fixedLevel = 86,
+            presetSkills = listOf(
+                rivalSkill("qrx_1", "天使突击", "圣羽化光疾速强攻", ElementType.LIGHT, 1.30f, SkillEffectType.DAMAGE),
+                rivalSkill("qrx_2", "圣剑裁决", "金色圣剑劈斩破甲", ElementType.LIGHT, 1.38f, SkillEffectType.ARMOR_SHRED, statusChance = 0.55f, armorPenPct = 0.25f),
+                rivalSkill("qrx_3", "天使之盾", "圣洁光幕凝盾反压", ElementType.LIGHT, 1.32f, SkillEffectType.SHIELD_SLAM, shieldPct = 0.18f),
+                rivalSkill("qrx_4", "圣光降临", "涤荡邪祟回元净体", ElementType.LIGHT, 1.44f, SkillEffectType.HOLY_PURIFY_STRIKE, shieldPct = 0.12f, healPct = 0.10f),
+                rivalSkill("qrx_5", "神圣之剑", "三段太阳圣炎剑舞", ElementType.FIRE, 0.52f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.22f),
+                rivalSkill("qrx_6", "天使咆哮", "神圣音浪震慑灵魂", ElementType.LIGHT, 1.52f, SkillEffectType.CURSE_SIPHON, statusChance = 0.60f, armorPenPct = 0.28f),
+                rivalSkill("qrx_7", "六翼天使真身", "第七魂环六翼炽天使真身", ElementType.LIGHT, 1.15f, SkillEffectType.MARTIAL_SOUL_AVATAR, shieldPct = 0.18f, armorPenPct = 0.18f, baseName = "武魂真身"),
+                rivalSkill("qrx_8", "天使圣耀", "十万年圣耀审判降世", ElementType.LIGHT, 1.62f, SkillEffectType.HOLY_PURIFY_STRIKE, shieldPct = 0.16f, healPct = 0.14f, armorPenPct = 0.30f)
+            )
         ),
         EnemyTemplate(
             id = "rival_bibi_dong",
@@ -511,9 +834,21 @@ object GameData {
             specialSkillName = "永恒之创",
             introQuote = "“九环齐亮，双红神环——让我看看你的神王之路！”",
             isSpiritMaster = true,
-            martialSoulId = "jade_phosphor_serpent",
+            martialSoulId = "spirit_eyes",
             presetRingYears = listOf(700, 990, 4_000, 9_500, 22_000, 42_000, 68_000, 110_000, 145_000),
-            storyRivalId = "bibi_dong"
+            storyRivalId = "bibi_dong",
+            fixedLevel = 99,
+            presetSkills = listOf(
+                rivalSkill("bbd_1", "死亡蛛网", "漆黑蛛网缚敌吸血", ElementType.DARK, 1.26f, SkillEffectType.DRAIN_VAMP, statusChance = 0.38f, healPct = 0.12f),
+                rivalSkill("bbd_2", "吸血蛛刺", "毒刺穿透汲取生机", ElementType.POISON, 1.34f, SkillEffectType.DRAIN_VAMP, healPct = 0.16f, statusChance = 0.58f),
+                rivalSkill("bbd_3", "荆棘蛛铠", "紫甲凝盾猛击重创", ElementType.DARK, 1.38f, SkillEffectType.SHIELD_SLAM, shieldPct = 0.18f),
+                rivalSkill("bbd_4", "噬魂蛛丝", "剧毒魔丝蚀甲中毒", ElementType.POISON, 1.44f, SkillEffectType.POISON_BLAST, statusChance = 0.74f, armorPenPct = 0.22f),
+                rivalSkill("bbd_5", "死亡魔镰", "暗影魔镰粉碎敌防", ElementType.DARK, 1.54f, SkillEffectType.ARMOR_SHRED, statusChance = 0.68f, armorPenPct = 0.34f),
+                rivalSkill("bbd_6", "永恒之创", "罗刹神念破防诅咒", ElementType.DARK, 1.58f, SkillEffectType.CURSE_SIPHON, statusChance = 0.65f, armorPenPct = 0.32f),
+                rivalSkill("bbd_7", "死亡蛛皇真身", "第七魂环死亡蛛皇真身降世", ElementType.DARK, 1.15f, SkillEffectType.MARTIAL_SOUL_AVATAR, shieldPct = 0.18f, armorPenPct = 0.18f, baseName = "武魂真身"),
+                rivalSkill("bbd_8", "空间撕裂", "十万年蛛皇三段破界绝斩", ElementType.DARK, 0.56f, SkillEffectType.MULTI_HIT, hitCount = 3, armorPenPct = 0.30f),
+                rivalSkill("bbd_9", "不死之身", "十万年噬魂蛛皇不死再生击", ElementType.POISON, 1.66f, SkillEffectType.HOLY_PURIFY_STRIKE, shieldPct = 0.18f, healPct = 0.16f, armorPenPct = 0.32f)
+            )
         )
     )
 
@@ -682,11 +1017,11 @@ object GameData {
         }
         val years = (baseYears * yearsBonusMult.coerceIn(1f, 1.5f)).toInt()
         val rawScale = years / 10000f
-        // Super-linear high-year curve so 5万~10万+ Spirit Bones provide substantial endgame HP/ATK/DEF & percentage value
+        // Dampened high-year curve (pow 0.82, max 12x) calibrated so endgame bones stay strong without 40x flat inflation
         val scale = if (rawScale <= 1.0f) {
             rawScale.coerceAtLeast(0.35f)
         } else {
-            rawScale.toDouble().pow(1.26).toFloat().coerceAtMost(42f)
+            rawScale.toDouble().pow(0.82).toFloat().coerceAtMost(12f)
         }
         val pctScale = kotlin.math.sqrt(rawScale.coerceAtLeast(0.1f).toDouble()).toFloat()
         val prefix = when {
@@ -702,25 +1037,25 @@ object GameData {
             years = years,
             element = elem,
             hpBonus = when (slot) {
-                BoneSlot.TORSO -> (220f * scale).toInt().coerceAtLeast(85)
-                BoneSlot.HEAD, BoneSlot.RIGHT_LEG -> (95f * scale).toInt().coerceAtLeast(35)
-                else -> (75f * scale).toInt().coerceAtLeast(28)
+                BoneSlot.TORSO -> (190f * scale).toInt().coerceAtLeast(85)
+                BoneSlot.HEAD, BoneSlot.RIGHT_LEG -> (120f * scale).toInt().coerceAtLeast(42)
+                else -> (115f * scale).toInt().coerceAtLeast(40)
             },
             atkBonus = when (slot) {
-                BoneSlot.LEFT_ARM -> (58f * scale).toInt().coerceAtLeast(20)
-                BoneSlot.RIGHT_ARM -> (36f * scale).toInt().coerceAtLeast(14)
-                BoneSlot.HEAD -> (28f * scale).toInt().coerceAtLeast(10)
-                else -> (18f * scale).toInt().coerceAtLeast(6)
+                BoneSlot.LEFT_ARM -> (40f * scale).toInt().coerceAtLeast(18)
+                BoneSlot.RIGHT_ARM -> (26f * scale).toInt().coerceAtLeast(12)
+                BoneSlot.HEAD -> (20f * scale).toInt().coerceAtLeast(10)
+                else -> (14f * scale).toInt().coerceAtLeast(6)
             },
             defBonus = when (slot) {
-                BoneSlot.TORSO -> (44f * scale).toInt().coerceAtLeast(16)
-                BoneSlot.LEFT_LEG, BoneSlot.RIGHT_LEG -> (22f * scale).toInt().coerceAtLeast(8)
-                else -> (16f * scale).toInt().coerceAtLeast(6)
+                BoneSlot.TORSO -> (30f * scale).toInt().coerceAtLeast(16)
+                BoneSlot.LEFT_LEG, BoneSlot.RIGHT_LEG -> (16f * scale).toInt().coerceAtLeast(8)
+                else -> (12f * scale).toInt().coerceAtLeast(6)
             },
-            spdBonus = if (slot == BoneSlot.LEFT_LEG) (6 + (pctScale * 7.5f).toInt()) else 0,
-            critBonus = if (slot == BoneSlot.HEAD) (0.06f + pctScale * 0.048f).coerceAtMost(0.28f) else 0f,
-            dodgeBonus = if (slot == BoneSlot.RIGHT_LEG) (0.06f + pctScale * 0.045f).coerceAtMost(0.26f) else 0f,
-            skillDmgBonus = if (slot == BoneSlot.RIGHT_ARM) (0.12f + pctScale * 0.11f).coerceAtMost(0.65f) else 0f,
+            spdBonus = if (slot == BoneSlot.LEFT_LEG) (6 + (pctScale * 6.5f).toInt()) else 0,
+            critBonus = if (slot == BoneSlot.HEAD) (0.06f + pctScale * 0.044f).coerceAtMost(0.26f) else 0f,
+            dodgeBonus = if (slot == BoneSlot.RIGHT_LEG) (0.06f + pctScale * 0.040f).coerceAtMost(0.24f) else 0f,
+            skillDmgBonus = if (slot == BoneSlot.RIGHT_ARM) (0.12f + pctScale * 0.10f).coerceAtMost(0.55f) else 0f,
             enhanceLevel = 0,
             blessing = 0
         )

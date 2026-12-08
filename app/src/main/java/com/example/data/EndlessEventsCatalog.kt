@@ -35,7 +35,7 @@ object EndlessEventsCatalog {
             flavorQuote = "“水火无情，唯道心坚韧者方能沐泉淬体！”",
             options = listOf(
                 DungeonEventOption("endless_01_yang", "跃入炽热阳泉", "损失 20% 当前生命，永久攻击 +12%"),
-                DungeonEventOption("endless_01_yin", "跃入极寒阴泉", "损失 20% 当前生命，永久防御 +15% 并凝盾"),
+                DungeonEventOption("endless_01_yin", "跃入极寒阴泉", "损失 20% 当前生命，永久防御 +15%、护盾效率 +15%"),
                 DungeonEventOption("endless_01_dual", "双泉齐下调和金身", "承受 35% 生命冲击，全属性小幅暴涨且大概率觉醒冰火调和", isRisky = true)
             )
         ),
@@ -73,7 +73,7 @@ object EndlessEventsCatalog {
             options = listOf(
                 DungeonEventOption("endless_04_tulip", "服下【绮罗郁金香】", "赐福增幅：主动魂技伤害 +15%、攻击 +8%"),
                 DungeonEventOption("endless_04_chrysanthemum", "服下【奇茸通天菊】", "赐福增幅：防御 +25% 且清除全部反噬"),
-                DungeonEventOption("endless_04_orchid", "服下【八瓣仙兰】", "魂力上限 +20% 并每回合自动回复魂力")
+                DungeonEventOption("endless_04_orchid", "服下【八瓣仙兰】", "魂力上限 +20%、魂技耗蓝 -15% 并瞬时回满魂力")
             )
         ),
         DungeonEvent(
@@ -372,7 +372,7 @@ object EndlessEventsCatalog {
             flavorQuote = "“问世间情为何物，直教生死相许。”",
             options = listOf(
                 DungeonEventOption("endless_28_heart", "坚守本心通透无垢", "免疫接下来 3 层的所有深渊负面词缀并回复 30% 生命"),
-                DungeonEventOption("endless_28_burn", "燃烧潜能以情入剑", "永久攻击 +18% 护盾减少，但防御 -10%", isRisky = true)
+                DungeonEventOption("endless_28_burn", "燃烧潜能以情入剑", "永久攻击 +18%，但防御 -10%", isRisky = true)
             )
         ),
         DungeonEvent(
@@ -430,16 +430,8 @@ object EndlessEventsCatalog {
         player: PlayerState,
         endless: EndlessRunState
     ): DungeonEvent {
-        val preferNew = Random.nextFloat() < 0.72f
         val unseenEndless = all32EndlessEvents.filter { it.id !in endless.seenEndlessEventIds }
-        return if (preferNew && unseenEndless.isNotEmpty()) {
-            unseenEndless.random()
-        } else if (preferNew) {
-            all32EndlessEvents.random()
-        } else {
-            val stageIdx = ((floor - 1) / 4).coerceIn(0, GameData.dungeonStages.lastIndex)
-            GameEventsAndSkills.generateRandomEvent(stageIdx, player)
-        }
+        return if (unseenEndless.isNotEmpty()) unseenEndless.random() else all32EndlessEvents.random()
     }
 
     fun resolveEndlessOption(
@@ -471,11 +463,55 @@ object EndlessEventsCatalog {
         }
 
         fun bumpAllRingsYears(flatAdd: Int): PlayerState {
+            val activeSoul = GameData.soulById(p.activeSoulId)
+            val used = mutableSetOf<String>()
             val list = p.activeRings.map { r ->
                 val ny = (r.years + flatAdd).coerceAtMost(1_500_000)
-                GameEventsAndSkills.ensureDualSkillForRing(r.copy(years = ny), p.ownedSkillBaseNames)
+                val refreshedSkill = if (r.slotIndex == 6) {
+                    GameEventsAndSkills.createMartialSoulAvatarSkill(activeSoul.element, ny, activeSoul.name)
+                } else {
+                    GameEventsAndSkills.refreshSkillForRingYears(r.skill, ny, r.slotIndex, false)
+                }
+                used += refreshedSkill.baseName
+                val refreshedBonus = r.bonusSkill?.let { GameEventsAndSkills.refreshSkillForRingYears(it, ny, r.slotIndex, true) }
+                refreshedBonus?.let { used += it.baseName }
+                GameEventsAndSkills.ensureDualSkillForRing(
+                    ring = r.copy(years = ny, skill = refreshedSkill, bonusSkill = refreshedBonus),
+                    excludeBaseNames = p.ownedSkillBaseNames + used,
+                    activeSoulElement = activeSoul.element,
+                    activeSoulName = activeSoul.name
+                ).also { upgraded ->
+                    upgraded.bonusSkill?.let { used += it.baseName }
+                }
             }
             return if (p.usingTwinSoul && p.twinSoulId != null) p.copy(twinRings = list) else p.copy(rings = list)
+        }
+
+        fun grantEventExp(curPlayer: PlayerState, rawExp: Int): PlayerState {
+            var cur = curPlayer.copy(exp = curPlayer.exp + rawExp.coerceAtLeast(0))
+            while (cur.exp >= cur.expToNextLevel && cur.level < 100 && !cur.isLevelLocked) {
+                val nextLv = cur.level + 1
+                val hpGain = 22 + cur.innatePower * 2
+                val atkGain = 3 + (if (nextLv % 2 == 0) 1 else 0)
+                val defGain = 2 + (if (nextLv % 3 == 0) 1 else 0)
+                cur = cur.copy(
+                    level = nextLv,
+                    exp = cur.exp - cur.expToNextLevel,
+                    maxHp = cur.maxHp + hpGain,
+                    hp = cur.hp + hpGain,
+                    maxMp = cur.maxMp + 10,
+                    mp = cur.mp + 10,
+                    baseAtk = cur.baseAtk + atkGain,
+                    baseDef = cur.baseDef + defGain,
+                    baseSpd = cur.baseSpd + (if (nextLv % 4 == 0) 1 else 0)
+                )
+            }
+            if (cur.level >= 100 && cur.exp > 0) {
+                cur = cur.copy(heritageYears = cur.heritageYears + (cur.exp / 35).coerceAtLeast(5), exp = 0)
+            } else if (cur.isLevelLocked && cur.exp > cur.expToNextLevel) {
+                cur = cur.copy(exp = cur.expToNextLevel)
+            }
+            return cur
         }
 
         val outcome: String
@@ -494,8 +530,11 @@ object EndlessEventsCatalog {
             }
             "endless_01_yin" -> {
                 val loss = dmgPct(0.20f)
-                e = e.copy(godRuleDefBonus = e.godRuleDefBonus + 0.15f)
-                outcome = "极寒阴泉彻骨凝霜（损血 $loss）！永久防御 +15%！"
+                e = e.copy(
+                    godRuleDefBonus = e.godRuleDefBonus + 0.15f,
+                    godRuleHealShieldBonus = e.godRuleHealShieldBonus + 0.15f
+                )
+                outcome = "极寒阴泉彻骨凝霜（损血 $loss）！永久防御 +15%、护盾效率 +15%！"
                 sound = "FORGE"
             }
             "endless_01_dual" -> {
@@ -522,9 +561,11 @@ object EndlessEventsCatalog {
                 sound = "HEAL"
             }
             "endless_03_bind" -> {
-                val cut = (p.maxHp * 0.10f).roundToInt().coerceAtLeast(15)
-                val newMax = (p.maxHp - cut).coerceAtLeast(60)
-                p = p.copy(maxHp = newMax, hp = p.hp.coerceAtMost(newMax))
+                val nextBaseMax = (p.maxHp * 0.90f).roundToInt().coerceAtLeast(60)
+                val tempP = p.copy(maxHp = nextBaseMax)
+                val nextDerivedMax = CombatEngine.computeDerivedStats(tempP, talents, endless = e).maxHp
+                val cut = (stats.maxHp - nextDerivedMax).coerceAtLeast(15)
+                p = tempP.copy(hp = p.hp.coerceAtMost(nextDerivedMax))
                 e = e.copy(reviveTalismanActive = true)
                 outcome = "以一成精血（-$cut 上限）供养【相思断肠红】，获得绝世【致命免死回满】护符！"
                 sound = "FORGE"
@@ -546,9 +587,11 @@ object EndlessEventsCatalog {
                 outcome = "服下【奇茸通天菊】！永久防御 +25% 且反噬伤尽除！"
             }
             "endless_04_orchid" -> {
+                val b = AbyssBlessing("herb_orchid_endless", "八瓣仙兰润脉", "魂技耗蓝 -15%，防御 +8%", defPct = 0.08f, mpCostReducePct = 0.15f)
                 p = p.copy(maxMp = (p.maxMp * 1.20f).roundToInt())
+                e = e.copy(blessings = e.blessings + b)
                 p = p.copy(mp = CombatEngine.computeDerivedStats(p, talents, endless = e).maxMp)
-                outcome = "服下【八瓣仙兰】！魂力上限提升 20% 且瞬时回满魂力！"
+                outcome = "服下【八瓣仙兰】！魂力上限 +20%、魂技耗蓝 -15% 且瞬时回满魂力！"
                 sound = "HEAL"
             }
             "endless_05_drink" -> {
@@ -588,7 +631,11 @@ object EndlessEventsCatalog {
                     customTemplate = guardTpl.copy(name = "血龙护宝古兽 · ${guardTpl.name}"),
                     onVictoryTag = "crystal_guard"
                 )
-                outcome = "强行采摘惊醒护宝古兽！"
+                outcome = if (e.crystalDragonUsedCount < 2 && p.activeRings.isNotEmpty()) {
+                    "强行采摘惊醒护宝古兽！胜后所有魂环 +10,000 年！"
+                } else {
+                    "强行采摘惊醒护宝古兽！胜后将获残余龙气 +2,200 年底蕴！"
+                }
             }
             "endless_07_drink" -> {
                 e = e.copy(bloodyMaryFloors = 5)
@@ -625,7 +672,7 @@ object EndlessEventsCatalog {
             }
             "endless_09_stealth" -> {
                 if (p.gold >= 100) {
-                    p = p.copy(gold = p.gold - 100, exp = p.exp + 100)
+                    p = grantEventExp(p.copy(gold = p.gold - 100), 100)
                     outcome = "掷出 100 金魂币烟雾弹巧妙绕过窄桥夹击，获得 +100 经验。"
                 } else {
                     val mpLoss = drainMpPct(0.25f)
@@ -640,8 +687,12 @@ object EndlessEventsCatalog {
             }
             "endless_10_inlay" -> {
                 val baseTool = p.spiritTool ?: EndlessAndGodhoodEngine.generateSpiritTool(e.currentFloor, ToolRarity.EPIC)
+                val targetLv = maxOf(
+                    baseTool.enhanceLv,
+                    (baseTool.enhanceLv + 2).coerceAtMost(com.example.engine.CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL)
+                )
                 val boosted = baseTool.copy(
-                    enhanceLv = (baseTool.enhanceLv + 2).coerceAtMost(12),
+                    enhanceLv = targetLv,
                     atkPct = baseTool.atkPct + 0.05f,
                     skillDmgPct = baseTool.skillDmgPct + 0.06f
                 )
@@ -723,12 +774,17 @@ object EndlessEventsCatalog {
                 outcome = "燃烧 $mpLoss 魂力在返老还童法则合拢前瞬间脱身！"
             }
             "endless_14_bless" -> {
-                val cost = 70.coerceAtMost(p.gold)
-                p = p.copy(gold = p.gold - cost)
-                p = healFull()
-                e = e.copy(bijiRegenFloors = 5)
-                outcome = "翡翠天鹅碧姬降下【生命礼赞】！状态全满，且未来 5 层每回合自动回血 8%！"
-                sound = "HEAL"
+                if (p.gold < 70) {
+                    outcome = "金魂币不足 70，翡翠天鹅轻叹未果（仍可通过湖畔调息回复）。"
+                    isNeg = true
+                    sound = "FAIL"
+                } else {
+                    p = p.copy(gold = p.gold - 70)
+                    p = healFull()
+                    e = e.copy(bijiRegenFloors = 5)
+                    outcome = "翡翠天鹅碧姬降下【生命礼赞】（-70金）！状态全满，未来 5 层每回合回血 8%！"
+                    sound = "HEAL"
+                }
             }
             "endless_14_rest" -> {
                 p = p.copy(
@@ -774,14 +830,25 @@ object EndlessEventsCatalog {
             }
             "endless_16_ground" -> {
                 val mpLoss = drainMpPct(0.25f)
-                p = p.copy(exp = p.exp + 140)
+                p = grantEventExp(p, 140)
                 outcome = "引雷入地避过重击（耗蓝 $mpLoss MP），收获 +140 修炼经验。"
             }
             "endless_17_sublimate" -> {
                 val candidateIdx = p.activeRings.indexOfFirst { it.years in 100_000 until 1_000_000 }
+                val activeSoul = GameData.soulById(p.activeSoulId)
                 val promoted = if (candidateIdx >= 0 && Random.nextFloat() < 0.45f) {
                     val oldR = p.activeRings[candidateIdx]
-                    val millionR = GameEventsAndSkills.ensureDualSkillForRing(oldR.copy(years = 1_000_000), p.ownedSkillBaseNames)
+                    val millionSkill = if (oldR.slotIndex == 6) {
+                        GameEventsAndSkills.createMartialSoulAvatarSkill(activeSoul.element, 1_000_000, activeSoul.name)
+                    } else {
+                        GameEventsAndSkills.refreshSkillForRingYears(oldR.skill, 1_000_000, oldR.slotIndex, false)
+                    }
+                    val millionR = GameEventsAndSkills.ensureDualSkillForRing(
+                        ring = oldR.copy(years = 1_000_000, skill = millionSkill),
+                        excludeBaseNames = p.ownedSkillBaseNames,
+                        activeSoulElement = activeSoul.element,
+                        activeSoulName = activeSoul.name
+                    )
                     val list = p.activeRings.toMutableList().apply { set(candidateIdx, millionR) }
                     p = (if (p.usingTwinSoul && p.twinSoulId != null) p.copy(twinRings = list) else p.copy(rings = list))
                     true
@@ -791,7 +858,7 @@ object EndlessEventsCatalog {
                     godhood = p.godhood.copy(divineSense = p.godhood.divineSense + 35, divinePower = EndlessAndGodhoodEngine.gainDivinePower(p.godhood.divinePower, 30))
                 )
                 outcome = if (promoted) {
-                    "造神奇迹降临！天梦冰蚕智慧献祭将你的十万年红环蜕变为【百万年璀璨金环】！神识+35！"
+                    "造神奇迹降临！天梦冰蚕智慧献祭将你的十万年红环蜕变为【百万年璀璨神环】！神识+35！"
                 } else {
                     p = p.copy(heritageYears = p.heritageYears + 3_200)
                     "承接天梦冰蚕精神智慧！神识+35、暴击+4%、神力+30，获 +3,200 年深厚底蕴！"
@@ -861,11 +928,15 @@ object EndlessEventsCatalog {
                 val hasHoly = p.activeRings.any { it.element == ElementType.LIGHT || it.element == ElementType.FIRE } ||
                     GameData.soulById(p.activeSoulId).element in listOf(ElementType.LIGHT, ElementType.FIRE)
                 if (hasHoly) {
-                    val trimmedAffixes = if (e.activeAffixes.isNotEmpty()) e.activeAffixes.drop(1) else emptyList()
+                    val hadAffix = e.activeAffixes.isNotEmpty()
+                    val trimmedAffixes = if (hadAffix) e.activeAffixes.drop(1) else emptyList()
                     val tool = p.spiritTool?.let { EndlessAndGodhoodEngine.reforgeSpiritTool(it) }
                         ?: EndlessAndGodhoodEngine.generateSpiritTool(e.currentFloor, ToolRarity.EPIC)
                     p = p.copy(spiritTool = tool)
-                    e = e.copy(activeAffixes = trimmedAffixes)
+                    e = e.copy(
+                        activeAffixes = trimmedAffixes,
+                        purifiedAffixCount = e.purifiedAffixCount + if (hadAffix) 1 else 0
+                    )
                     outcome = "体表光火神性得千仞雪认可！圣火净化 1 层深渊负面词缀，并强化【${tool.name}】！"
                     sound = "FORGE"
                 } else {
@@ -881,21 +952,28 @@ object EndlessEventsCatalog {
                 }
             }
             "endless_21_offer" -> {
-                val cost = 110.coerceAtMost(p.gold)
-                p = p.copy(
-                    gold = p.gold - cost,
-                    backlashPenaltyPct = 0f,
-                    hp = (p.hp + (stats.maxHp * 0.50f).roundToInt()).coerceAtMost(stats.maxHp)
-                )
-                outcome = "供奉天使圣殿（-$cost 金），反噬清除并恢复 50% 生命。"
-                sound = "HEAL"
+                if (p.gold < 110) {
+                    outcome = "金魂币不足 110，天使圣殿未开启祈祷祭坛。"
+                    isNeg = true
+                    sound = "FAIL"
+                } else {
+                    p = p.copy(
+                        gold = p.gold - 110,
+                        backlashPenaltyPct = 0f,
+                        hp = (p.hp + (stats.maxHp * 0.50f).roundToInt()).coerceAtMost(stats.maxHp)
+                    )
+                    outcome = "供奉天使圣殿（-110 金），反噬清除并恢复 50% 生命。"
+                    sound = "HEAL"
+                }
             }
             "endless_22_pact" -> {
-                val cut = (p.maxHp * 0.15f).roundToInt().coerceAtLeast(20)
-                val newMax = (p.maxHp - cut).coerceAtLeast(60)
-                p = p.copy(maxHp = newMax, hp = p.hp.coerceAtMost(newMax))
+                val nextBaseMax = (p.maxHp * 0.85f).roundToInt().coerceAtLeast(60)
+                val tempP = p.copy(maxHp = nextBaseMax)
+                val nextDerivedMax = CombatEngine.computeDerivedStats(tempP, talents, endless = e).maxHp
+                val cut = (stats.maxHp - nextDerivedMax).coerceAtLeast(20)
+                p = tempP.copy(hp = p.hp.coerceAtMost(nextDerivedMax))
                 e = e.copy(rakshasaPactActive = true)
-                outcome = "以一成半寿元气血换取罗刹神契！永久穿甲 +15% 且持续剧毒/灼烧伤害 +50%！"
+                outcome = "以一成半寿元气血（-$cut 上限）换取罗刹神契！永久穿甲 +15% 且持续剧毒/灼烧伤害 +50%！"
                 isNeg = true
                 sound = "NEGATIVE"
             }
@@ -913,9 +991,19 @@ object EndlessEventsCatalog {
                     isNeg = true
                     sound = "FAIL"
                 } else {
-                    val tool = EndlessAndGodhoodEngine.generateSpiritTool(e.currentFloor + 10, ToolRarity.EPIC)
-                    p = p.copy(gold = p.gold - 140, spiritTool = tool)
-                    outcome = "在明德堂遗迹耗资 140 金打造出【${tool.rarity.displayName} · ${tool.name}】直接装备！"
+                    val crafted = EndlessAndGodhoodEngine.generateSpiritTool(e.currentFloor + 10, ToolRarity.EPIC)
+                    val cur = p.spiritTool
+                    val finalTool = when {
+                        cur == null -> crafted
+                        crafted.rarity.scaleMult >= cur.rarity.scaleMult -> crafted.copy(enhanceLv = cur.enhanceLv)
+                        else -> EndlessAndGodhoodEngine.reforgeSpiritTool(cur)
+                    }
+                    p = p.copy(gold = p.gold - 140, spiritTool = finalTool)
+                    outcome = if (cur != null && crafted.rarity.scaleMult < cur.rarity.scaleMult) {
+                        "明德堂以残谱为你直接重铸升阶原魂导器为【${finalTool.rarity.displayName} · ${finalTool.name}】！"
+                    } else {
+                        "在明德堂遗迹耗资 140 金打造出【${finalTool.rarity.displayName} · ${finalTool.name}】并继承强化直接装备！"
+                    }
                     sound = "FORGE"
                 }
             }
@@ -1011,22 +1099,29 @@ object EndlessEventsCatalog {
                 outcome = "贴身珍藏黄金古树金叶，生命上限永久 +65、防御 +14！"
             }
             "endless_30_leap" -> {
-                val targetFloor = e.currentFloor + 2
-                val updatedBest = maxOf(e.bestFloorThisRun, targetFloor)
-                p = p.copy(
-                    gold = p.gold + 280,
-                    exp = p.exp + 320,
-                    endlessBestClimb = if (e.modeType == EndlessModeType.ROGUELIKE_CLIMB) maxOf(p.endlessBestClimb, updatedBest) else p.endlessBestClimb,
-                    endlessBestApex = if (e.modeType == EndlessModeType.GOD_KING_APEX) maxOf(p.endlessBestApex, updatedBest) else p.endlessBestApex
-                )
+                val nextBossFloor = ((e.currentFloor - 1) / 10 + 1) * 10
+                val maxSafeFloor = (nextBossFloor - 1).coerceAtLeast(e.currentFloor)
+                val targetFloor = minOf(e.currentFloor + 2, maxSafeFloor)
+                val clearedFloor = maxOf(e.bestFloorThisRun, (targetFloor - 1).coerceAtLeast(e.currentFloor))
+                p = grantEventExp(p.copy(gold = p.gold + 280), 320)
+                if (targetFloor == e.currentFloor) {
+                    val curStats = CombatEngine.computeDerivedStats(p, talents, endless = e)
+                    p = p.copy(
+                        hp = (p.hp + (curStats.maxHp * 0.25f).roundToInt()).coerceAtMost(curStats.maxHp),
+                        mp = (p.mp + (curStats.maxMp * 0.25f).roundToInt()).coerceAtMost(curStats.maxMp)
+                    )
+                }
                 e = e.copy(
                     currentFloor = targetFloor,
-                    bestFloorThisRun = updatedBest,
-                    abyssScore = EndlessAndGodhoodEngine.computeEndlessScore(updatedBest, p),
-                    activeAffixes = EndlessAndGodhoodEngine.rollAffixesForFloor(targetFloor, e.activeAffixes),
-                    eventExploredThisFloor = false
+                    bestFloorThisRun = clearedFloor,
+                    activeAffixes = EndlessAndGodhoodEngine.rollAffixesForFloor(targetFloor, e.activeAffixes, e.purifiedAffixCount),
+                    eventExploredThisFloor = true
                 )
-                outcome = "乘神界时空加速直接跨越 2 层抵达第 $targetFloor 层！收获 +280 金魂币与 +320 经验！"
+                outcome = if (targetFloor > endless0.currentFloor) {
+                    "乘神界时空加速直接跨越至第 $targetFloor 层（Boss 守关层前）！收获 +280 金魂币与 +320 经验！"
+                } else {
+                    "时空屏障稳固于第 $targetFloor 层前（守关 Boss 不可跨越），回溯滋养回复 25% 血蓝并获 +280 金与 +320 经验！"
+                }
                 sound = "FORGE"
             }
             "endless_30_bless" -> {

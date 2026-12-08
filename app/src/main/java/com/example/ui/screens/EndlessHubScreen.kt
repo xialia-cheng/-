@@ -203,7 +203,7 @@ fun EndlessHubScreen(
                         }
                         Spacer(Modifier.height(4.dp))
                         val godText = if (player.godhood.unlocked) {
-                            "主神位：${player.godhood.primaryPosition.displayName}" +
+                            "${player.godhood.divineRank.displayName} · 主神位：${player.godhood.primaryPosition.displayName}" +
                                 (player.godhood.secondaryPosition?.let { " / 副：${it.displayName}" } ?: "") +
                                 (player.godhood.superArtifact?.let { " · ${it.displayName}" } ?: "")
                         } else {
@@ -252,6 +252,7 @@ fun EndlessHubScreen(
 
             // Active Abyss Affixes & Blessings
             if (endless.activeAffixes.isNotEmpty() || endless.blessings.isNotEmpty() ||
+                endless.purifiedAffixCount > 0 ||
                 endless.xiaobaiAssistFloors > 0 || endless.bijiRegenFloors > 0 || endless.reviveTalismanActive
             ) {
                 PixelPanel(borderColor = RingPurple.copy(alpha = 0.72f), backgroundColor = DungeonStoneDark) {
@@ -261,6 +262,13 @@ fun EndlessHubScreen(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    if (endless.purifiedAffixCount > 0) {
+                        Text(
+                            text = "✧ 神界净魔：本局已永久净化 ${endless.purifiedAffixCount} 项深渊负面词缀",
+                            color = RingDivineGold,
+                            fontSize = 11.sp
+                        )
+                    }
                     if (endless.affixImmuneFloors > 0) {
                         Text(
                             text = "★ 碧磷七绝花免疫词缀：剩余 ${endless.affixImmuneFloors} 层",
@@ -442,10 +450,11 @@ fun EndlessHubScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            val subCost = if (player.godhood.divineRank.sublimationHalfCost) 2_500 else 5_000
                             PixelButton(
                                 text = "升华百万年",
                                 onClick = { onSublimateRing(idx) },
-                                enabled = player.heritageYears >= 5_000,
+                                enabled = player.heritageYears >= subCost,
                                 containerColor = Color(0xFF5D4211),
                                 borderColor = DungeonGoldBright,
                                 compact = true

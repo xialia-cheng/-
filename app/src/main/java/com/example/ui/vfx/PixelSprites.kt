@@ -24,7 +24,7 @@ import kotlin.math.sin
  */
 object PixelSprites {
 
-    private val scratchShieldPath = Path()
+    private val scratchShieldPath by lazy { Path() }
 
     // Palette keys:
     // '.' transparent, 'O' obsidian outline (#070712)

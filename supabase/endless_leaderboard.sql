@@ -51,3 +51,30 @@ create policy "endless_lb_public_update"
         and max_floor >= 1
         and score >= 0
     );
+
+create or replace function public.preserve_best_endless_score()
+returns trigger
+language plpgsql
+as $$
+begin
+    if OLD.max_floor > NEW.max_floor
+       or (OLD.max_floor = NEW.max_floor and OLD.score > NEW.score) then
+        NEW.max_floor := OLD.max_floor;
+        NEW.score := OLD.score;
+        NEW.player_level := OLD.player_level;
+        NEW.martial_soul_id := OLD.martial_soul_id;
+        NEW.martial_soul_name := OLD.martial_soul_name;
+        NEW.ring_summary := OLD.ring_summary;
+        NEW.god_position := OLD.god_position;
+        NEW.client_version := OLD.client_version;
+    end if;
+    NEW.updated_at := now();
+    return NEW;
+end;
+$$;
+
+drop trigger if exists trg_endless_lb_preserve_best on public.endless_leaderboard;
+create trigger trg_endless_lb_preserve_best
+    before update on public.endless_leaderboard
+    for each row
+    execute function public.preserve_best_endless_score();

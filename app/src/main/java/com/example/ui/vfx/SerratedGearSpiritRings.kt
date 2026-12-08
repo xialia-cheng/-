@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.example.model.ElementType
 import com.example.model.RingTier
 import com.example.model.SpiritRing
+import com.example.ui.theme.RingDivineGold
+import com.example.ui.theme.RingYellow
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -211,29 +213,30 @@ object SerratedGearRenderer {
 
         val neonCol = when (tier) {
             RingTier.TEN_YEAR -> Color(0xFFDDE8FF)
-            RingTier.HUNDRED_YEAR -> Color(0xFFFFD84D)
+            RingTier.HUNDRED_YEAR -> RingYellow
             RingTier.THOUSAND_YEAR -> Color(0xFFE066FF)
             RingTier.TEN_THOUSAND_YEAR -> Color(0xFF141024)
             RingTier.HUNDRED_THOUSAND_YEAR -> Color(0xFFFF3855)
-            RingTier.MILLION_YEAR -> Color(0xFFFFCC33)
+            RingTier.MILLION_YEAR -> RingDivineGold
         }
         val bevelCol = when (tier) {
             RingTier.TEN_THOUSAND_YEAR -> Color(0xFF8B6EC9) // Obsidian silver-violet specular bevel
             RingTier.HUNDRED_THOUSAND_YEAR -> Color(0xFF7A041B)
-            RingTier.MILLION_YEAR -> Color(0xFFA65200)
+            RingTier.MILLION_YEAR -> Color(0xFF8F4500)
             else -> tier.edgeColor
         }
         val coreCol = when (tier) {
             RingTier.TEN_THOUSAND_YEAR -> Color(0xFFCBB8FF)
+            RingTier.HUNDRED_YEAR -> Color(0xFFFFFBE0)
             RingTier.THOUSAND_YEAR -> Color(0xFFFFD9FF)
             RingTier.HUNDRED_THOUSAND_YEAR -> Color(0xFFFFD6DF)
-            RingTier.MILLION_YEAR -> Color(0xFFFFFCE0)
+            RingTier.MILLION_YEAR -> Color(0xFFFFE7A3)
             else -> Color(0xFFFFFFFF)
         }
 
         val depthBright = if (isBackHalf) 0.78f else 1.0f
-        val baseWireW = (rx * 0.022f).coerceIn(1.1f * density, 2.8f * density)
-        val bandW = (baseWireW * tier.bandWidthMult * strokeScale).coerceIn(0.85f * density, 4.8f * density)
+        val baseWireW = (rx * 0.022f).coerceIn(1.1f * density, 2.6f * density)
+        val bandW = (baseWireW * tier.bandWidthMult * strokeScale).coerceIn(0.85f * density, 4.2f * density)
         val blend = if (isBlackRing) BlendMode.SrcOver else BlendMode.Plus
 
         val ringRectTopLeft = Offset(center.x - rx, center.y - ry)
@@ -248,14 +251,14 @@ object SerratedGearRenderer {
                 color = Color(0xFF563B8C).copy(alpha = 0.42f * alphaScale),
                 topLeft = ringRectTopLeft,
                 size = ringRectSize,
-                style = Stroke(width = bandW * 4.0f)
+                style = Stroke(width = bandW * 3.4f)
             )
             // Deep obsidian core band
             drawOval(
                 color = Color(0xFF0A0714).copy(alpha = 0.96f * alphaScale),
                 topLeft = ringRectTopLeft,
                 size = ringRectSize,
-                style = Stroke(width = bandW * 2.2f)
+                style = Stroke(width = bandW * 2.15f)
             )
             // 3D Obsidian Rim Extrusion (gives volumetric metallic slab thickness)
             val rimDropY = (bandW * 0.46f).coerceAtLeast(1.4f)
@@ -263,7 +266,7 @@ object SerratedGearRenderer {
                 color = Color(0xFF04030A).copy(alpha = 0.92f * alphaScale),
                 topLeft = Offset(ringRectTopLeft.x, ringRectTopLeft.y + rimDropY),
                 size = ringRectSize,
-                style = Stroke(width = bandW * 2.15f)
+                style = Stroke(width = bandW * 2.05f)
             )
             // Cold silver-steel metallic bevel on upper-outer edge
             drawOval(
@@ -274,12 +277,12 @@ object SerratedGearRenderer {
             )
         } else {
             val rimDropY = (bandW * 0.44f).coerceAtLeast(1.2f)
-            // Soft outer aura strictly hugging the ring
+            // Controlled outer aura hugging the ring (no multi-ring whitewash)
             drawOval(
-                color = neonCol.copy(alpha = (0.26f + castBoost * 0.25f) * alphaScale * depthBright),
+                color = neonCol.copy(alpha = (0.16f + castBoost * 0.20f) * alphaScale * depthBright),
                 topLeft = ringRectTopLeft,
                 size = ringRectSize,
-                style = Stroke(width = bandW * 4.2f),
+                style = Stroke(width = bandW * 2.75f),
                 blendMode = BlendMode.Plus
             )
             // 3D Bottom Rim Extrusion (volumetric jade / crystal / blood-gold thickness)
@@ -287,21 +290,21 @@ object SerratedGearRenderer {
                 color = bevelCol.copy(alpha = 0.84f * alphaScale),
                 topLeft = Offset(ringRectTopLeft.x, ringRectTopLeft.y + rimDropY),
                 size = ringRectSize,
-                style = Stroke(width = bandW * 2.30f)
+                style = Stroke(width = bandW * 2.15f)
             )
             // Upper beveled contour edge
             drawOval(
                 color = bevelCol.copy(alpha = 0.68f * alphaScale),
                 topLeft = ringRectTopLeft,
                 size = ringRectSize,
-                style = Stroke(width = bandW * 2.25f)
+                style = Stroke(width = bandW * 2.05f)
             )
             // Vivid luminous main energy body band
             drawOval(
-                color = neonCol.copy(alpha = (0.78f + castBoost * 0.20f) * alphaScale * depthBright),
+                color = neonCol.copy(alpha = (0.68f + castBoost * 0.22f) * alphaScale * depthBright),
                 topLeft = ringRectTopLeft,
                 size = ringRectSize,
-                style = Stroke(width = bandW * 1.62f),
+                style = Stroke(width = bandW * 1.48f),
                 blendMode = BlendMode.Plus
             )
         }
@@ -507,18 +510,19 @@ object SerratedGearRenderer {
         // For 6..9 rings, thin strokes, flatten perspective slightly, and soften front-half pass so
         // rings form an elegant layered halo around the character's feet/lower body without obscuring hero/soul!
         val densityStrokeScale = when {
-            count >= 8 -> 0.54f
-            count >= 6 -> 0.66f
+            count >= 8 -> 0.62f
+            count >= 6 -> 0.72f
             else -> 1.0f
         }
-        val effectiveHeight = if (count >= 6) totalStackHeight * 0.74f else totalStackHeight
-        val effectiveTilt = if (count >= 6) (tiltY * 0.80f).coerceAtLeast(0.12f) else tiltY
-        val passAlpha = if (pass == RingPass.FRONT_HALF && count >= 6) 0.68f else 1.0f
+        val effectiveHeight = totalStackHeight
+        val effectiveTilt = tiltY.coerceIn(0.20f, 0.30f)
+        val passAlpha = if (pass == RingPass.FRONT_HALF && count >= 6) 0.72f else 1.0f
 
-        val weights = rings.map { 0.85f + it.tier.visualScale * 0.30f }
+        val weights = rings.map { 0.88f + it.tier.visualScale * 0.24f }
         val totalWeight = weights.sum().coerceAtLeast(0.1f)
         var accWeight = 0f
 
+        val baseMid = (minRadiusX + maxRadiusX) * 0.5f
         rings.forEachIndexed { idx, ring ->
             val wFrac = weights[idx]
             if (idx !in shatteredSlots) {
@@ -526,11 +530,11 @@ object SerratedGearRenderer {
                 val isFlaring = (idx == activeCastRingIndex && castProgress > 0.01f)
                 val yPos = baseCenter.y - (t * effectiveHeight)
 
-                val slotFrac = if (count == 1) 0.5f else idx.toFloat() / (count - 1).toFloat()
-                // Subtle staggered halo flare for 6..9 rings (widest near base/outer, sleeker near torso)
-                val baseRx = minRadiusX + (maxRadiusX - minRadiusX) * slotFrac
-                val tierScale = 0.86f + (ring.tier.visualScale - 0.80f) * (if (count >= 6) 0.42f else 0.62f)
-                val rx = (baseRx * tierScale).coerceAtMost(maxRadiusX * 1.18f)
+                val slotFrac = if (count == 1) 0.45f else idx.toFloat() / (count - 1).toFloat()
+                // Natural spindle halo framing torso cleanly (zero inverted-cone flare)
+                val spindleFactor = 1.06f - kotlin.math.abs(slotFrac - 0.45f) * 0.24f
+                val tierScale = 0.94f + (ring.tier.visualScale - 0.80f) * 0.22f
+                val rx = (baseMid * spindleFactor * tierScale).coerceIn(minRadiusX * 0.86f, maxRadiusX * 1.04f)
                 val ry = rx * effectiveTilt
 
                 drawSerratedSpiritRing(

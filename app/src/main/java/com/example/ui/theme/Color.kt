@@ -36,8 +36,8 @@ val DangerRedBright = Color(0xFFFF94A8)
 val RingWhite = Color(0xFFE8F0FF)
 val RingWhiteGlow = Color(0xFFFFFFFF)
 
-val RingYellow = Color(0xFFFFD84D)
-val RingYellowGlow = Color(0xFFFFF6B3)
+val RingYellow = Color(0xFFF7E967)
+val RingYellowGlow = Color(0xFFFFFBCC)
 
 val RingPurple = Color(0xFFE066FF)
 val RingPurpleGlow = Color(0xFFFFCCFF)
@@ -49,8 +49,8 @@ val RingBlackGlow = Color(0xFFE0D4FF)
 val RingCrimson = Color(0xFFFF4260)
 val RingCrimsonGlow = Color(0xFFFFB3C1)
 
-val RingDivineGold = Color(0xFFFFD23F)
-val RingDivineGlow = Color(0xFFFFF8CC)
+val RingDivineGold = Color(0xFFFF9E1B)
+val RingDivineGlow = Color(0xFFFFEAA8)
 
 // 10 Element Colors (Lifted for crisp dark-surface contrast)
 val ElemGrass = Color(0xFF5CE884)

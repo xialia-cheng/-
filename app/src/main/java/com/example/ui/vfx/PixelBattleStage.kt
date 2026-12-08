@@ -57,6 +57,8 @@ fun PixelBattleStage(
     talents: ReincarnationTalents = ReincarnationTalents(),
     shatterBuffTurns: Int = 0,
     activeDomain: GodPosition? = null,
+    heroAvatarTurns: Int = 0,
+    enemyAvatarTurns: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val engine = remember { HighFpsParticleEngine() }
@@ -220,26 +222,26 @@ fun PixelBattleStage(
             } else 0f
             val ringCount = player.activeRings.size
             val ringBaseY = heroFootY - heroPx * 0.6f
-            val ringSpanH = when {
-                ringCount <= 2 -> heroPx * 7.8f
-                ringCount <= 5 -> heroPx * 12.6f
-                else -> heroPx * 14.2f
+            val ringSpanH = heroPx * when {
+                ringCount <= 2 -> 8.8f
+                ringCount <= 5 -> 14.5f
+                else -> 19.2f
             }
-            val minRingRx = w * 0.114f
-            val maxRingRx = w * (if (ringCount >= 6) 0.166f else if (ringCount >= 4) 0.154f else 0.140f)
-            val heroRingTilt = if (ringCount >= 6) 0.15f else 0.19f
+            val minRingRx = (heroPx * 9.2f).coerceIn(w * 0.082f, w * 0.118f)
+            val maxRingRx = (heroPx * 11.4f).coerceIn(w * 0.102f, w * 0.138f)
+            val heroRingTilt = 0.24f
 
             val enemyTier = RingTier.fromYears(enemy.ringYears)
-            val enemyRx = w * (if (enemy.template.isBoss) 0.148f else 0.126f) * enemyTier.visualScale.coerceAtMost(1.22f)
+            val enemyRx = (enemyPx * 10.2f * enemyTier.visualScale.coerceIn(0.90f, 1.18f)).coerceIn(w * 0.092f, w * 0.145f)
             val enemyRingCenter = Offset(enemyX, enemyFootY - enemyPx * 1.1f)
             val enemyRingCount = enemy.rings.size
-            val enemyRingSpanH = when {
-                enemyRingCount <= 2 -> enemyPx * 8.5f
-                enemyRingCount <= 5 -> enemyPx * 15.8f
-                else -> enemyPx * 20.8f
+            val enemyRingSpanH = enemyPx * when {
+                enemyRingCount <= 2 -> 8.8f
+                enemyRingCount <= 5 -> 14.5f
+                else -> 19.2f
             }
-            val enemyMinRingRx = w * 0.114f
-            val enemyMaxRingRx = w * (if (enemyRingCount >= 4) 0.154f else 0.138f)
+            val enemyMinRingRx = (enemyPx * 9.2f).coerceIn(w * 0.082f, w * 0.118f)
+            val enemyMaxRingRx = (enemyPx * 11.4f).coerceIn(w * 0.102f, w * 0.138f)
 
             // Grounded shadow + projected ring/soul light directly under Hero & Enemy feet
             val auraLightCol = player.activeRings.maxByOrNull { it.years }?.tier?.glowColor ?: soul.element.glowColor
@@ -277,34 +279,65 @@ fun PixelBattleStage(
                 size = Size(enemyPx * 19f, 9.dp.toPx())
             )
 
-            // 2. PASS A — Martial Soul Phantoms (clamped safely inside canvas!) + BACK HALF of Spirit Rings
-            val soulUnit = heroPx * 0.88f
+            // 2. PASS A — Martial Soul Phantoms (clamped safely inside canvas; 1.65x glowing during Avatar!) + BACK HALF of Spirit Rings
+            val heroAvatarScale = if (heroAvatarTurns > 0) 1.65f else 1f
+            val soulUnit = heroPx * 0.88f * heroAvatarScale
             val soulRenderSize = soulUnit * 16.5f
-            val soulCenterX = (heroX - heroPx * 10.5f).coerceIn(soulRenderSize * 0.54f + 4.dp.toPx(), w * 0.34f)
-            val soulCenterY = (heroCenterY - heroPx * 5.8f).coerceAtLeast(h * 0.29f + soulRenderSize * 0.12f)
+            val soulCenterX = (heroX - heroPx * (if (heroAvatarTurns > 0) 7.5f else 10.5f))
+                .coerceIn(soulRenderSize * 0.52f + 4.dp.toPx(), w * 0.36f)
+            val soulCenterY = (heroCenterY - heroPx * 5.8f)
+                .coerceAtLeast((soulRenderSize * 0.52f + 6.dp.toPx()).coerceAtMost(h * 0.45f))
+            if (heroAvatarTurns > 0) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(soul.element.glowColor.copy(alpha = 0.42f), Color(0x28FFAE2B), Color.Transparent),
+                        center = Offset(soulCenterX, soulCenterY),
+                        radius = soulRenderSize * 0.78f
+                    ),
+                    center = Offset(soulCenterX, soulCenterY),
+                    radius = soulRenderSize * 0.78f,
+                    blendMode = BlendMode.Plus
+                )
+            }
             with(PixelSprites) {
                 drawMartialSoulPhantom(
                     center = Offset(soulCenterX, soulCenterY),
                     pixelSize = soulUnit,
                     spriteKey = soul.spriteKey,
                     element = soul.element,
-                    alpha = 0.94f,
+                    alpha = if (heroAvatarTurns > 0) 1.0f else 0.94f,
                     soulId = soul.id,
-                    isEvolved = player.isEvolved,
-                    animPhase = time * 0.45f
+                    isEvolved = player.isEvolved || heroAvatarTurns > 0,
+                    animPhase = time * (if (heroAvatarTurns > 0) 0.75f else 0.45f)
                 )
                 if (enemy.isSpiritMaster && !enemy.martialSoulId.isNullOrBlank()) {
                     val enemySoul = GameData.soulById(enemy.martialSoulId)
-                    val eSoulX = (enemyX + enemyPx * 10.0f).coerceIn(w * 0.66f, w - soulRenderSize * 0.54f - 4.dp.toPx())
-                    val eSoulY = (enemyCenterY - enemyPx * 5.6f).coerceAtLeast(h * 0.29f + soulRenderSize * 0.12f)
+                    val eAvatarScale = if (enemyAvatarTurns > 0) 1.55f else 1f
+                    val eSoulUnit = heroPx * 0.88f * 0.92f * eAvatarScale
+                    val eRenderSize = eSoulUnit * 16.5f
+                    val eSoulX = (enemyX + enemyPx * 10.0f).coerceIn(w * 0.64f, w - eRenderSize * 0.52f - 4.dp.toPx())
+                    val eSoulY = (enemyCenterY - enemyPx * 5.6f)
+                        .coerceAtLeast((eRenderSize * 0.52f + 6.dp.toPx()).coerceAtMost(h * 0.45f))
+                    if (enemyAvatarTurns > 0) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(enemy.template.element.glowColor.copy(alpha = 0.36f), Color.Transparent),
+                                center = Offset(eSoulX, eSoulY),
+                                radius = eRenderSize * 0.75f
+                            ),
+                            center = Offset(eSoulX, eSoulY),
+                            radius = eRenderSize * 0.75f,
+                            blendMode = BlendMode.Plus
+                        )
+                    }
                     drawMartialSoulPhantom(
                         center = Offset(eSoulX, eSoulY),
-                        pixelSize = soulUnit * 0.92f,
+                        pixelSize = eSoulUnit,
                         spriteKey = enemySoul.spriteKey,
                         element = enemy.template.element,
-                        alpha = 0.84f,
+                        alpha = if (enemyAvatarTurns > 0) 0.98f else 0.84f,
                         soulId = enemySoul.id,
-                        isEvolved = enemy.rings.size >= 7,
+                        isEvolved = enemy.rings.size >= 7 || enemyAvatarTurns > 0,
                         animPhase = time * 0.45f + 1.5f
                     )
                 }
@@ -342,7 +375,7 @@ fun PixelBattleStage(
                     drawSerratedSpiritRing(
                         center = enemyRingCenter,
                         radiusX = enemyRx,
-                        radiusY = enemyRx * 0.20f,
+                        radiusY = enemyRx * 0.24f,
                         tier = enemyTier,
                         element = enemy.template.element,
                         timeSec = time * 0.9f,

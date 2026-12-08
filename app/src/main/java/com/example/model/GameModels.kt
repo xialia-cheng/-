@@ -66,9 +66,9 @@ enum class GameDifficulty(
 }
 
 enum class SoulForm(val displayName: String, val badge: String, val perkDesc: String) {
-    BEAST("兽武魂", "兽", "体魄与普攻成长+15%，释放魂技浮现像素兽影"),
+    BEAST("兽武魂", "兽", "生命+10%、攻击+8%（融入基础池），释放魂技浮现像素兽影"),
     TOOL("器武魂", "器", "暴击率+8%、破甲成长高，悬浮像素神兵"),
-    PLANT("植物系", "植", "续航与控制命中+12%，蔓延像素藤蔓阵"),
+    PLANT("植物系", "植", "生命+8%、治疗效率+12%与控制命中+12%，蔓延像素藤蔓阵"),
     SPECIAL("本体/特殊", "特", "精神力成长高，越级吸收成功率+10%")
 }
 
@@ -126,7 +126,7 @@ enum class RingTier(
         displayName = "百年魂环", shortName = "黄", minYears = 100, maxYears = 999,
         statBonusPct = 0.12f, skillPowerMult = 1.25f, effectScale = 1.10f,
         extraArmorPen = 0.03f, extraStatusChance = 0.03f, trueDmgPct = 0.00f,
-        primaryColor = RingYellow, edgeColor = Color(0xFFD69A00), glowColor = RingYellowGlow,
+        primaryColor = RingYellow, edgeColor = Color(0xFFD6B400), glowColor = RingYellowGlow,
         toothCount = 16, baseSpinSpeed = 34f, isDoubleGear = false,
         skillCooldown = 1, baseMpCost = 42, mpCostPct = 0.21f, visualScale = 0.90f, bandWidthMult = 0.88f
     ),
@@ -155,10 +155,10 @@ enum class RingTier(
         skillCooldown = 3, baseMpCost = 310, mpCostPct = 0.46f, visualScale = 1.22f, bandWidthMult = 1.42f
     ),
     MILLION_YEAR(
-        displayName = "百万年神环", shortName = "金", minYears = 1000000, maxYears = 1999999,
+        displayName = "百万年神环", shortName = "神", minYears = 1000000, maxYears = 1999999,
         statBonusPct = 1.50f, skillPowerMult = 3.85f, effectScale = 1.80f,
         extraArmorPen = 0.25f, extraStatusChance = 0.18f, trueDmgPct = 0.18f,
-        primaryColor = RingDivineGold, edgeColor = Color(0xFFFF8C00), glowColor = RingDivineGlow,
+        primaryColor = RingDivineGold, edgeColor = Color(0xFFB85A00), glowColor = RingDivineGlow,
         toothCount = 36, baseSpinSpeed = 92f, isDoubleGear = true,
         skillCooldown = 4, baseMpCost = 520, mpCostPct = 0.58f, visualScale = 1.34f, bandWidthMult = 1.62f
     );
@@ -213,7 +213,8 @@ enum class SkillEffectType {
     POISON_BLAST,
     ARMOR_SHRED,
     HOLY_PURIFY_STRIKE,
-    CURSE_SIPHON
+    CURSE_SIPHON,
+    MARTIAL_SOUL_AVATAR
 }
 
 data class SpiritSkill(
@@ -341,7 +342,7 @@ enum class SynergyId(
     ROOT_GUARD("根深蒂固", ElementType.GRASS, ElementType.EARTH, "释放草系魂技额外获得最大生命8%岩盾"),
     VITAL_SPRING("生机滋养", ElementType.GRASS, ElementType.ICE, "治疗与吸血+30%，并额外回复6%魂力"),
     WIND_FLAME("风助火势", ElementType.FIRE, ElementType.WIND, "灼烧可触发暴击，攻击25%概率引爆灼烧"),
-    MAGMA_CRUSH("熔岩重压", ElementType.EARTH, ElementType.FIRE, "护盾破损或释放岩盾技时反震80%护盾火伤"),
+    MAGMA_CRUSH("熔岩重压", ElementType.EARTH, ElementType.FIRE, "岩盾击附加实增护盾35%火伤，护盾承伤碎裂反震45%吸收伤"),
     NEURO_SHOCK("神经麻痹", ElementType.THUNDER, ElementType.POISON, "攻击中毒目标时雷系眩晕概率翻倍"),
     ICE_FIRE_CLASH("冰火排斥", ElementType.ICE, ElementType.FIRE, "冰火相冲：魂技魂力消耗+30%（需冰火仙草破局）", true),
     ICE_FIRE_DUAL("冰火双极", ElementType.ICE, ElementType.FIRE, "仙草调和：冰火魂技附加18%无视防御双极真伤")
@@ -407,7 +408,10 @@ data class EnemyTemplate(
     val isSpiritMaster: Boolean = false,
     val martialSoulId: String? = null,
     val presetRingYears: List<Int> = emptyList(),
-    val storyRivalId: String? = null
+    val storyRivalId: String? = null,
+    val fixedLevel: Int? = null,
+    val presetSkills: List<SpiritSkill> = emptyList(),
+    val divineBossMechanic: String? = null
 )
 
 data class StatusState(
@@ -451,6 +455,7 @@ data class CombatEnemy(
     val endlessBossEnrageStacks: Int = 0,
     val endlessTimeLimitTurns: Int = 0,
     val enemyDivineSense: Int = 60,
+    val avatarTurns: Int = 0,
     val onVictoryTag: String? = null
 )
 
@@ -610,6 +615,10 @@ data class PlayerState(
 
     val realmTitle: String
         get() = when {
+            godhood.unlocked && godhood.divineRank != DivineRank.MORTAL -> {
+                if (godhood.divineRank == DivineRank.SUPREME_GOD_KING) "至高创世神王"
+                else "${godhood.primaryPosition.displayName}·${godhood.divineRank.badge}"
+            }
             ascendedGodKing -> "至高神王"
             level >= 100 -> godTrialPath?.godTitle ?: "百级神祇"
             level >= 99 -> "极限斗罗"
@@ -667,6 +676,7 @@ enum class GameScreen {
     HUNTING_GROUND,
     RING_ABSORB,
     GOD_TRIAL_SELECT,
+    DIVINE_REALM,
     ENDLESS_HUB,
     ENDLESS_BLESSING,
     LEADERBOARD,

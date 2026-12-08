@@ -14,6 +14,10 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 class LeaderboardRepository(context: Context) {
@@ -207,6 +211,36 @@ class LeaderboardRepository(context: Context) {
         runCatching {
             val base = BuildConfig.SUPABASE_URL.trimEnd('/')
             val key = BuildConfig.SUPABASE_ANON_KEY.trim()
+            val queryUrl = "$base/rest/v1/endless_leaderboard?player_id=eq.${URLEncoder.encode(entry.playerId, "UTF-8")}&board_type=eq.${URLEncoder.encode(entry.boardType.name, "UTF-8")}&select=player_id,board_type,nickname,martial_soul_name,god_position,player_level,max_floor,score,ring_summary,updated_at&limit=1"
+            val getConn = (URL(queryUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 3000
+                readTimeout = 3500
+                setRequestProperty("apikey", key)
+                if (isLegacyJwtKey(key)) {
+                    setRequestProperty("Authorization", "Bearer $key")
+                }
+            }
+            val remoteExisting = try {
+                if (getConn.responseCode in 200..299) {
+                    val body = getConn.inputStream.bufferedReader(Charsets.UTF_8).use(BufferedReader::readText)
+                    parseEntriesJson(JSONArray(body), entry.boardType).firstOrNull()
+                } else {
+                    null
+                }
+            } finally {
+                getConn.disconnect()
+            }
+            val cleanNick = sanitizeNickname(entry.nickname)
+            val uploadTarget = if (remoteExisting != null && (remoteExisting.maxFloor > entry.maxFloor || (remoteExisting.maxFloor == entry.maxFloor && remoteExisting.score >= entry.score))) {
+                if (remoteExisting.nickname == cleanNick) {
+                    return@withContext true
+                }
+                remoteExisting.copy(nickname = cleanNick)
+            } else {
+                entry
+            }
+
             val endpoint = "$base/rest/v1/endless_leaderboard?on_conflict=player_id,board_type"
             val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -221,7 +255,7 @@ class LeaderboardRepository(context: Context) {
                 setRequestProperty("Prefer", "resolution=merge-duplicates,return=minimal")
             }
             try {
-                val payload = entryToPayloadJson(entry, BuildConfig.VERSION_NAME).toString()
+                val payload = entryToPayloadJson(uploadTarget, BuildConfig.VERSION_NAME).toString()
                 OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                     writer.write(payload)
                     writer.flush()
@@ -325,15 +359,24 @@ class LeaderboardRepository(context: Context) {
             if (candidate.maxFloor != current.maxFloor) return candidate.maxFloor > current.maxFloor
             if (candidate.score != current.score) return candidate.score > current.score
             if (candidate.level != current.level) return candidate.level > current.level
+            if (candidate.updatedAt.isBlank() || current.updatedAt.isBlank()) {
+                return candidate.updatedAt.isNotBlank() && current.updatedAt.isBlank()
+            }
             return candidate.updatedAt > current.updatedAt
         }
 
-        fun entryToPayloadJson(entry: LeaderboardEntry, clientVersion: String = "10.0"): JSONObject {
+        private fun utcNowIso(): String =
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.format(Date())
+
+        fun entryToPayloadJson(entry: LeaderboardEntry, clientVersion: String = "11.0"): JSONObject {
+            val resolvedSoulId = GameData.martialSouls.firstOrNull { it.name == entry.martialSoul }?.id ?: entry.martialSoul
             return JSONObject().apply {
                 put("player_id", entry.playerId)
                 put("nickname", sanitizeNickname(entry.nickname))
                 put("board_type", entry.boardType.name)
-                put("martial_soul_id", entry.martialSoul)
+                put("martial_soul_id", resolvedSoulId)
                 put("martial_soul_name", entry.martialSoul)
                 put("max_floor", entry.maxFloor)
                 put("score", entry.score)
@@ -342,7 +385,8 @@ class LeaderboardRepository(context: Context) {
                 if (entry.godTitle.isNotBlank()) {
                     put("god_position", entry.godTitle)
                 }
-                put("client_version", clientVersion.ifBlank { "10.0" })
+                put("client_version", clientVersion.ifBlank { "11.0" })
+                put("updated_at", entry.updatedAt.ifBlank { utcNowIso() })
             }
         }
 
@@ -361,6 +405,12 @@ class LeaderboardRepository(context: Context) {
             }
         }
 
+        private fun JSONObject.optCleanString(key: String, fallback: String = ""): String {
+            if (!has(key) || isNull(key)) return fallback
+            val raw = optString(key, "").trim()
+            return if (raw.isEmpty() || raw == "null") fallback else raw
+        }
+
         fun parseEntriesJson(
             arr: JSONArray,
             defaultBoardType: EndlessModeType = EndlessModeType.ROGUELIKE_CLIMB
@@ -368,17 +418,17 @@ class LeaderboardRepository(context: Context) {
             val result = mutableListOf<LeaderboardEntry>()
             for (i in 0 until arr.length()) {
                 val j = arr.optJSONObject(i) ?: continue
-                val boardRaw = j.optString("board_type", j.optString("boardType", defaultBoardType.name))
+                val boardRaw = j.optCleanString("board_type", j.optCleanString("boardType", defaultBoardType.name))
                 val board = runCatching { EndlessModeType.valueOf(boardRaw) }.getOrDefault(defaultBoardType)
-                val playerId = j.optString("player_id", j.optString("playerId", ""))
-                val nick = sanitizeNickname(j.optString("nickname", "无名魂师"))
-                val soul = j.optString("martial_soul_name", j.optString("martialSoul", "蓝银草"))
-                val godTitle = j.optString("god_position", j.optString("godTitle", ""))
+                val playerId = j.optCleanString("player_id", j.optCleanString("playerId", ""))
+                val nick = sanitizeNickname(j.optCleanString("nickname", "无名魂师"))
+                val soul = j.optCleanString("martial_soul_name", j.optCleanString("martialSoul", "蓝银草"))
+                val godTitle = j.optCleanString("god_position", j.optCleanString("godTitle", ""))
                 val level = j.optInt("player_level", j.optInt("level", 1)).coerceIn(1, 999)
                 val maxFloor = j.optInt("max_floor", j.optInt("maxFloor", 1)).coerceIn(1, 9999)
                 val score = j.optInt("score", 0).coerceAtLeast(0)
-                val ringSummary = j.optString("ring_summary", j.optString("ringSummary", ""))
-                val updatedAt = j.optString("updated_at", j.optString("updatedAt", ""))
+                val ringSummary = j.optCleanString("ring_summary", j.optCleanString("ringSummary", ""))
+                val updatedAt = j.optCleanString("updated_at", j.optCleanString("updatedAt", ""))
                 val entry = LeaderboardEntry(
                     playerId = playerId,
                     boardType = board,

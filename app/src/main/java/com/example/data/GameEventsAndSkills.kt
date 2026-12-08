@@ -176,10 +176,18 @@ object GameEventsAndSkills {
         val uid = "sk_${actualElement.name}_${slotIndex}_${years}_${if (isBonus) "b" else "a"}_${Random.nextInt(1000, 9999)}"
 
         // Calibrated tier scaling on secondary effects (extraArmorPen is applied once in CombatEngine)
-        val scaledHitCount = if (chosen.effect == SkillEffectType.MULTI_HIT && tier.ordinal >= RingTier.TEN_THOUSAND_YEAR.ordinal) {
+        val scaledHitCount = if (chosen.effect == SkillEffectType.MULTI_HIT &&
+            tier.ordinal >= RingTier.TEN_THOUSAND_YEAR.ordinal &&
+            chosen.hitCount <= 3
+        ) {
             chosen.hitCount + 1
         } else {
             chosen.hitCount
+        }
+        val effectiveMult = if (chosen.effect == SkillEffectType.MULTI_HIT && scaledHitCount * chosen.mult > 1.78f) {
+            (1.78f / scaledHitCount.coerceAtLeast(1)).coerceAtLeast(0.32f)
+        } else {
+            chosen.mult
         }
         val scaledStatus = if (chosen.statusChance > 0f) {
             (chosen.statusChance + tier.extraStatusChance).coerceAtMost(0.78f)
@@ -193,7 +201,7 @@ object GameEventsAndSkills {
             name = displayName,
             description = chosen.desc,
             element = actualElement,
-            multiplier = chosen.mult, // Tier power leap is applied cleanly via CombatEngine.ringYearPowerMultiplier
+            multiplier = effectiveMult, // Tier power leap is applied cleanly via CombatEngine.ringYearPowerMultiplier
             mpCost = mp,
             effectType = chosen.effect,
             hitCount = scaledHitCount,
@@ -206,23 +214,179 @@ object GameEventsAndSkills {
     }
 
     /**
-     * Guarantees every 100k-year (and 1M-year) ring possesses two distinct, complementary spirit skills.
-     * Used on drop creation, nurturing across the 100k threshold, and legacy save migration.
+     * Unified canon 7th Spirit Ring skill: 「武魂真身」.
+     * Consumes cast turn to deal an immediate 1.15× Avatar shockwave + tier-scaled Avatar shield,
+     * and grants 2 full subsequent turns of +50% all attributes & -15% same-element MP cost.
+     */
+    fun createMartialSoulAvatarSkill(
+        element: ElementType,
+        years: Int,
+        soulName: String = ""
+    ): SpiritSkill {
+        val tier = RingTier.fromYears(years)
+        val tierTag = when (tier) {
+            RingTier.MILLION_YEAR -> "神赐"
+            RingTier.HUNDRED_THOUSAND_YEAR -> "十万年"
+            RingTier.TEN_THOUSAND_YEAR -> "万年"
+            RingTier.THOUSAND_YEAR -> "千年"
+            RingTier.HUNDRED_YEAR -> "百年"
+            RingTier.TEN_YEAR -> "初阶"
+        }
+        val slotStep = when (tier) {
+            RingTier.TEN_YEAR -> 4
+            RingTier.HUNDRED_YEAR -> 6
+            RingTier.THOUSAND_YEAR -> 10
+            RingTier.TEN_THOUSAND_YEAR -> 18
+            RingTier.HUNDRED_THOUSAND_YEAR -> 30
+            RingTier.MILLION_YEAR -> 45
+        }
+        val mp = tier.baseMpCost + 6 * slotStep
+        val avatarShield = when {
+            years >= 1_000_000 -> 0.26f
+            years >= 100_000 -> 0.22f
+            else -> 0.16f
+        }
+        val soulPrefix = if (soulName.isNotBlank()) "【$soulName】" else "本命"
+        return SpiritSkill(
+            id = "sk_avatar_${element.name}_${years}_${Random.nextInt(1000, 9999)}",
+            name = "$tierTag·武魂真身",
+            description = "解放$soulPrefix 第七魂环终极真身：瞬发1.15倍真身威压波并凝结护盾，随后2回合全属性+50%、同系魂技耗蓝-15%",
+            element = element,
+            multiplier = 1.15f,
+            mpCost = mp,
+            effectType = SkillEffectType.MARTIAL_SOUL_AVATAR,
+            hitCount = 1,
+            statusChance = 0f,
+            shieldPct = avatarShield,
+            healPct = 0f,
+            armorPenPct = if (years >= 100_000) 0.22f else 0.15f,
+            baseName = "武魂真身"
+        )
+    }
+
+    /** Refreshes skill tier prefix, MP cost, and Avatar scaling after nurturing or 1M sublimation. */
+    fun refreshSkillForRingYears(
+        skill: SpiritSkill,
+        years: Int,
+        slotIndex: Int = 0,
+        isBonus: Boolean = false
+    ): SpiritSkill {
+        val tier = RingTier.fromYears(years)
+        val slotStep = when (tier) {
+            RingTier.TEN_YEAR -> 4
+            RingTier.HUNDRED_YEAR -> 6
+            RingTier.THOUSAND_YEAR -> 10
+            RingTier.TEN_THOUSAND_YEAR -> 18
+            RingTier.HUNDRED_THOUSAND_YEAR -> 30
+            RingTier.MILLION_YEAR -> 45
+        }
+        val mp = (tier.baseMpCost + slotIndex * slotStep).let { if (isBonus) (it * 0.85f).toInt() else it }
+        if (skill.effectType == SkillEffectType.MARTIAL_SOUL_AVATAR) {
+            val tierTag = when (tier) {
+                RingTier.MILLION_YEAR -> "神赐"
+                RingTier.HUNDRED_THOUSAND_YEAR -> "十万年"
+                RingTier.TEN_THOUSAND_YEAR -> "万年"
+                RingTier.THOUSAND_YEAR -> "千年"
+                RingTier.HUNDRED_YEAR -> "百年"
+                RingTier.TEN_YEAR -> "初阶"
+            }
+            val avatarShield = when {
+                years >= 1_000_000 -> 0.26f
+                years >= 100_000 -> 0.22f
+                else -> 0.16f
+            }
+            return skill.copy(
+                name = "$tierTag·武魂真身",
+                mpCost = mp,
+                shieldPct = avatarShield,
+                armorPenPct = if (years >= 100_000) 0.22f else 0.15f
+            )
+        }
+        val prefix = when (tier) {
+            RingTier.TEN_YEAR -> "初阶"
+            RingTier.HUNDRED_YEAR -> "百炼"
+            RingTier.THOUSAND_YEAR -> "千机"
+            RingTier.TEN_THOUSAND_YEAR -> "万劫"
+            RingTier.HUNDRED_THOUSAND_YEAR -> "绝世"
+            RingTier.MILLION_YEAR -> "神赐"
+        }
+        val nextName = if (isBonus || tier.ordinal >= RingTier.HUNDRED_THOUSAND_YEAR.ordinal) {
+            skill.baseName
+        } else {
+            "${prefix}${skill.baseName}"
+        }
+        val tpl = skillCatalog[skill.element].orEmpty().firstOrNull { it.baseName == skill.baseName }
+        return if (tpl != null) {
+            skill.copy(
+                name = nextName,
+                mpCost = mp,
+                statusChance = if (tpl.statusChance > 0f) (tpl.statusChance + tier.extraStatusChance).coerceAtMost(0.78f) else skill.statusChance,
+                shieldPct = (tpl.shieldPct * tier.effectScale).coerceAtMost(0.36f),
+                healPct = (tpl.healPct * tier.effectScale).coerceAtMost(0.30f)
+            )
+        } else {
+            skill.copy(name = nextName, mpCost = mp)
+        }
+    }
+
+    /**
+     * Guarantees every 100k-year (and 1M-year) ring possesses two distinct, complementary spirit skills,
+     * and harmonizes slot 6 (7th ring) to activeSoulElement + Martial Soul Avatar when provided.
      */
     fun ensureDualSkillForRing(
         ring: SpiritRing,
-        excludeBaseNames: Set<String> = emptySet()
+        excludeBaseNames: Set<String> = emptySet(),
+        activeSoulElement: ElementType? = null,
+        activeSoulName: String = ""
     ): SpiritRing {
-        if (ring.years < 100_000 || ring.bonusSkill != null) return ring
+        var r = ring
+        if (r.slotIndex == 6 && activeSoulElement != null) {
+            val keepSec = r.secondaryElement ?: r.element.takeIf { it != activeSoulElement && r.years >= 100_000 }
+            val avatarSkill = if (r.skill.effectType == SkillEffectType.MARTIAL_SOUL_AVATAR && r.skill.element == activeSoulElement) {
+                refreshSkillForRingYears(r.skill, r.years, 6, false)
+            } else {
+                createMartialSoulAvatarSkill(activeSoulElement, r.years, activeSoulName)
+            }
+            r = r.copy(
+                element = activeSoulElement,
+                secondaryElement = keepSec?.takeIf { it != activeSoulElement },
+                skill = avatarSkill
+            )
+        } else {
+            r = r.copy(skill = refreshSkillForRingYears(r.skill, r.years, r.slotIndex, false))
+        }
+        r.bonusSkill?.let { b ->
+            r = r.copy(bonusSkill = refreshSkillForRingYears(b, r.years, r.slotIndex, true))
+        }
+        if (r.years < 100_000 || r.bonusSkill != null) return r
         val second = generateUniqueSkillForElement(
-            element = ring.secondaryElement ?: ring.element,
-            years = ring.years,
-            slotIndex = ring.slotIndex,
+            element = r.secondaryElement ?: r.element,
+            years = r.years,
+            slotIndex = r.slotIndex,
             isBonus = true,
-            excludeBaseNames = excludeBaseNames + ring.skill.baseName,
-            avoidEffectType = ring.skill.effectType
+            excludeBaseNames = excludeBaseNames + r.skill.baseName,
+            avoidEffectType = r.skill.effectType
         )
-        return ring.copy(bonusSkill = second)
+        return r.copy(bonusSkill = second)
+    }
+
+    fun ensureCanonSeventhRingAndDualSkills(
+        rings: List<SpiritRing>,
+        activeSoulElement: ElementType? = null,
+        activeSoulName: String = ""
+    ): List<SpiritRing> {
+        val used = rings.flatMap { listOfNotNull(it.skill.baseName, it.bonusSkill?.baseName) }.toMutableSet()
+        return rings.map { ring ->
+            ensureDualSkillForRing(
+                ring = ring,
+                excludeBaseNames = used,
+                activeSoulElement = activeSoulElement,
+                activeSoulName = activeSoulName
+            ).also { migrated ->
+                used += migrated.skill.baseName
+                migrated.bonusSkill?.let { used += it.baseName }
+            }
+        }
     }
 
     /**

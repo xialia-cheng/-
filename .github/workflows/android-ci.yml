@@ -53,6 +53,9 @@ jobs:
         run: ./gradlew :app:assembleDebug
 
       - name: Run Unit Tests
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: ./gradlew :app:testDebugUnitTest
 
       - name: Build Signed Release APK

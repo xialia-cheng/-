@@ -200,4 +200,44 @@ class EndlessAndGodhoodTest {
         assertTrue("Must render tapered quadratic crescent slash arcs", src.contains("quadraticTo"))
         assertTrue("Must render smooth elliptical ripples", src.contains("drawOval"))
     }
+
+    @Test
+    fun testDivineRealmRankAndEightBosses() {
+        assertEquals(8, com.example.data.GameData.divineRealmBosses.size)
+        val awakened = EndlessAndGodhoodEngine.activateGodhoodForPlayer(
+            player = PlayerState(
+                martialSoulId = "clear_sky_hammer",
+                level = 100,
+                godTrialPath = GodTrialPath.ASURA_GOD
+            ),
+            talents = ReincarnationTalents()
+        )
+        assertTrue(awakened.godhood.unlocked)
+        assertEquals(GodPosition.ASURA_GOD, awakened.godhood.primaryPosition)
+        assertEquals(DivineRank.TIER_3_GOD, awakened.godhood.divineRank)
+        assertEquals(DivineRank.TIER_2_GOD, DivineRank.TIER_3_GOD.nextRank())
+        assertEquals(DivineRank.SUPREME_GOD_KING, DivineRank.GOD_KING.nextRank())
+        assertNull(DivineRank.SUPREME_GOD_KING.nextRank())
+    }
+
+    @Test
+    fun testEndlessBreakthroughAutoCondenseAndPurifiedAffixesAndEndlessOnlyEvents() {
+        val base = EndlessAndGodhoodEngine.createRoguelikeStartPlayer("blue_silver_grass", ReincarnationTalents())
+        val leveled = base.copy(level = 55) // 5 unlocked slots (start has 3 rings -> condense rings 4 & 5)
+        val (condensed, lastRing) = EndlessAndGodhoodEngine.autoCondenseEndlessBreakthroughRing(leveled, floor = 12)
+        assertNotNull(lastRing)
+        assertEquals(5, condensed.activeRings.size)
+
+        // Purified affix reduces cap on rollAffixesForFloor(floor, current, purifiedCount)
+        val unpurified = EndlessAndGodhoodEngine.rollAffixesForFloor(floor = 21, current = emptyList(), purifiedCount = 0)
+        val purified = EndlessAndGodhoodEngine.rollAffixesForFloor(floor = 21, current = emptyList(), purifiedCount = 2)
+        assertTrue("Purified count must reduce active affix count (${purified.size} < ${unpurified.size})", purified.size < unpurified.size)
+
+        // pickEndlessEvent always comes from EndlessEventsCatalog (32 endless events)
+        val runState = EndlessRunState(active = true, currentFloor = 8)
+        repeat(20) {
+            val evt = EndlessEventsCatalog.pickEndlessEvent(floor = 8, player = base, endless = runState)
+            assertTrue("Event ${evt.id} must be from all32EndlessEvents", evt.id.startsWith("endless_"))
+        }
+    }
 }

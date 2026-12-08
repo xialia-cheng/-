@@ -148,6 +148,31 @@ enum class SuperArtifact(
     RAKSHASA_SCYTHE("罗刹魔镰", "每 2 次主动技触发魔镰叠毒并吸血回复", ElementType.POISON)
 }
 
+enum class DivineRank(
+    val displayName: String,
+    val badge: String,
+    val statBonusPct: Float,
+    val divineSenseBonus: Int,
+    val promotionDivinityReward: Int,
+    val sublimationHalfCost: Boolean
+) {
+    MORTAL("凡躯", "凡", 0f, 0, 0, false),
+    TIER_3_GOD("三级神祇", "三级神", 0.12f, 25, 0, false),
+    TIER_2_GOD("二级神祇", "二级神", 0.24f, 45, 6, false),
+    TIER_1_MAIN_GOD("一级主神", "主神", 0.38f, 70, 10, true),
+    GOD_KING("神王", "神王", 0.54f, 100, 15, true),
+    SUPREME_GOD_KING("至高创世神王", "创世神王", 0.72f, 130, 25, true);
+
+    fun nextRank(): DivineRank? = when (this) {
+        MORTAL -> TIER_3_GOD
+        TIER_3_GOD -> TIER_2_GOD
+        TIER_2_GOD -> TIER_1_MAIN_GOD
+        TIER_1_MAIN_GOD -> GOD_KING
+        GOD_KING -> SUPREME_GOD_KING
+        SUPREME_GOD_KING -> null
+    }
+}
+
 data class GodhoodState(
     val unlocked: Boolean = false,
     val primaryPosition: GodPosition = GodPosition.SEA_GOD,
@@ -161,8 +186,14 @@ data class GodhoodState(
     val positionSwapCooldown: Int = 0,
     val divineSkillCooldown: Int = 0,
     val superArtifact: SuperArtifact? = null,
-    val artifactSkillCounter: Int = 0
-)
+    val artifactSkillCounter: Int = 0,
+    val divineRank: DivineRank = DivineRank.MORTAL,
+    val clearedDivineBossIds: Set<String> = emptySet(),
+    val claimedRankRewards: Set<String> = emptySet()
+) {
+    val divineResonanceLv: Int
+        get() = (positionExp / 120).coerceIn(0, 10)
+}
 
 data class EndlessRunState(
     val active: Boolean = false,
@@ -193,6 +224,7 @@ data class EndlessRunState(
     val goldenTridentPassive: Boolean = false,
     val rakshasaPactActive: Boolean = false,
     val crystalDragonUsedCount: Int = 0,
+    val purifiedAffixCount: Int = 0,
     val seenEndlessEventIds: Set<String> = emptySet()
 )
 

@@ -350,7 +350,7 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         val pcmBlock = ShortArray(MIX_BLOCK_FRAMES * 2)
         var consecutiveFailures = 0
 
-        while (scope.isActive && !isMuted && !isBackgrounded && !focusPaused) {
+        while (kotlinx.coroutines.currentCoroutineContext().isActive && !isMuted && !isBackgrounded && !focusPaused) {
             var track: AudioTrack? = null
             try {
                 track = buildStereoStreamTrack()
@@ -366,7 +366,7 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                 consecutiveFailures = 0
                 track.play()
 
-                while (scope.isActive && !isMuted && !isBackgrounded && !focusPaused) {
+                while (kotlinx.coroutines.currentCoroutineContext().isActive && !isMuted && !isBackgrounded && !focusPaused) {
                     mixOneBlock(floatBlock, MIX_BLOCK_FRAMES)
                     for (i in pcmBlock.indices) {
                         pcmBlock[i] = (floatBlock[i] * Short.MAX_VALUE)
@@ -393,7 +393,7 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                     runCatching { t.release() }
                 }
             }
-            if (scope.isActive && !isMuted && !isBackgrounded && !focusPaused) {
+            if (kotlinx.coroutines.currentCoroutineContext().isActive && !isMuted && !isBackgrounded && !focusPaused) {
                 delay(200L)
             }
         }

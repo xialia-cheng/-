@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.douluo.kqvxzn"
     minSdk = 24
     targetSdk = 36
-    versionCode = 12
-    versionName = "10.0"
+    versionCode = 13
+    versionName = "11.0"
 
     val supabaseUrl = (System.getenv("SUPABASE_URL") ?: "").replace("\"", "")
     val supabaseKey = (System.getenv("SUPABASE_ANON_KEY") ?: "").replace("\"", "")

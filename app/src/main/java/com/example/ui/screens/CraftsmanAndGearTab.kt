@@ -109,7 +109,7 @@ fun CraftsmanAndGearTab(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "强化收益与金魂币投入严格成正比；失败绝不碎装、绝不降级，并累积工匠祝福（满100%必定成功）。强化仅提升属性，绝不改变魂环技能倍率与耗蓝。",
+                    text = "强化上限 +${CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL}，收益与金魂币投入严格成正比；失败绝不碎装降级且累积祝福。更换更高+0基础装备时 100% 无损继承强化与祝福。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = ParchmentSecondary
                 )
@@ -330,8 +330,13 @@ private fun SoulGuideCraftCard(
 
         Spacer(Modifier.height(8.dp))
         if (guide.enhanceLevel >= CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL) {
+            val isLegacy = guide.enhanceLevel > CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL
             Text(
-                text = "✦ 已强化至最高阶 +${CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL}（满级神工）",
+                text = if (isLegacy) {
+                    "✦ 典藏旧档神工 +${guide.enhanceLevel}（属性完整保留）"
+                } else {
+                    "✦ 已强化至最高阶 +${CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL}（满级神工）"
+                },
                 color = DungeonGoldBright,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
@@ -426,8 +431,13 @@ private fun SpiritBoneCraftCard(
 
         Spacer(Modifier.height(8.dp))
         if (bone.enhanceLevel >= CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL) {
+            val isLegacy = bone.enhanceLevel > CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL
             Text(
-                text = "✦ 魂骨已淬炼至满阶 +${CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL}",
+                text = if (isLegacy) {
+                    "✦ 典藏旧档魂骨 +${bone.enhanceLevel}（属性完整保留）"
+                } else {
+                    "✦ 魂骨已淬炼至满阶 +${CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL}"
+                },
                 color = DungeonGoldBright,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold

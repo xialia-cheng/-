@@ -171,6 +171,25 @@ fun RingAbsorbScreen(
                 Spacer(Modifier.height(5.dp))
                 Text("★ 十万年双魂技附赠：${b.name} (${bonusMp}MP · CD3T · ${b.description})", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont)
             }
+            if (slotIdx == 6) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color(0xFF3A280A))
+                        .border(1.dp, RingDivineGold, RoundedCornerShape(7.dp))
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "✦ 第七魂环契合定律：吸收时自动同调为当前武魂属性，并觉醒唯一真身技【武魂真身】（两回合全属性+50% · 同系魂技耗蓝-15%）",
+                        color = RingDivineGold,
+                        fontSize = 10.5.sp,
+                        fontFamily = PixelMonoFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
 
         // Grandmaster Theory Over-limit Absorption Calculator Panel

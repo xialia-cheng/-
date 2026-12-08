@@ -194,4 +194,51 @@ class SaveStorageCompatTest {
         assertEquals(60, rp.soulGuides[com.example.model.SoulGuideSlot.DEFENSE]!!.blessing)
         assertEquals(com.example.model.SoulGuideQuality.LEGENDARY, rp.soulGuides[com.example.model.SoulGuideSlot.DEFENSE]!!.quality)
     }
+
+    @Test
+    fun `divine rank, cleared bosses, purified affixes, and canon 7th ring migrate cleanly through SaveStorage`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val storage = SaveStorage(ctx)
+        val soul = com.example.data.GameData.soulById("evil_phoenix")
+        val mismatched7th = com.example.model.SpiritRing(
+            id = "legacy_r7",
+            slotIndex = 6,
+            years = 60_000,
+            element = com.example.model.ElementType.ICE,
+            sourceBeast = "冰渊兽",
+            skill = com.example.data.GameData.generateSkillForElement(com.example.model.ElementType.ICE, 60_000, 6)
+        )
+        val godPlayer = com.example.model.PlayerState(
+            martialSoulId = soul.id,
+            level = 100,
+            rings = listOf(mismatched7th),
+            godhood = com.example.model.GodhoodState(
+                unlocked = true,
+                divineRank = com.example.model.DivineRank.TIER_1_MAIN_GOD,
+                clearedDivineBossIds = setOf("divine_thunder_enforcer", "divine_poseidon_echo"),
+                claimedRankRewards = setOf("TIER_2_GOD", "TIER_1_MAIN_GOD"),
+                positionExp = 360
+            )
+        )
+        val endless = com.example.model.EndlessRunState(
+            active = true,
+            modeType = com.example.model.EndlessModeType.GOD_KING_APEX,
+            currentFloor = 19,
+            purifiedAffixCount = 2
+        )
+        storage.saveAll(godPlayer, ReincarnationTalents())
+        storage.saveEndlessRun(godPlayer, endless)
+
+        val loaded = storage.loadPlayer()
+        assertNotNull(loaded)
+        assertEquals(com.example.model.DivineRank.TIER_1_MAIN_GOD, loaded!!.godhood.divineRank)
+        assertEquals(setOf("divine_thunder_enforcer", "divine_poseidon_echo"), loaded.godhood.clearedDivineBossIds)
+        assertEquals(3, loaded.godhood.divineResonanceLv)
+        assertEquals(soul.element, loaded.rings.single().element)
+        assertEquals(com.example.model.SkillEffectType.MARTIAL_SOUL_AVATAR, loaded.rings.single().skill.effectType)
+
+        val loadedEndless = storage.loadEndlessRun()
+        assertNotNull(loadedEndless)
+        assertEquals(2, loadedEndless!!.second.purifiedAffixCount)
+    }
 }

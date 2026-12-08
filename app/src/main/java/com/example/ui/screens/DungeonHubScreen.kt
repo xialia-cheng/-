@@ -48,6 +48,7 @@ fun DungeonHubScreen(
     onSelectTab: (HubTab) -> Unit,
     onEnterNode: (String) -> Unit,
     onEnterGodTrials: () -> Unit,
+    onEnterDivineRealm: () -> Unit = {},
     onToggleTwinSoul: () -> Unit,
     onNurtureRing: (Int) -> Unit = {},
     onEnhanceBone: (BoneSlot) -> Unit = {},
@@ -267,14 +268,27 @@ fun DungeonHubScreen(
                         height = 9.dp,
                         modifier = Modifier.weight(1f)
                     )
-                    PixelSegmentedBar(
-                        current = player.exp,
-                        max = player.expToNextLevel,
-                        fillColor = ExpViolet,
-                        label = "EXP",
-                        height = 9.dp,
-                        modifier = Modifier.weight(0.9f)
-                    )
+                    if (player.level >= 100) {
+                        val shownVal = if (player.godhood.unlocked) player.godhood.positionExp else (player.heritageYears % 1000)
+                        val shownMax = if (player.godhood.unlocked) 1000 else 1000
+                        PixelSegmentedBar(
+                            current = shownVal.coerceIn(0, shownMax),
+                            max = shownMax,
+                            fillColor = DungeonGoldBright,
+                            label = if (player.godhood.unlocked) "神位" else "底蕴",
+                            height = 9.dp,
+                            modifier = Modifier.weight(0.9f)
+                        )
+                    } else {
+                        PixelSegmentedBar(
+                            current = player.exp,
+                            max = player.expToNextLevel,
+                            fillColor = ExpViolet,
+                            label = "EXP",
+                            height = 9.dp,
+                            modifier = Modifier.weight(0.9f)
+                        )
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(
@@ -352,7 +366,8 @@ fun DungeonHubScreen(
                     initialScroll = initialMapScroll,
                     onScrollChanged = onMapScrollChanged,
                     onEnterNode = onEnterNode,
-                    onEnterGodTrials = onEnterGodTrials
+                    onEnterGodTrials = onEnterGodTrials,
+                    onEnterDivineRealm = onEnterDivineRealm
                 )
                 HubTab.RINGS -> RingHallTab(
                     player = player,
@@ -422,7 +437,8 @@ private fun DungeonMapTab(
     initialScroll: Int = 0,
     onScrollChanged: (Int) -> Unit = {},
     onEnterNode: (String) -> Unit,
-    onEnterGodTrials: () -> Unit
+    onEnterGodTrials: () -> Unit,
+    onEnterDivineRealm: () -> Unit = {}
 ) {
     key(stage.index) {
         val scrollState = rememberScrollState(initial = initialScroll)
@@ -486,6 +502,20 @@ private fun DungeonMapTab(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+
+        // Post-Godhood Divine Realm shortcut when Godhood unlocked
+        if (player.godhood.unlocked) {
+            PixelButton(
+                text = "进入【神界征途】· ${player.godhood.divineRank.displayName} (${player.godhood.clearedDivineBossIds.size}/8)",
+                subtitle = "五重神阶 · 8大神界强敌 · 主副神位配置",
+                leadingIcon = Icons.Default.AutoAwesome,
+                onClick = onEnterDivineRealm,
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = Color(0xFF472B08),
+                borderColor = RingDivineGold,
+                testTag = "enter_divine_realm_btn"
+            )
         }
 
         // God Trial shortcut when reached Chapter 7 (Sea God Island) or Level 90+
@@ -972,10 +1002,11 @@ private fun RingHallTab(
                             )
                         }
                         if (player.godhood.unlocked && ring.years in 100_000 until 1_000_000) {
+                            val subCost = if (player.godhood.divineRank.sublimationHalfCost) 2_500 else 5_000
                             PixelButton(
                                 text = "升华百万",
                                 onClick = { onSublimateRing(idx) },
-                                enabled = player.heritageYears >= 5_000,
+                                enabled = player.heritageYears >= subCost,
                                 containerColor = Color(0xFF5D4211),
                                 borderColor = DungeonGoldBright,
                                 compact = true

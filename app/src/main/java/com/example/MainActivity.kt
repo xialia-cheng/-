@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
@@ -47,6 +48,17 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
     var showAudioDialog by rememberSaveable { mutableStateOf(false) }
     val mapScrollPositions = remember { mutableStateMapOf<Int, Int>() }
 
+    LaunchedEffect(state.hasSavedRun, state.endlessRun.active) {
+        if (!state.hasSavedRun || state.endlessRun.active) {
+            mapScrollPositions.clear()
+        }
+    }
+    LaunchedEffect(state.player.currentStageIndex) {
+        if (state.player.currentStageIndex == 0 && state.player.exp == 0 && state.player.rings.isEmpty()) {
+            mapScrollPositions.clear()
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -84,43 +96,53 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onOpenSaveDialog = { showSaveDialog = true }
         )
 
-        GameScreen.AWAKENING -> AwakeningScreen(
-            talents = state.talents,
-            onBack = { viewModel.goToScreen(GameScreen.TITLE) },
-            onPreviewSoul = viewModel::playSoulPreviewSound,
-            onPreviewDifficulty = viewModel::playDifficultyPreviewSound,
-            onConfirmSoul = viewModel::startNewRun
-        )
+        GameScreen.AWAKENING -> {
+            BackHandler { viewModel.goToScreen(GameScreen.TITLE) }
+            AwakeningScreen(
+                talents = state.talents,
+                onBack = { viewModel.goToScreen(GameScreen.TITLE) },
+                onPreviewSoul = viewModel::playSoulPreviewSound,
+                onPreviewDifficulty = viewModel::playDifficultyPreviewSound,
+                onConfirmSoul = viewModel::startNewRun
+            )
+        }
 
-        GameScreen.REINCARNATION -> ReincarnationScreen(
-            talents = state.talents,
-            onBack = { viewModel.goToScreen(GameScreen.TITLE) },
-            onUpgrade = viewModel::upgradeReincarnationTalent
-        )
+        GameScreen.REINCARNATION -> {
+            BackHandler { viewModel.goToScreen(GameScreen.TITLE) }
+            ReincarnationScreen(
+                talents = state.talents,
+                onBack = { viewModel.goToScreen(GameScreen.TITLE) },
+                onUpgrade = viewModel::upgradeReincarnationTalent
+            )
+        }
 
-        GameScreen.DUNGEON_HUB -> DungeonHubScreen(
-            state = state,
-            reachableNodeIds = remember(state.dungeonNodes, state.currentNodeId) { viewModel.getReachableNodeIds() },
-            onSelectTab = viewModel::selectHubTab,
-            onEnterNode = viewModel::enterDungeonNode,
-            onEnterGodTrials = { viewModel.goToScreen(GameScreen.GOD_TRIAL_SELECT) },
-            onToggleTwinSoul = viewModel::toggleTwinMartialSoul,
-            onNurtureRing = viewModel::nurtureRingWithHeritage,
-            onEnhanceBone = viewModel::enhanceSpiritBone,
-            onEnhanceSoulGuide = viewModel::enhanceSoulGuide,
-            onForgeSoulGuide = viewModel::forgeSoulGuide,
-            onToggleMute = viewModel::toggleMute,
-            onToggleBgm = viewModel::toggleBgm,
-            onOpenAudioSettings = { showAudioDialog = true },
-            onPreviewRingSound = viewModel::playRingPreviewSound,
-            onQuickSave = viewModel::quickSave,
-            onOpenSaveDialog = { showSaveDialog = true },
-            onStartStoryRival = viewModel::startStoryRivalDuel,
-            initialMapScroll = EndlessAndGodhoodEngine.resolveStageScrollOffset(mapScrollPositions, state.player.currentStageIndex),
-            onMapScrollChanged = { offset -> mapScrollPositions[state.player.currentStageIndex] = offset },
-            onSublimateRing = viewModel::sublimateRingToMillion,
-            onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) }
-        )
+        GameScreen.DUNGEON_HUB -> {
+            BackHandler { viewModel.goToScreen(GameScreen.TITLE) }
+            DungeonHubScreen(
+                state = state,
+                reachableNodeIds = remember(state.dungeonNodes, state.currentNodeId) { viewModel.getReachableNodeIds() },
+                onSelectTab = viewModel::selectHubTab,
+                onEnterNode = viewModel::enterDungeonNode,
+                onEnterGodTrials = { viewModel.goToScreen(GameScreen.GOD_TRIAL_SELECT) },
+                onEnterDivineRealm = { viewModel.goToScreen(GameScreen.DIVINE_REALM) },
+                onToggleTwinSoul = viewModel::toggleTwinMartialSoul,
+                onNurtureRing = viewModel::nurtureRingWithHeritage,
+                onEnhanceBone = viewModel::enhanceSpiritBone,
+                onEnhanceSoulGuide = viewModel::enhanceSoulGuide,
+                onForgeSoulGuide = viewModel::forgeSoulGuide,
+                onToggleMute = viewModel::toggleMute,
+                onToggleBgm = viewModel::toggleBgm,
+                onOpenAudioSettings = { showAudioDialog = true },
+                onPreviewRingSound = viewModel::playRingPreviewSound,
+                onQuickSave = viewModel::quickSave,
+                onOpenSaveDialog = { showSaveDialog = true },
+                onStartStoryRival = viewModel::startStoryRivalDuel,
+                initialMapScroll = EndlessAndGodhoodEngine.resolveStageScrollOffset(mapScrollPositions, state.player.currentStageIndex),
+                onMapScrollChanged = { offset -> mapScrollPositions[state.player.currentStageIndex] = offset },
+                onSublimateRing = viewModel::sublimateRingToMillion,
+                onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) }
+            )
+        }
 
         GameScreen.COMBAT -> CombatScreen(
             state = state,
@@ -188,65 +210,95 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onSelectAction = viewModel::spiritSpringAction
         )
 
-        GameScreen.HUNTING_GROUND -> HuntingGroundScreen(
-            player = state.player,
-            targets = state.huntingTargets,
-            onSelectTarget = viewModel::chooseHuntingTarget,
-            onLeave = viewModel::leaveHuntingGround
-        )
+        GameScreen.HUNTING_GROUND -> {
+            BackHandler { viewModel.leaveHuntingGround() }
+            HuntingGroundScreen(
+                player = state.player,
+                targets = state.huntingTargets,
+                onSelectTarget = viewModel::chooseHuntingTarget,
+                onLeave = viewModel::leaveHuntingGround
+            )
+        }
 
-        GameScreen.MERCHANT -> MerchantScreen(
-            player = state.player,
-            talents = state.talents,
-            gold = state.player.gold,
-            items = state.merchantItems,
-            notice = state.lastBannerNotice,
-            onBuy = viewModel::buyMerchantItem,
-            onLeave = { viewModel.goToScreen(GameScreen.DUNGEON_HUB) }
-        )
+        GameScreen.MERCHANT -> {
+            BackHandler { viewModel.goToScreen(GameScreen.DUNGEON_HUB) }
+            MerchantScreen(
+                player = state.player,
+                talents = state.talents,
+                gold = state.player.gold,
+                items = state.merchantItems,
+                notice = state.lastBannerNotice,
+                onBuy = viewModel::buyMerchantItem,
+                onLeave = { viewModel.goToScreen(GameScreen.DUNGEON_HUB) }
+            )
+        }
 
-        GameScreen.GOD_TRIAL_SELECT -> GodTrialSelectScreen(
-            player = state.player,
-            onBack = { viewModel.goToScreen(GameScreen.DUNGEON_HUB) },
-            onStartTrial = viewModel::startGodTrialBattle
-        )
+        GameScreen.GOD_TRIAL_SELECT -> {
+            BackHandler { viewModel.goToScreen(GameScreen.DUNGEON_HUB) }
+            GodTrialSelectScreen(
+                player = state.player,
+                onBack = { viewModel.goToScreen(GameScreen.DUNGEON_HUB) },
+                onStartTrial = viewModel::startGodTrialBattle
+            )
+        }
 
-        GameScreen.VICTORY_GOD_KING -> EndRunScreen(
-            isVictory = true,
-            player = state.player,
-            notice = state.lastBannerNotice,
-            onOpenReincarnation = { viewModel.goToScreen(GameScreen.REINCARNATION) },
-            onEnterEndlessApex = { viewModel.startEndlessMode(EndlessModeType.GOD_KING_APEX) },
-            onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) }
-        )
+        GameScreen.DIVINE_REALM -> {
+            BackHandler { viewModel.goToScreen(GameScreen.DUNGEON_HUB) }
+            DivineRealmScreen(
+                state = state,
+                onSelectGodPositions = viewModel::selectGodPositions,
+                onChallengeBoss = viewModel::challengeDivineBoss,
+                onSublimateRing = viewModel::sublimateRingToMillion,
+                onGodKingReincarnate = viewModel::finalizeGodKingReincarnation,
+                onReturnHub = { viewModel.goToScreen(GameScreen.DUNGEON_HUB) }
+            )
+        }
 
-        GameScreen.DEFEAT -> EndRunScreen(
-            isVictory = false,
-            player = state.player,
-            notice = state.lastBannerNotice,
-            onOpenReincarnation = { viewModel.goToScreen(GameScreen.REINCARNATION) },
-            onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) }
-        )
+        GameScreen.VICTORY_GOD_KING -> {
+            BackHandler { viewModel.goToScreen(GameScreen.TITLE) }
+            EndRunScreen(
+                isVictory = true,
+                player = state.player,
+                notice = state.lastBannerNotice,
+                onOpenReincarnation = { viewModel.goToScreen(GameScreen.REINCARNATION) },
+                onEnterEndlessApex = { viewModel.startEndlessMode(EndlessModeType.GOD_KING_APEX) },
+                onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) }
+            )
+        }
 
-        GameScreen.ENDLESS_HUB -> EndlessHubScreen(
-            player = state.player,
-            endless = state.endlessRun,
-            talents = state.talents,
-            battleLog = state.combatLogs,
-            savedNickname = state.leaderboardNickname,
-            onExploreEvent = viewModel::exploreEndlessEvent,
-            onChallengeFloor = viewModel::challengeEndlessFloor,
-            onRestHeal = viewModel::endlessRestHeal,
-            onReforgeTool = viewModel::endlessReforgeTool,
-            onUpgradeRingYears = viewModel::endlessUpgradeRings,
-            onOpenLeaderboard = { mode -> viewModel.openLeaderboard(board = mode, returnTo = GameScreen.ENDLESS_HUB) },
-            onSaveNicknameAndSubmit = viewModel::submitCurrentEndlessToLeaderboard,
-            onAbandonEndless = viewModel::abandonEndlessAndSubmit,
-            onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) },
-            onToggleTwinSoul = viewModel::toggleTwinMartialSoul,
-            onSwapGodPosition = viewModel::playerSwapGodPosition,
-            onSublimateRing = viewModel::sublimateRingToMillion
-        )
+        GameScreen.DEFEAT -> {
+            BackHandler { viewModel.goToScreen(GameScreen.TITLE) }
+            EndRunScreen(
+                isVictory = false,
+                player = state.player,
+                notice = state.lastBannerNotice,
+                onOpenReincarnation = { viewModel.goToScreen(GameScreen.REINCARNATION) },
+                onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) }
+            )
+        }
+
+        GameScreen.ENDLESS_HUB -> {
+            BackHandler { viewModel.goToScreen(GameScreen.TITLE) }
+            EndlessHubScreen(
+                player = state.player,
+                endless = state.endlessRun,
+                talents = state.talents,
+                battleLog = state.combatLogs,
+                savedNickname = state.leaderboardNickname,
+                onExploreEvent = viewModel::exploreEndlessEvent,
+                onChallengeFloor = viewModel::challengeEndlessFloor,
+                onRestHeal = viewModel::endlessRestHeal,
+                onReforgeTool = viewModel::endlessReforgeTool,
+                onUpgradeRingYears = viewModel::endlessUpgradeRings,
+                onOpenLeaderboard = { mode -> viewModel.openLeaderboard(board = mode, returnTo = GameScreen.ENDLESS_HUB) },
+                onSaveNicknameAndSubmit = viewModel::submitCurrentEndlessToLeaderboard,
+                onAbandonEndless = viewModel::abandonEndlessAndSubmit,
+                onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) },
+                onToggleTwinSoul = viewModel::toggleTwinMartialSoul,
+                onSwapGodPosition = viewModel::playerSwapGodPosition,
+                onSublimateRing = viewModel::sublimateRingToMillion
+            )
+        }
 
         GameScreen.ENDLESS_BLESSING -> EndlessBlessingScreen(
             currentFloor = state.endlessRun.currentFloor,
@@ -254,22 +306,25 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onSelectBlessing = viewModel::selectEndlessBlessing
         )
 
-        GameScreen.LEADERBOARD -> LeaderboardScreen(
-            activeBoard = state.leaderboardBoard,
-            entries = state.leaderboardEntries,
-            localPlayerId = state.leaderboardLocalPlayerId,
-            savedNickname = state.leaderboardNickname,
-            isOnline = state.leaderboardOnline,
-            isLoading = state.leaderboardLoading,
-            statusNote = state.leaderboardStatusNote,
-            pendingCount = state.leaderboardPendingCount,
-            bestClimbFloor = state.player.endlessBestClimb,
-            bestApexFloor = state.player.endlessBestApex,
-            onSelectBoard = viewModel::selectLeaderboardBoard,
-            onRefresh = viewModel::refreshLeaderboard,
-            onUpdateNickname = viewModel::updateLeaderboardNickname,
-            onBack = viewModel::returnFromLeaderboard
-        )
+        GameScreen.LEADERBOARD -> {
+            BackHandler { viewModel.returnFromLeaderboard() }
+            LeaderboardScreen(
+                activeBoard = state.leaderboardBoard,
+                entries = state.leaderboardEntries,
+                localPlayerId = state.leaderboardLocalPlayerId,
+                savedNickname = state.leaderboardNickname,
+                isOnline = state.leaderboardOnline,
+                isLoading = state.leaderboardLoading,
+                statusNote = state.leaderboardStatusNote,
+                pendingCount = state.leaderboardPendingCount,
+                bestClimbFloor = state.player.endlessBestClimb,
+                bestApexFloor = state.player.endlessBestApex,
+                onSelectBoard = viewModel::selectLeaderboardBoard,
+                onRefresh = viewModel::refreshLeaderboard,
+                onUpdateNickname = viewModel::updateLeaderboardNickname,
+                onBack = viewModel::returnFromLeaderboard
+            )
+        }
     }
 
     if (showSaveDialog) {

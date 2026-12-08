@@ -6,10 +6,15 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.example.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -35,7 +40,7 @@ enum class UpdateStatus {
 }
 
 data class AppUpdateUiState(
-    val currentVersion: String = "9.1",
+    val currentVersion: String = BuildConfig.VERSION_NAME,
     val status: UpdateStatus = UpdateStatus.IDLE,
     val releaseInfo: ReleaseUpdateInfo? = null,
     val downloadProgress: Float = 0f,
@@ -53,6 +58,7 @@ data class AppUpdateUiState(
 object AppUpdateManager {
 
     private const val REPO_LATEST_API = "https://api.github.com/repos/xialia-cheng/-/releases/latest"
+    private const val DEFAULT_RELEASES_URL = "https://github.com/xialia-cheng/-/releases"
 
     private val apiCandidates = listOf(
         REPO_LATEST_API,
@@ -79,8 +85,8 @@ object AppUpdateManager {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            pInfo.versionName ?: "9.1"
-        }.getOrDefault("9.1")
+            pInfo.versionName ?: BuildConfig.VERSION_NAME
+        }.getOrDefault(BuildConfig.VERSION_NAME)
     }
 
     /**
@@ -115,8 +121,9 @@ object AppUpdateManager {
     suspend fun fetchLatestRelease(): Result<ReleaseUpdateInfo> = withContext(Dispatchers.IO) {
         var lastError: Throwable? = null
         for (endpoint in apiCandidates) {
+            var conn: HttpURLConnection? = null
             try {
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 6500
                     readTimeout = 6500
                     requestMethod = "GET"
@@ -126,15 +133,16 @@ object AppUpdateManager {
                 val code = conn.responseCode
                 if (code in 200..299) {
                     val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    conn.disconnect()
                     val parsed = parseReleaseJson(body)
                     if (parsed != null) return@withContext Result.success(parsed)
                 } else {
-                    conn.disconnect()
                     lastError = IllegalStateException("HTTP $code")
                 }
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 lastError = t
+            } finally {
+                conn?.disconnect()
             }
         }
         Result.failure(lastError ?: IllegalStateException("无法连接更新服务器"))
@@ -176,6 +184,18 @@ object AppUpdateManager {
         )
     }
 
+    internal fun isValidApkZipHeader(file: File): Boolean {
+        if (!file.exists() || file.length() < 4L) return false
+        return runCatching {
+            val magic = ByteArray(4)
+            FileInputStream(file).use { it.read(magic) == 4 } &&
+                magic[0] == 0x50.toByte() &&
+                magic[1] == 0x4B.toByte() &&
+                magic[2] == 0x03.toByte() &&
+                magic[3] == 0x04.toByte()
+        }.getOrDefault(false)
+    }
+
     suspend fun downloadApkWithMirrors(
         context: Context,
         release: ReleaseUpdateInfo,
@@ -185,17 +205,21 @@ object AppUpdateManager {
         val targetFile = File(dir, "douluo-${release.tagName}.apk")
         val tempFile = File(dir, "douluo-${release.tagName}.apk.part")
 
-        // Reuse valid already-downloaded APK if size matches
+        // Reuse valid already-downloaded APK if size and ZIP/APK magic header match
         if (targetFile.exists() && targetFile.length() > 1_000_000L &&
-            (release.apkSizeBytes <= 0L || targetFile.length() == release.apkSizeBytes)
+            (release.apkSizeBytes <= 0L || targetFile.length() == release.apkSizeBytes) &&
+            isValidApkZipHeader(targetFile)
         ) {
             onProgress("本地缓存", 1f, targetFile.length(), targetFile.length())
             return@withContext Result.success(targetFile)
+        } else if (targetFile.exists()) {
+            targetFile.delete()
         }
 
         var lastError: Throwable? = null
         val mirrors = buildMirrorDownloadUrls(release.apkDownloadUrl)
         for ((label, url) in mirrors) {
+            currentCoroutineContext().ensureActive()
             var conn: HttpURLConnection? = null
             try {
                 onProgress(label, 0f, 0L, release.apkSizeBytes)
@@ -218,6 +242,7 @@ object AppUpdateManager {
                         var downloaded = 0L
                         var lastEmit = 0L
                         while (true) {
+                            currentCoroutineContext().ensureActive()
                             val read = input.read(buffer)
                             if (read <= 0) break
                             output.write(buffer, 0, read)
@@ -234,9 +259,10 @@ object AppUpdateManager {
                         output.flush()
                     }
                 }
-                if (tempFile.length() < 1_000_000L) {
+                val sizeMismatch = release.apkSizeBytes > 0L && tempFile.length() != release.apkSizeBytes
+                if (tempFile.length() < 1_000_000L || sizeMismatch || !isValidApkZipHeader(tempFile)) {
                     tempFile.delete()
-                    lastError = IllegalStateException("$label 下载文件不完整")
+                    lastError = IllegalStateException("$label 下载校验失败或文件不完整")
                     continue
                 }
                 if (targetFile.exists()) targetFile.delete()
@@ -248,6 +274,7 @@ object AppUpdateManager {
                 return@withContext Result.success(targetFile)
             } catch (t: Throwable) {
                 if (tempFile.exists()) tempFile.delete()
+                if (t is CancellationException) throw t
                 lastError = t
             } finally {
                 conn?.disconnect()
@@ -285,8 +312,8 @@ object AppUpdateManager {
     }
 
     fun openReleaseInBrowser(context: Context, release: ReleaseUpdateInfo) {
-        val mirrorUrl = "https://gh-proxy.com/${release.apkDownloadUrl}"
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(mirrorUrl))
+        val targetUrl = release.htmlUrl.ifBlank { DEFAULT_RELEASES_URL }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
     }
