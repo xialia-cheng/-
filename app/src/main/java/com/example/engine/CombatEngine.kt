@@ -23,7 +23,9 @@ data class DerivedStats(
     val dotDmgBonus: Float = 0f,
     val mpCostReduction: Float = 0f,
     val openingShieldPct: Float = 0f,
-    val firstStrikeCritBonus: Float = 0f
+    val firstStrikeCritBonus: Float = 0f,
+    val shieldBoostPct: Float = 0f,
+    val turnMpRegenBonus: Int = 0
 )
 
 enum class VfxKind {
@@ -90,24 +92,38 @@ object CombatEngine {
     }
 
     /**
-     * Real-time dynamic MP cost tied to the ring's current tier (so nurturing a ring across tiers
-     * immediately scales its MP demand) and the player's current maxMp pool.
+     * Strictly anchored Spirit Ring MP cost (Item 2):
+     * Derived EXCLUSIVELY from the ring's own years, tier, slot index, and skill definition.
+     * NEVER scales with player level, maxMp, Spirit Bones, or Soul Guide upgrades—only changes if
+     * the ring itself is nurtured/upgraded in years.
      */
+    fun anchoredRingBaseMpCost(ring: SpiritRing, skill: SpiritSkill): Int {
+        val tier = ring.tier
+        val yearAnchor = when (tier) {
+            RingTier.TEN_YEAR -> 14 + (ring.years / 20)
+            RingTier.HUNDRED_YEAR -> 24 + (ring.years / 75)
+            RingTier.THOUSAND_YEAR -> 44 + (ring.years / 420)
+            RingTier.TEN_THOUSAND_YEAR -> 82 + (ring.years / 2_100)
+            RingTier.HUNDRED_THOUSAND_YEAR -> 152 + (ring.years / 8_500)
+            RingTier.MILLION_YEAR -> 255 + ((ring.years - 1_000_000).coerceAtLeast(0) / 25_000)
+        }
+        val slotOffset = ring.slotIndex.coerceIn(0, 8) * 5
+        return max(skill.mpCost, yearAnchor + slotOffset).coerceAtLeast(12)
+    }
+
     fun effectiveMpCost(
         ring: SpiritRing,
         skill: SpiritSkill,
-        maxMp: Int,
+        @Suppress("UNUSED_PARAMETER") maxMp: Int = 0,
         iceFireClashActive: Boolean,
         isBonusSkill: Boolean = false,
         costReductionPct: Float = 0f
     ): Int {
-        val tier = ring.tier
-        val pctCost = (maxMp * (tier.mpCostPct + ring.slotIndex * 0.015f)).roundToInt()
-        var cost = max(tier.baseMpCost, pctCost)
+        var cost = anchoredRingBaseMpCost(ring, skill)
         if (isBonusSkill) cost = (cost * 0.85f).roundToInt()
         if (iceFireClashActive) cost = (cost * 1.30f).roundToInt()
         cost = (cost * (1f - costReductionPct.coerceIn(0f, 0.50f))).roundToInt()
-        return cost.coerceAtLeast(16)
+        return cost.coerceAtLeast(10)
     }
 
     fun innateSkillMpCost(maxMp: Int, costReductionPct: Float = 0f): Int {
@@ -133,8 +149,8 @@ object CombatEngine {
         return max(18, (maxMp * (0.14f + talents.soulPoolLv * 0.015f)).roundToInt())
     }
 
-    fun naturalTurnMpRegen(maxMp: Int): Int {
-        return max(4, (maxMp * 0.015f).roundToInt())
+    fun naturalTurnMpRegen(maxMp: Int, bonusFlatRegen: Int = 0): Int {
+        return max(4, (maxMp * 0.015f).roundToInt()) + bonusFlatRegen.coerceAtLeast(0)
     }
 
     fun spiritSpringCultivateExp(
@@ -177,18 +193,30 @@ object CombatEngine {
         val twinAtkMult = if (player.twinSoulId != null) 1.12f else 1f
         val backlashMult = (1f - player.backlashPenaltyPct).coerceIn(0.58f, 1f)
 
-        val boneHp = player.bones.values.sumOf { it.hpBonus }
-        val boneAtk = player.bones.values.sumOf { it.atkBonus }
-        val boneDef = player.bones.values.sumOf { it.defBonus }
-        val boneSpd = player.bones.values.sumOf { it.spdBonus }
-        val boneCrit = player.bones.values.sumOf { it.critBonus.toDouble() }.toFloat()
-        val boneDodge = player.bones.values.sumOf { it.dodgeBonus.toDouble() }.toFloat()
-        val boneSkillDmg = player.bones.values.sumOf { it.skillDmgBonus.toDouble() }.toFloat()
+        val effectiveBones = player.bones.values.map { CraftsmanAndGearEngine.effectiveBoneStats(it) }
+        val boneHp = effectiveBones.sumOf { it.hp }
+        val boneAtk = effectiveBones.sumOf { it.atk }
+        val boneDef = effectiveBones.sumOf { it.def }
+        val boneSpd = effectiveBones.sumOf { it.spd }
+        val boneCrit = effectiveBones.sumOf { it.crit.toDouble() }.toFloat()
+        val boneDodge = effectiveBones.sumOf { it.dodge.toDouble() }.toFloat()
+        val boneSkillDmg = effectiveBones.sumOf { it.skillDmg.toDouble() }.toFloat()
+
+        val effectiveGuides = player.soulGuides.values.map { CraftsmanAndGearEngine.effectiveSoulGuideStats(it) }
+        val guideHp = effectiveGuides.sumOf { it.hp }
+        val guideAtk = effectiveGuides.sumOf { it.atk }
+        val guideDef = effectiveGuides.sumOf { it.def }
+        val guideSpd = effectiveGuides.sumOf { it.spd }
+        val guideCrit = effectiveGuides.sumOf { it.crit.toDouble() }.toFloat()
+        val guideSkillDmg = effectiveGuides.sumOf { it.skillDmg.toDouble() }.toFloat()
+        val guideArmorPen = effectiveGuides.sumOf { it.armorPenPct.toDouble() }.toFloat()
+        val guideShieldBoost = effectiveGuides.sumOf { it.shieldBoostPct.toDouble() }.toFloat()
+        val guideMpRegen = effectiveGuides.sumOf { it.mpRegenPerTurn }
 
         val extBone = player.externalBone
         val extScale = if (extBone != null) (1f + extBone.years / 20_000f).coerceAtMost(11.0f) else 0f
-        val extAtk = if (extBone != null) (10 * extScale).roundToInt() else 0
-        val extHp = if (extBone != null) (45 * extScale).roundToInt() else 0
+        val extAtk = if (extBone != null) (14 * extScale).roundToInt() else 0
+        val extHp = if (extBone != null) (60 * extScale).roundToInt() else 0
         val extDodge = extBone?.dodgeBonus ?: 0f
         val extDmg = extBone?.bonusDmgPct ?: 0f
 
@@ -256,19 +284,19 @@ object CombatEngine {
         val endlessAtkMult = (1f + toolAtkPct + blessAtk + nineTreasureMult + maryAtk + ruleAtk + slaughterDomainBonus).coerceAtLeast(0.5f)
         val endlessDefMult = (1f + toolDefPct + blessDef + nineTreasureMult + maryDefPenalty + ruleDef).coerceAtLeast(0.45f)
 
-        val maxHp = (((player.maxHp + boneHp + extHp) * (1f + ringBonusPct * 0.60f + heritageBonus) * evoMult * formHpMult * talentHpMult * endlessHpMult) * backlashMult)
+        val maxHp = (((player.maxHp + boneHp + guideHp + extHp) * (1f + ringBonusPct * 0.60f + heritageBonus) * evoMult * formHpMult * talentHpMult * endlessHpMult) * backlashMult)
             .roundToInt().coerceAtLeast(60)
         val maxMp = ((player.maxMp * ringMpMult) * evoMpMult * formMpMult * talentMpMult * (1f + nineTreasureMult))
             .roundToInt().coerceAtLeast(60)
-        val atk = ((player.baseAtk + boneAtk + extAtk) * (1f + ringBonusPct * 0.65f + heritageBonus) * evoMult * formAtkMult * twinAtkMult * dragonizationMult * luanPiFengMult * shatterAtkMult * endlessAtkMult * godPositionAtkMult)
+        val atk = ((player.baseAtk + boneAtk + guideAtk + extAtk) * (1f + ringBonusPct * 0.65f + heritageBonus) * evoMult * formAtkMult * twinAtkMult * dragonizationMult * luanPiFengMult * shatterAtkMult * endlessAtkMult * godPositionAtkMult)
             .roundToInt().coerceAtLeast(10)
-        val def = ((player.baseDef + boneDef) * (1f + ringBonusPct * 0.50f) * evoMult * talentDefMult * endlessDefMult)
+        val def = ((player.baseDef + boneDef + guideDef) * (1f + ringBonusPct * 0.50f) * evoMult * talentDefMult * endlessDefMult)
             .roundToInt().coerceAtLeast(5)
-        val spd = (player.baseSpd + boneSpd + (player.activeRings.size * 2) + talents.agilityStepLv * 2)
-        val crit = (player.baseCrit + formCritBonus + spiritEyesCrit + boneCrit + toolCrit + blessCrit + godDomainCrit + talents.critMasteryLv * 0.035f).coerceIn(0.05f, 0.92f)
+        val spd = (player.baseSpd + boneSpd + guideSpd + (player.activeRings.size * 2) + talents.agilityStepLv * 2)
+        val crit = (player.baseCrit + formCritBonus + spiritEyesCrit + boneCrit + guideCrit + toolCrit + blessCrit + godDomainCrit + talents.critMasteryLv * 0.035f).coerceIn(0.05f, 0.92f)
         val critMult = 1.65f + spiritEyesCritDmg + asuraCritDmg + godDomainCritDmg + talents.critMasteryLv * 0.08f
         val dodge = (0.05f + boneDodge + extDodge + swiftSwallowDodge + activeEvasionBonus + talents.agilityStepLv * 0.02f).coerceIn(0f, 0.75f)
-        val skillBonus = boneSkillDmg + extDmg + toolSkillDmg + blessSkill + tridentSkill + talents.gearResonanceLv * 0.06f
+        val skillBonus = boneSkillDmg + guideSkillDmg + extDmg + toolSkillDmg + blessSkill + tridentSkill + talents.gearResonanceLv * 0.06f
 
         return DerivedStats(
             maxHp = maxHp,
@@ -281,13 +309,15 @@ object CombatEngine {
             dodgeChance = dodge,
             skillDmgBonus = skillBonus,
             activeSynergies = computeSynergies(player),
-            extraArmorPen = talents.armorBreakLv * 0.03f + (if (activeEndless?.rakshasaPactActive == true) 0.15f else 0f),
+            extraArmorPen = ((talents.armorBreakLv * 0.03f + guideArmorPen).coerceAtMost(0.45f) + (if (activeEndless?.rakshasaPactActive == true) 0.15f else 0f)).coerceAtMost(0.60f),
             shieldBreakBonus = talents.armorBreakLv * 0.10f,
             elemAffinityBonus = talents.elemAffinityLv * 0.04f,
             dotDmgBonus = talents.elemAffinityLv * 0.06f + (if (activeEndless?.rakshasaPactActive == true) 0.50f else 0f),
             mpCostReduction = (talents.spiritCostCtrlLv * 0.04f + blessMpRed + godDomainMpRed).coerceAtMost(0.50f),
             openingShieldPct = talents.ironBodyLv * 0.03f,
-            firstStrikeCritBonus = talents.agilityStepLv * 0.02f
+            firstStrikeCritBonus = talents.agilityStepLv * 0.02f,
+            shieldBoostPct = guideShieldBoost.coerceAtMost(1.20f),
+            turnMpRegenBonus = guideMpRegen
         )
     }
 
@@ -369,10 +399,23 @@ object CombatEngine {
         val effectiveHpMult = 1f + (difficulty.enemyHpMult - 1f) * earlyRamp
         val effectiveAtkMult = 1f + (difficulty.enemyAtkMult - 1f) * earlyRamp
 
-        val growth = 1f + levelBase * 0.18f + (levelBase * levelBase) * 0.0052f
-        val maxHp = (138f * growth * template.hpScale * tierHpMult * effectiveHpMult).roundToInt().coerceAtLeast(65)
-        val atk = (15f * growth * 0.71f * template.atkScale * tierAtkMult * effectiveAtkMult).roundToInt().coerceAtLeast(10)
-        val def = (9f * growth * 0.63f * template.defScale * tierDefMult).roundToInt().coerceAtLeast(6)
+        // Intra-tier year progress so 31.5万年 God Trial Bosses clearly scale above 10万年 bosses
+        val minY = intendedTier.minYears.coerceAtLeast(10).toDouble()
+        val maxY = intendedTier.maxYears.coerceAtLeast(intendedTier.minYears + 1).toDouble()
+        val intraYearProgress = (kotlin.math.ln(years.toDouble().coerceIn(minY, maxY) / minY) /
+            kotlin.math.ln(maxY / minY)).toFloat().coerceIn(0f, 1f)
+        val yearIntraHpMult = 1f + intraYearProgress * 0.42f
+        val yearIntraAtkMult = 1f + intraYearProgress * 0.34f
+        val yearIntraDefMult = 1f + intraYearProgress * 0.28f
+
+        val growth = 1f + levelBase * 0.20f + (levelBase * levelBase) * 0.0062f
+        val endgameScale = 1f + ((levelBase - 45).coerceAtLeast(0) / 55f) * 0.65f
+        val maxHp = (142f * growth * endgameScale * template.hpScale * tierHpMult * yearIntraHpMult * effectiveHpMult)
+            .roundToInt().coerceAtLeast(65)
+        val atk = (16f * growth * endgameScale * 0.72f * template.atkScale * tierAtkMult * yearIntraAtkMult * effectiveAtkMult)
+            .roundToInt().coerceAtLeast(10)
+        val def = (9.5f * growth * 0.66f * template.defScale * tierDefMult * yearIntraDefMult)
+            .roundToInt().coerceAtLeast(6)
         val initialShield = when {
             template.isBoss -> (maxHp * 0.22f).roundToInt()
             template.isSpiritMaster && template.presetRingYears.size >= 7 -> (maxHp * 0.14f).roundToInt()
@@ -511,18 +554,45 @@ object CombatEngine {
         return finalDmg to isCrit
     }
 
+    /**
+     * Calibrated diminishing-returns enemy damage formula (Item 1):
+     * - Armor constant K scales with enemy threat (enemyAtk + enemyLevel) so stacking DEF/Shield yields
+     *   clear, tangible mitigation without letting endgame defense collapse a 31.5万年 Boss down to 3% damage.
+     * - High-year beasts & Bosses gain inherent armor penetration and a guaranteed breach floor.
+     */
     fun calculateEnemyDamage(
         enemyAtk: Int,
         isSpecial: Boolean,
         playerDef: Int,
         enemyCursed: Boolean,
-        isEnraged: Boolean = false
+        isEnraged: Boolean = false,
+        enemyLevel: Int = 1,
+        enemyRingYears: Int = 100,
+        isBoss: Boolean = false
     ): Int {
-        val atkMult = (if (isSpecial) 2.02f else 1.0f) *
+        val atkMult = (if (isSpecial) 1.92f else 1.0f) *
             (if (enemyCursed) 0.72f else 1f) *
-            (if (isEnraged) 1.25f else 1f)
+            (if (isEnraged) 1.22f else 1f)
+        val tier = RingTier.fromYears(enemyRingYears.coerceAtLeast(10))
+        val tierPen = when (tier) {
+            RingTier.TEN_YEAR -> 0.00f
+            RingTier.HUNDRED_YEAR -> 0.02f
+            RingTier.THOUSAND_YEAR -> 0.06f
+            RingTier.TEN_THOUSAND_YEAR -> 0.12f
+            RingTier.HUNDRED_THOUSAND_YEAR -> 0.22f
+            RingTier.MILLION_YEAR -> 0.30f
+        }
+        val enemyPen = (tierPen + if (isBoss) 0.10f else 0f).coerceAtMost(0.42f)
         val safeDef = playerDef.coerceAtLeast(0)
-        val mitigation = 100f / (100f + safeDef * 1.10f)
+        val effectiveDef = safeDef * (1f - enemyPen)
+        val armorK = max(95f, enemyAtk * 0.72f + enemyLevel * 10f)
+        val minPassThrough = when {
+            isBoss && enemyRingYears >= 100_000 -> 0.34f
+            isBoss -> 0.28f
+            enemyRingYears >= 10_000 -> 0.24f
+            else -> 0.20f
+        }
+        val mitigation = (armorK / (armorK + effectiveDef)).coerceIn(minPassThrough, 1.0f)
         val variance = 0.94f + Random.nextFloat() * 0.12f
         return max(1, (enemyAtk * atkMult * mitigation * variance).roundToInt())
     }

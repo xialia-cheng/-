@@ -102,4 +102,96 @@ class SaveStorageCompatTest {
         assertEquals(5, clamped.fortuneHunterLv)
         assertEquals(0, clamped.critMasteryLv)
     }
+
+    @Test
+    fun `legacy v9 player JSON imports cleanly with empty soulGuides and zero enhanceLevel`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val storage = SaveStorage(ctx)
+        val legacyPlayerJson = """
+            {
+              "version": 1,
+              "player": {
+                "martialSoulId": "blue_silver_grass",
+                "level": 45,
+                "gold": 1200,
+                "bones": [
+                  {
+                    "id": "legacy_torso",
+                    "slot": "TORSO",
+                    "name": "旧版躯干骨",
+                    "years": 32000,
+                    "element": "GRASS",
+                    "hpBonus": 420,
+                    "atkBonus": 24,
+                    "defBonus": 38,
+                    "spdBonus": 5,
+                    "critBonus": 0.02,
+                    "dodgeBonus": 0.01,
+                    "skillDmgBonus": 0.03
+                  }
+                ]
+              },
+              "talents": {
+                "divinityPoints": 5
+              }
+            }
+        """.trimIndent()
+
+        val imported = storage.importSaveCode(legacyPlayerJson)
+        assertNotNull(imported)
+        val player = imported!!.first
+        assertNotNull(player)
+        assertEquals(45, player!!.level)
+        assertEquals(0, player.soulGuides.size)
+        assertEquals(0, player.craftForgePity)
+        assertEquals(0, player.craftLegendaryPity)
+        val torso = player.bones[com.example.model.BoneSlot.TORSO]
+        assertNotNull(torso)
+        assertEquals(0, torso!!.enhanceLevel)
+        assertEquals(0, torso.blessing)
+    }
+
+    @Test
+    fun `v10 soul guides, bone enhance levels, and craftsman pity round-trip via DLK1 save code`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val storage = SaveStorage(ctx)
+        val bone = com.example.data.GameData.generateSpiritBone(
+            stageIndex = 5, preferredElement = com.example.model.ElementType.LIGHT
+        ).copy(slot = com.example.model.BoneSlot.HEAD, enhanceLevel = 11, blessing = 45)
+        val atkGuide = com.example.engine.CraftsmanAndGearEngine.generateSoulGuide(
+            stageIndex = 6, slotOverride = com.example.model.SoulGuideSlot.ATTACK, qualityOverride = com.example.model.SoulGuideQuality.EPIC
+        ).copy(enhanceLevel = 7, blessing = 20)
+        val defGuide = com.example.engine.CraftsmanAndGearEngine.generateSoulGuide(
+            stageIndex = 6, slotOverride = com.example.model.SoulGuideSlot.DEFENSE, qualityOverride = com.example.model.SoulGuideQuality.LEGENDARY
+        ).copy(enhanceLevel = 14, blessing = 60)
+
+        val player = com.example.model.PlayerState(
+            martialSoulId = "seraphim",
+            level = 94,
+            gold = 4850,
+            bones = mapOf(com.example.model.BoneSlot.HEAD to bone),
+            soulGuides = mapOf(
+                com.example.model.SoulGuideSlot.ATTACK to atkGuide,
+                com.example.model.SoulGuideSlot.DEFENSE to defGuide
+            ),
+            craftForgePity = 3,
+            craftLegendaryPity = 7
+        )
+
+        val code = storage.exportSaveCode(player, ReincarnationTalents(divinityPoints = 9))
+        val restored = storage.importSaveCode(code)
+        assertNotNull(restored)
+        val rp = restored!!.first!!
+        assertEquals(94, rp.level)
+        assertEquals(3, rp.craftForgePity)
+        assertEquals(7, rp.craftLegendaryPity)
+        assertEquals(11, rp.bones[com.example.model.BoneSlot.HEAD]!!.enhanceLevel)
+        assertEquals(45, rp.bones[com.example.model.BoneSlot.HEAD]!!.blessing)
+        assertEquals(2, rp.soulGuides.size)
+        assertEquals(7, rp.soulGuides[com.example.model.SoulGuideSlot.ATTACK]!!.enhanceLevel)
+        assertEquals(20, rp.soulGuides[com.example.model.SoulGuideSlot.ATTACK]!!.blessing)
+        assertEquals(14, rp.soulGuides[com.example.model.SoulGuideSlot.DEFENSE]!!.enhanceLevel)
+        assertEquals(60, rp.soulGuides[com.example.model.SoulGuideSlot.DEFENSE]!!.blessing)
+        assertEquals(com.example.model.SoulGuideQuality.LEGENDARY, rp.soulGuides[com.example.model.SoulGuideSlot.DEFENSE]!!.quality)
+    }
 }

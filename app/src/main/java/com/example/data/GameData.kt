@@ -1,6 +1,7 @@
 package com.example.data
 
 import com.example.model.*
+import kotlin.math.pow
 import kotlin.random.Random
 
 object GameData {
@@ -681,11 +682,13 @@ object GameData {
         }
         val years = (baseYears * yearsBonusMult.coerceIn(1f, 1.5f)).toInt()
         val rawScale = years / 10000f
-        val scale = if (rawScale <= 8.5f) {
+        // Super-linear high-year curve so 5万~10万+ Spirit Bones provide substantial endgame HP/ATK/DEF & percentage value
+        val scale = if (rawScale <= 1.0f) {
             rawScale.coerceAtLeast(0.35f)
         } else {
-            8.5f + kotlin.math.sqrt((rawScale - 8.5f).toDouble()).toFloat() * 2.4f
+            rawScale.toDouble().pow(1.26).toFloat().coerceAtMost(42f)
         }
+        val pctScale = kotlin.math.sqrt(rawScale.coerceAtLeast(0.1f).toDouble()).toFloat()
         val prefix = when {
             years >= 100_000 -> "十万年"
             years >= 10_000 -> "万年"
@@ -698,13 +701,28 @@ object GameData {
             slot = slot,
             years = years,
             element = elem,
-            hpBonus = if (slot == BoneSlot.TORSO) (68 * scale).toInt() else (22 * scale).toInt(),
-            atkBonus = if (slot == BoneSlot.LEFT_ARM) (15 * scale).toInt() else (4 * scale).toInt(),
-            defBonus = if (slot == BoneSlot.TORSO) (11 * scale).toInt() else (3 * scale).toInt(),
-            spdBonus = if (slot == BoneSlot.LEFT_LEG) (6 + (scale * 3).toInt()) else 0,
-            critBonus = if (slot == BoneSlot.HEAD) (0.06f + scale * 0.015f).coerceAtMost(0.28f) else 0f,
-            dodgeBonus = if (slot == BoneSlot.RIGHT_LEG) (0.07f + scale * 0.015f).coerceAtMost(0.28f) else 0f,
-            skillDmgBonus = if (slot == BoneSlot.RIGHT_ARM) (0.10f + scale * 0.03f).coerceAtMost(0.55f) else 0f
+            hpBonus = when (slot) {
+                BoneSlot.TORSO -> (220f * scale).toInt().coerceAtLeast(85)
+                BoneSlot.HEAD, BoneSlot.RIGHT_LEG -> (95f * scale).toInt().coerceAtLeast(35)
+                else -> (75f * scale).toInt().coerceAtLeast(28)
+            },
+            atkBonus = when (slot) {
+                BoneSlot.LEFT_ARM -> (58f * scale).toInt().coerceAtLeast(20)
+                BoneSlot.RIGHT_ARM -> (36f * scale).toInt().coerceAtLeast(14)
+                BoneSlot.HEAD -> (28f * scale).toInt().coerceAtLeast(10)
+                else -> (18f * scale).toInt().coerceAtLeast(6)
+            },
+            defBonus = when (slot) {
+                BoneSlot.TORSO -> (44f * scale).toInt().coerceAtLeast(16)
+                BoneSlot.LEFT_LEG, BoneSlot.RIGHT_LEG -> (22f * scale).toInt().coerceAtLeast(8)
+                else -> (16f * scale).toInt().coerceAtLeast(6)
+            },
+            spdBonus = if (slot == BoneSlot.LEFT_LEG) (6 + (pctScale * 7.5f).toInt()) else 0,
+            critBonus = if (slot == BoneSlot.HEAD) (0.06f + pctScale * 0.048f).coerceAtMost(0.28f) else 0f,
+            dodgeBonus = if (slot == BoneSlot.RIGHT_LEG) (0.06f + pctScale * 0.045f).coerceAtMost(0.26f) else 0f,
+            skillDmgBonus = if (slot == BoneSlot.RIGHT_ARM) (0.12f + pctScale * 0.11f).coerceAtMost(0.65f) else 0f,
+            enhanceLevel = 0,
+            blessing = 0
         )
     }
 

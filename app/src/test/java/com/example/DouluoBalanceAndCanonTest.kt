@@ -3,6 +3,7 @@ package com.example
 import com.example.data.GameData
 import com.example.data.GameEventsAndSkills
 import com.example.engine.CombatEngine
+import com.example.engine.CraftsmanAndGearEngine
 import com.example.model.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -101,7 +102,7 @@ class DouluoBalanceAndCanonTest {
     }
 
     @Test
-    fun `v9 MP economy prevents unlimited high-tier skill spam and scales dynamically with ring tier`() {
+    fun `v10 MP economy strictly locks ring MP cost and power to ring attributes`() {
         val sampleYears = listOf(400, 800, 2_000, 6_000, 18_000, 35_000, 65_000, 120_000, 1_000_000)
         val rings = sampleYears.mapIndexed { idx, yrs ->
             SpiritRing(
@@ -133,15 +134,30 @@ class DouluoBalanceAndCanonTest {
 
         assertTrue("Expected tier cost scaling: 10k($cost10k) < 100k($cost100k) < 1M($cost1m)", cost10k < cost100k && cost100k < cost1m)
         assertTrue(
-            "100k ring skill must consume >= 40% maxMp ($cost100k / ${derived.maxMp}) to block unlimited spam",
-            cost100k >= (derived.maxMp * 0.40f).toInt()
-        )
-        assertTrue(
             "1M ring skill + Ice/Fire clash must cost more than regular cost",
             CombatEngine.effectiveMpCost(ring1m, ring1m.skill, derived.maxMp, iceFireClashActive = true) > cost1m
         )
 
-        // Upgrading a ring's years across tiers with the SAME skill instance must raise dynamic MP cost
+        // Strict Lock (Item 2): Changing player level, maxMp, Spirit Bone enhance, or Soul Guides MUST NOT change ring MP cost or base multiplier
+        val cost100kAtLowMp = CombatEngine.effectiveMpCost(ring100k, ring100k.skill, maxMp = 300, iceFireClashActive = false)
+        val cost100kAtHugeMp = CombatEngine.effectiveMpCost(ring100k, ring100k.skill, maxMp = 50_000, iceFireClashActive = false)
+        assertEquals("Ring MP cost must NEVER scale with player maxMp", cost100kAtLowMp, cost100kAtHugeMp)
+        assertEquals("Ring MP cost must match regardless of player stats", cost100k, cost100kAtLowMp)
+
+        val superBone = GameData.generateSpiritBone(stageIndex = 5, preferredElement = ElementType.FIRE).copy(enhanceLevel = 15)
+        val superGuide = CraftsmanAndGearEngine.generateSoulGuide(stageIndex = 6, slotOverride = SoulGuideSlot.ATTACK, qualityOverride = SoulGuideQuality.LEGENDARY)
+        val gearedPlayer = endgamePlayer.copy(
+            bones = mapOf(BoneSlot.TORSO to superBone),
+            soulGuides = mapOf(SoulGuideSlot.ATTACK to superGuide)
+        )
+        val gearedDerived = CombatEngine.computeDerivedStats(gearedPlayer, ReincarnationTalents())
+        assertEquals(
+            "Equipping +15 Bone & Grade-9 Soul Guide must NOT change ring MP cost",
+            cost100k,
+            CombatEngine.effectiveMpCost(ring100k, ring100k.skill, gearedDerived.maxMp, false)
+        )
+
+        // Upgrading a ring's OWN years across tiers with the SAME skill instance must raise anchored MP cost
         val oldRing = SpiritRing(
             id = "nurture_ring",
             slotIndex = 0,
@@ -159,9 +175,11 @@ class DouluoBalanceAndCanonTest {
 
         // Basic attack restores meaningfully more MP than passive per-turn regen
         val turnRegen = CombatEngine.naturalTurnMpRegen(derived.maxMp)
+        val boostedTurnRegen = CombatEngine.naturalTurnMpRegen(derived.maxMp, bonusFlatRegen = 18)
         val basicRegen = CombatEngine.basicAttackMpRegen(derived.maxMp)
         val boostedBasicRegen = CombatEngine.basicAttackMpRegen(derived.maxMp, ReincarnationTalents(soulPoolLv = 5))
         assertTrue("Basic attack regen ($basicRegen) must exceed natural turn regen ($turnRegen)", basicRegen > turnRegen)
+        assertEquals(turnRegen + 18, boostedTurnRegen)
         assertTrue("soulPoolLv=5 must further increase basic attack MP regen", boostedBasicRegen > basicRegen)
 
         // Innate and Signature art MP costs respect cost reduction and Clear Sky Hammer shatter = 0
@@ -497,5 +515,137 @@ class DouluoBalanceAndCanonTest {
             assertTrue("${tpl.name} bot must cast at least 2 ring skills in 8 turns", casts >= 2)
             assertTrue("${tpl.name} bot must weave basic attacks for MP regen", basics >= 1)
         }
+    }
+
+    @Test
+    fun `endgame 315k boss deals threatening damage to Lv94 high-DEF player and DEF still mitigates`() {
+        val trialBossTpl = EnemyTemplate(
+            id = "angel_trial_2",
+            name = "圣光大天使残影",
+            stageIndex = 6,
+            isElite = false,
+            isBoss = true,
+            element = ElementType.LIGHT,
+            baseYears = 315_000,
+            hpScale = 2.65f,
+            atkScale = 1.95f,
+            defScale = 1.55f,
+            spdBase = 34,
+            spriteKey = "seraph",
+            specialSkillName = "六翼神罚"
+        )
+        val boss = CombatEngine.spawnEnemy(trialBossTpl, playerLevel = 94, stageIndex = 6, difficulty = GameDifficulty.NORMAL)
+        val normalDmg = CombatEngine.calculateEnemyDamage(
+            enemyAtk = boss.atk,
+            isSpecial = false,
+            playerDef = 2_000,
+            enemyCursed = false,
+            enemyLevel = boss.level,
+            enemyRingYears = boss.ringYears,
+            isBoss = true
+        )
+        val specialDmg = CombatEngine.calculateEnemyDamage(
+            enemyAtk = boss.atk,
+            isSpecial = true,
+            playerDef = 2_000,
+            enemyCursed = false,
+            enemyLevel = boss.level,
+            enemyRingYears = boss.ringYears,
+            isBoss = true
+        )
+        val higherDefDmg = CombatEngine.calculateEnemyDamage(
+            enemyAtk = boss.atk,
+            isSpecial = false,
+            playerDef = 4_500,
+            enemyCursed = false,
+            enemyLevel = boss.level,
+            enemyRingYears = boss.ringYears,
+            isBoss = true
+        )
+        assertTrue("31.5万年 Boss normal hit vs 2000 DEF must be threatening (>= 850), was $normalDmg", normalDmg >= 850)
+        assertTrue("31.5万年 Boss heavy hit vs 2000 DEF must be threatening (>= 1500), was $specialDmg", specialDmg >= 1500)
+        assertTrue("Stacking DEF (4500 vs 2000) must still noticeably reduce damage ($higherDefDmg < $normalDmg)", higherDefDmg < normalDmg)
+    }
+
+    @Test
+    fun `high-year spirit bones scale for endgame, omit zero stats, and Chinese year formatting has no k suffix`() {
+        val lateBone = GameData.generateSpiritBone(stageIndex = 5, preferredElement = ElementType.LIGHT)
+        assertTrue("高阶魂骨应为高年限 (>= 8万年), was ${lateBone.years}", lateBone.years >= 80_000)
+        assertTrue("高阶魂骨生命加成应匹配高阶数值 (>= 600), was ${lateBone.hpBonus}", lateBone.hpBonus >= 600)
+        val pills = CraftsmanAndGearEngine.nonZeroBoneStatPills(lateBone)
+        assertTrue("Bone must have non-zero stat pills", pills.isNotEmpty())
+        pills.forEach { pill ->
+            assertFalse("Zero stat should never appear in pills: $pill", pill.endsWith("+0") || pill.endsWith("+0%"))
+        }
+
+        assertEquals("9500年", CraftsmanAndGearEngine.formatYearsChinese(9_500))
+        assertEquals("4.2万年", CraftsmanAndGearEngine.formatYearsChinese(42_000))
+        assertEquals("8.3万年", CraftsmanAndGearEngine.formatYearsChinese(83_000))
+        assertEquals("13.1万年", CraftsmanAndGearEngine.formatYearsChinese(131_000))
+        assertEquals("100万年", CraftsmanAndGearEngine.formatYearsChinese(1_000_000))
+        assertFalse(CraftsmanAndGearEngine.formatYearsChinese(83_000).contains("k", ignoreCase = true))
+    }
+
+    @Test
+    fun `soul guides feed derived stats and craftsman enforces cost proportionality, blessing pity, and forge pity`() {
+        val basePlayer = PlayerState(martialSoulId = "blue_silver_grass", level = 60, maxHp = 1200, maxMp = 350, baseAtk = 140, baseDef = 80, baseSpd = 30)
+        val baseStats = CombatEngine.computeDerivedStats(basePlayer, ReincarnationTalents())
+
+        val guides = mapOf(
+            SoulGuideSlot.ATTACK to CraftsmanAndGearEngine.generateSoulGuide(stageIndex = 6, slotOverride = SoulGuideSlot.ATTACK, qualityOverride = SoulGuideQuality.EPIC),
+            SoulGuideSlot.DEFENSE to CraftsmanAndGearEngine.generateSoulGuide(stageIndex = 6, slotOverride = SoulGuideSlot.DEFENSE, qualityOverride = SoulGuideQuality.EPIC),
+            SoulGuideSlot.SUPPORT to CraftsmanAndGearEngine.generateSoulGuide(stageIndex = 6, slotOverride = SoulGuideSlot.SUPPORT, qualityOverride = SoulGuideQuality.EPIC),
+            SoulGuideSlot.SPECIAL to CraftsmanAndGearEngine.generateSoulGuide(stageIndex = 6, slotOverride = SoulGuideSlot.SPECIAL, qualityOverride = SoulGuideQuality.LEGENDARY)
+        )
+        val gearedStats = CombatEngine.computeDerivedStats(basePlayer.copy(soulGuides = guides), ReincarnationTalents())
+        assertTrue("Soul guides must increase ATK", gearedStats.atk > baseStats.atk)
+        assertTrue("Soul guides must increase DEF", gearedStats.def > baseStats.def)
+        assertTrue("Soul guides must increase HP", gearedStats.maxHp > baseStats.maxHp)
+        assertTrue("Attack/Special soul guides must add armor pen", gearedStats.extraArmorPen > baseStats.extraArmorPen)
+        assertTrue("Defense soul guide must add shield boost", gearedStats.shieldBoostPct > baseStats.shieldBoostPct)
+        assertTrue("Support soul guide must add turn MP regen", gearedStats.turnMpRegenBonus > baseStats.turnMpRegenBonus)
+
+        // Cost proportionality: flat multiplier gain per unit gold stays >= 95% of step 0 across +0..+14
+        val sampleBone = GameData.generateSpiritBone(stageIndex = 4, preferredElement = ElementType.FIRE)
+        val baseRatio = CraftsmanAndGearEngine.stepFlatDeltaRatio(0) /
+            CraftsmanAndGearEngine.boneEnhanceCost(sampleBone.copy(enhanceLevel = 0)).toFloat()
+        for (lv in 1 until CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL) {
+            val delta = CraftsmanAndGearEngine.stepFlatDeltaRatio(lv)
+            val cost = CraftsmanAndGearEngine.boneEnhanceCost(sampleBone.copy(enhanceLevel = lv)).toFloat()
+            val ratio = delta / cost
+            assertTrue("Step +$lv -> +${lv + 1} flat gain/gold ($ratio) must stay proportional to base ($baseRatio)", ratio >= baseRatio * 0.95f)
+        }
+
+        // Failure never downgrades and accumulates blessing to 100% guaranteed success
+        var lv = 12
+        var blessing = 0
+        var guard = 0
+        while (blessing < 100 && guard < 20) {
+            val res = CraftsmanAndGearEngine.attemptEnhance(lv, blessing, cost = 1000, rollPct = 99)
+            if (res.succeeded) {
+                assertEquals(13, res.newLevel)
+                assertEquals(0, res.newBlessing)
+                break
+            } else {
+                assertEquals("Failure must never downgrade level", lv, res.newLevel)
+                assertTrue("Failure must increase blessing", res.newBlessing > blessing)
+                blessing = res.newBlessing
+            }
+            guard++
+        }
+        assertEquals(100, CraftsmanAndGearEngine.effectiveSuccessRatePct(lv, 100))
+        val guaranteed = CraftsmanAndGearEngine.attemptEnhance(lv, 100, cost = 1000, rollPct = 99)
+        assertTrue("100% blessing must guarantee success", guaranteed.succeeded)
+        assertTrue("100% blessing should report guaranteedByPity", guaranteed.guaranteedByPity)
+        assertEquals(lv + 1, guaranteed.newLevel)
+        assertEquals(0, guaranteed.newBlessing)
+
+        // Forge pity: 5th pull guarantees >= EPIC, 10th pull guarantees LEGENDARY
+        val (epicPityQ, _) = CraftsmanAndGearEngine.rollForgeQuality(epicPityCount = 4, legendaryPityCount = 4, roll0To99 = 99)
+        assertTrue("5th forge must guarantee EPIC or higher, got $epicPityQ", epicPityQ == SoulGuideQuality.EPIC || epicPityQ == SoulGuideQuality.LEGENDARY)
+        val (legPityQ, nextPity) = CraftsmanAndGearEngine.rollForgeQuality(epicPityCount = 0, legendaryPityCount = 9, roll0To99 = 99)
+        assertEquals("10th forge must guarantee LEGENDARY", SoulGuideQuality.LEGENDARY, legPityQ)
+        assertEquals(0, nextPity.first)
+        assertEquals(0, nextPity.second)
     }
 }

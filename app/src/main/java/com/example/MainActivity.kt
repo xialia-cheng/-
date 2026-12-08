@@ -68,6 +68,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             isBgmEnabled = state.isBgmEnabled,
             updateState = state.updateState,
             hasEndlessRun = state.hasEndlessRun,
+            notice = state.lastBannerNotice,
             onToggleMute = viewModel::toggleMute,
             onToggleBgm = viewModel::toggleBgm,
             onOpenAudioSettings = { showAudioDialog = true },
@@ -79,6 +80,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onContinueEndless = viewModel::continueEndlessMode,
             onOpenLeaderboard = { viewModel.openLeaderboard(returnTo = GameScreen.TITLE) },
             onOpenReincarnation = { viewModel.goToScreen(GameScreen.REINCARNATION) },
+            onQuickSave = viewModel::quickSave,
             onOpenSaveDialog = { showSaveDialog = true }
         )
 
@@ -104,10 +106,14 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onEnterGodTrials = { viewModel.goToScreen(GameScreen.GOD_TRIAL_SELECT) },
             onToggleTwinSoul = viewModel::toggleTwinMartialSoul,
             onNurtureRing = viewModel::nurtureRingWithHeritage,
+            onEnhanceBone = viewModel::enhanceSpiritBone,
+            onEnhanceSoulGuide = viewModel::enhanceSoulGuide,
+            onForgeSoulGuide = viewModel::forgeSoulGuide,
             onToggleMute = viewModel::toggleMute,
             onToggleBgm = viewModel::toggleBgm,
             onOpenAudioSettings = { showAudioDialog = true },
             onPreviewRingSound = viewModel::playRingPreviewSound,
+            onQuickSave = viewModel::quickSave,
             onOpenSaveDialog = { showSaveDialog = true },
             onStartStoryRival = viewModel::startStoryRivalDuel,
             initialMapScroll = EndlessAndGodhoodEngine.resolveStageScrollOffset(mapScrollPositions, state.player.currentStageIndex),

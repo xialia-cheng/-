@@ -28,6 +28,7 @@ val HpGreen = Color(0xFF4CE68A)
 val MpAzure = Color(0xFF56C4FF)
 val ExpViolet = Color(0xFFCC91FF)
 val ShieldAmber = Color(0xFFFFB85C)
+val AtkHighlight = Color(0xFFFFC069)
 val DangerRed = Color(0xFFFF5C77)
 val DangerRedBright = Color(0xFFFF94A8)
 

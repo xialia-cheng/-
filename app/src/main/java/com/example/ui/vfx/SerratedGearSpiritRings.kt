@@ -123,7 +123,8 @@ object SerratedGearRenderer {
         castBoost: Float = 0f,
         alphaScale: Float = 1f,
         isDetailed: Boolean = true,
-        pass: RingPass = RingPass.FULL
+        pass: RingPass = RingPass.FULL,
+        strokeScale: Float = 1f
     ) {
         when (pass) {
             RingPass.FULL -> drawCleanRing(
@@ -138,7 +139,8 @@ object SerratedGearRenderer {
                 castBoost = castBoost,
                 alphaScale = alphaScale,
                 isDetailed = isDetailed,
-                isBackHalf = false
+                isBackHalf = false,
+                strokeScale = strokeScale
             )
             RingPass.BACK_HALF -> clipRect(0f, 0f, size.width, center.y) {
                 drawCleanRing(
@@ -151,9 +153,10 @@ object SerratedGearRenderer {
                     ringIndex = ringIndex,
                     isCastFlaring = isCastFlaring,
                     castBoost = castBoost,
-                    alphaScale = alphaScale * 0.60f,
+                    alphaScale = alphaScale * 0.62f,
                     isDetailed = isDetailed,
-                    isBackHalf = true
+                    isBackHalf = true,
+                    strokeScale = strokeScale
                 )
             }
             RingPass.FRONT_HALF -> clipRect(0f, center.y, size.width, size.height) {
@@ -169,7 +172,8 @@ object SerratedGearRenderer {
                     castBoost = castBoost,
                     alphaScale = alphaScale,
                     isDetailed = isDetailed,
-                    isBackHalf = false
+                    isBackHalf = false,
+                    strokeScale = strokeScale
                 )
             }
         }
@@ -187,7 +191,8 @@ object SerratedGearRenderer {
         castBoost: Float,
         alphaScale: Float,
         isDetailed: Boolean,
-        isBackHalf: Boolean
+        isBackHalf: Boolean,
+        strokeScale: Float = 1f
     ) {
         val isBlackRing = (tier == RingTier.TEN_THOUSAND_YEAR)
         val isRedRing = (tier == RingTier.HUNDRED_THOUSAND_YEAR)
@@ -227,8 +232,8 @@ object SerratedGearRenderer {
         }
 
         val depthBright = if (isBackHalf) 0.78f else 1.0f
-        val baseWireW = (rx * 0.022f).coerceIn(1.2f * density, 2.9f * density)
-        val bandW = (baseWireW * tier.bandWidthMult).coerceIn(1.0f * density, 5.2f * density)
+        val baseWireW = (rx * 0.022f).coerceIn(1.1f * density, 2.8f * density)
+        val bandW = (baseWireW * tier.bandWidthMult * strokeScale).coerceIn(0.85f * density, 4.8f * density)
         val blend = if (isBlackRing) BlendMode.SrcOver else BlendMode.Plus
 
         val ringRectTopLeft = Offset(center.x - rx, center.y - ry)
@@ -499,7 +504,17 @@ object SerratedGearRenderer {
         if (rings.isEmpty()) return
 
         val count = rings.size
-        // Evenly spaced vertical slots with gentle tier weighting so every ring is individually countable
+        // For 6..9 rings, thin strokes, flatten perspective slightly, and soften front-half pass so
+        // rings form an elegant layered halo around the character's feet/lower body without obscuring hero/soul!
+        val densityStrokeScale = when {
+            count >= 8 -> 0.54f
+            count >= 6 -> 0.66f
+            else -> 1.0f
+        }
+        val effectiveHeight = if (count >= 6) totalStackHeight * 0.74f else totalStackHeight
+        val effectiveTilt = if (count >= 6) (tiltY * 0.80f).coerceAtLeast(0.12f) else tiltY
+        val passAlpha = if (pass == RingPass.FRONT_HALF && count >= 6) 0.68f else 1.0f
+
         val weights = rings.map { 0.85f + it.tier.visualScale * 0.30f }
         val totalWeight = weights.sum().coerceAtLeast(0.1f)
         var accWeight = 0f
@@ -509,13 +524,14 @@ object SerratedGearRenderer {
             if (idx !in shatteredSlots) {
                 val t = if (count == 1) 0.42f else (accWeight + wFrac * 0.5f) / totalWeight
                 val isFlaring = (idx == activeCastRingIndex && castProgress > 0.01f)
-                val yPos = baseCenter.y - (t * totalStackHeight)
+                val yPos = baseCenter.y - (t * effectiveHeight)
 
                 val slotFrac = if (count == 1) 0.5f else idx.toFloat() / (count - 1).toFloat()
+                // Subtle staggered halo flare for 6..9 rings (widest near base/outer, sleeker near torso)
                 val baseRx = minRadiusX + (maxRadiusX - minRadiusX) * slotFrac
-                val tierScale = 0.86f + (ring.tier.visualScale - 0.80f) * 0.62f
-                val rx = (baseRx * tierScale).coerceAtMost(maxRadiusX * 1.24f)
-                val ry = rx * tiltY
+                val tierScale = 0.86f + (ring.tier.visualScale - 0.80f) * (if (count >= 6) 0.42f else 0.62f)
+                val rx = (baseRx * tierScale).coerceAtMost(maxRadiusX * 1.18f)
+                val ry = rx * effectiveTilt
 
                 drawSerratedSpiritRing(
                     center = Offset(baseCenter.x, yPos),
@@ -527,8 +543,10 @@ object SerratedGearRenderer {
                     ringIndex = idx,
                     isCastFlaring = isFlaring,
                     castBoost = if (isFlaring) sin(castProgress * PI).toFloat() else 0f,
+                    alphaScale = if (isFlaring) 1.0f else passAlpha,
                     isDetailed = count <= 4,
-                    pass = pass
+                    pass = pass,
+                    strokeScale = if (isFlaring) 1.0f else densityStrokeScale
                 )
             }
             accWeight += wFrac
@@ -556,12 +574,25 @@ fun MiniSerratedGearBadge(
 
     Canvas(modifier = modifier.clipToBounds()) {
         val timeSec = frameTime.longValue / 1_000_000_000f
-        // Subtle tier visualScale scaling even inside mini badges (capped nicely within badge bounds)
+        val cx = size.width / 2f
+        val cy = size.height / 2f
         val scaleNorm = (0.76f + (tier.visualScale - 0.80f) * 0.40f).coerceIn(0.76f, 0.96f)
         val r = (size.minDimension * 0.42f * scaleNorm).coerceAtLeast(8f)
+
+        // Elemental core backdrop glow so different element skills are immediately distinguishable (Item 9)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(element.color.copy(alpha = 0.46f), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = r * 0.85f
+            ),
+            radius = r * 0.85f,
+            center = Offset(cx, cy)
+        )
+
         with(SerratedGearRenderer) {
             drawSerratedSpiritRing(
-                center = Offset(size.width / 2f, size.height / 2f),
+                center = Offset(cx, cy),
                 radiusX = r,
                 radiusY = r,
                 tier = tier,
@@ -571,6 +602,22 @@ fun MiniSerratedGearBadge(
                 isDetailed = false
             )
         }
+
+        // Crisp inner elemental gem emblem distinguishing Fire/Ice/Thunder/Grass/Metal/Poison/Light/Dark/Wind/Earth
+        val gemR = (r * 0.34f).coerceAtLeast(3.5f)
+        val gemPath = Path().apply {
+            moveTo(cx, cy - gemR)
+            lineTo(cx + gemR * 0.82f, cy)
+            lineTo(cx, cy + gemR)
+            lineTo(cx - gemR * 0.82f, cy)
+            close()
+        }
+        drawPath(path = gemPath, color = element.color.copy(alpha = 0.95f))
+        drawCircle(
+            color = element.glowColor,
+            radius = (gemR * 0.42f).coerceAtLeast(1.8f),
+            center = Offset(cx, cy)
+        )
     }
 }
 
@@ -674,11 +721,16 @@ fun SerratedGearShowcaseCanvas(
             }
         } else {
             val hasHero = heroElement != null && heroSpriteKey != null
-            val minRx = w * 0.20f
-            val maxRx = w * 0.28f
-            val totalH = h * (if (hasHero) (if (rings.size >= 5) 0.56f else 0.42f) else 0.54f)
-            val stackBase = Offset(cx, h * (if (hasHero) 0.84f else 0.78f))
-            val showcaseTilt = 0.20f
+            val minRx = w * (if (rings.size >= 6) 0.19f else 0.20f)
+            val maxRx = w * (if (rings.size >= 6) 0.30f else 0.28f)
+            val totalH = h * when {
+                !hasHero -> 0.54f
+                rings.size >= 6 -> 0.34f // Compact foot/lower-torso halo so 6..9 rings never bury hero or soul!
+                rings.size >= 4 -> 0.40f
+                else -> 0.36f
+            }
+            val stackBase = Offset(cx, h * (if (hasHero) 0.86f else 0.78f))
+            val showcaseTilt = if (rings.size >= 6) 0.16f else 0.20f
 
             if (hasHero) {
                 val heroPx = (h * 0.028f).coerceIn(1.9f * density, 4.2f * density)

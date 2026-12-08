@@ -284,6 +284,7 @@ fun HeroLiveStatusHud(
     shatteredSlots: Set<Int> = emptySet(),
     shatterBuffTurns: Int = 0,
     compact: Boolean = false,
+    showVitals: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val soul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
@@ -305,7 +306,7 @@ fun HeroLiveStatusHud(
             .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 7.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
     ) {
-        // Line 1: Soul Identity + Level + Difficulty Badge
+        // Line 1: Soul Identity + Level + Difficulty Badge (+ ATK & status flag when showVitals = false)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -326,7 +327,8 @@ fun HeroLiveStatusHud(
                 color = if (player.isLevelLocked) DangerRedBright else ParchmentWhite,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = PixelMonoFont
+                fontFamily = PixelMonoFont,
+                style = MaterialTheme.typography.labelSmall
             )
             Box(
                 modifier = Modifier
@@ -338,78 +340,119 @@ fun HeroLiveStatusHud(
                 Text(
                     text = player.difficulty.badge,
                     color = player.difficulty.accentColor,
-                    fontSize = 8.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = PixelMonoFont
                 )
             }
-        }
-
-        // Line 2: Real-Time Vital Telemetry (HP / Shield / MP / ATK / Active Combat or Debuff Flags)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            val hpText = if (player.shield > 0) {
-                "HP ${formatCombatNumber(player.hp)}/${formatCombatNumber(stats.maxHp)}(+${formatCombatNumber(player.shield)})"
-            } else {
-                "HP ${formatCombatNumber(player.hp)}/${formatCombatNumber(stats.maxHp)}"
-            }
-            Text(
-                text = hpText,
-                color = if (player.hp < stats.maxHp * 0.30f) DangerRedBright else HpGreen,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontFamily = PixelMonoFont,
-                style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
-                maxLines = 1
-            )
-            Text(
-                text = "魂 ${formatCombatNumber(player.mp)}/${formatCombatNumber(stats.maxMp)}",
-                color = MpAzure,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontFamily = PixelMonoFont,
-                style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
-                maxLines = 1
-            )
-            Text(
-                text = "攻${formatCombatNumber(stats.atk)} 防${formatCombatNumber(stats.def)} 暴${(stats.critChance * 100).toInt()}%",
-                color = ElemFire,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = PixelMonoFont,
-                style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
-                maxLines = 1
-            )
-            if (shatterBuffTurns > 0) {
+            if (!showVitals) {
                 Text(
-                    text = "炸环${shatterBuffTurns}T",
-                    color = RingCrimsonGlow,
-                    fontSize = 8.sp,
+                    text = "攻${formatCombatNumber(stats.atk)}",
+                    color = AtkHighlight,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    fontFamily = PixelMonoFont
+                    fontFamily = PixelMonoFont,
+                    style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
+                    maxLines = 1
                 )
-            } else if (player.backlashPenaltyPct > 0f) {
-                Text(
-                    text = "反噬-${(player.backlashPenaltyPct * 100).toInt()}%",
-                    color = DangerRedBright,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = PixelMonoFont
-                )
-            } else if (player.isLevelLocked) {
-                Text(
-                    text = "待猎环",
-                    color = DungeonGoldBright,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = PixelMonoFont
-                )
+                if (shatterBuffTurns > 0) {
+                    Text(
+                        text = "炸环${shatterBuffTurns}T",
+                        color = RingCrimsonGlow,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = PixelMonoFont,
+                        maxLines = 1
+                    )
+                } else if (player.backlashPenaltyPct > 0f) {
+                    Text(
+                        text = "反噬-${(player.backlashPenaltyPct * 100).toInt()}%",
+                        color = DangerRedBright,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = PixelMonoFont,
+                        maxLines = 1
+                    )
+                } else if (player.isLevelLocked) {
+                    Text(
+                        text = "待猎环",
+                        color = DungeonGoldBright,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = PixelMonoFont,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
-        // Line 3: Live Spirit Ring Configuration Strip (synced 1:1 with active combat rings!)
+        // Line 2 (only shown on screens without dedicated HP/MP bars below)
+        if (showVitals) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val hpText = if (player.shield > 0) {
+                    "HP ${formatCombatNumber(player.hp)}/${formatCombatNumber(stats.maxHp)}(+${formatCombatNumber(player.shield)})"
+                } else {
+                    "HP ${formatCombatNumber(player.hp)}/${formatCombatNumber(stats.maxHp)}"
+                }
+                Text(
+                    text = hpText,
+                    color = if (player.hp < stats.maxHp * 0.30f) DangerRedBright else HpGreen,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = PixelMonoFont,
+                    style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
+                    maxLines = 1
+                )
+                Text(
+                    text = "魂 ${formatCombatNumber(player.mp)}/${formatCombatNumber(stats.maxMp)}",
+                    color = MpAzure,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = PixelMonoFont,
+                    style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
+                    maxLines = 1
+                )
+                Text(
+                    text = "攻${formatCombatNumber(stats.atk)} 防${formatCombatNumber(stats.def)} 暴${(stats.critChance * 100).toInt()}%",
+                    color = ElemFire,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = PixelMonoFont,
+                    style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
+                    maxLines = 1
+                )
+                if (shatterBuffTurns > 0) {
+                    Text(
+                        text = "炸环${shatterBuffTurns}T",
+                        color = RingCrimsonGlow,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = PixelMonoFont
+                    )
+                } else if (player.backlashPenaltyPct > 0f) {
+                    Text(
+                        text = "反噬-${(player.backlashPenaltyPct * 100).toInt()}%",
+                        color = DangerRedBright,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = PixelMonoFont
+                    )
+                } else if (player.isLevelLocked) {
+                    Text(
+                        text = "待猎环",
+                        color = DungeonGoldBright,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = PixelMonoFont
+                    )
+                }
+            }
+        }
+
+        // Live Spirit Ring Configuration Strip (all 9 rings displayed completely in one crisp row!)
         LiveRingConfigStrip(
             rings = player.activeRings,
             shatteredSlots = shatteredSlots,
@@ -420,7 +463,7 @@ fun HeroLiveStatusHud(
 
 /**
  * Compact live Spirit Ring configuration badge strip showing every equipped ring's
- * tier color (白/黄/紫/黑/红/金) and live shattered status during combat.
+ * tier color (白/黄/紫/黑/红/金) and live shattered status during combat without right-edge clipping.
  */
 @Composable
 fun LiveRingConfigStrip(
@@ -429,23 +472,35 @@ fun LiveRingConfigStrip(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val dense = rings.size >= 8
+    val pipSize = when {
+        compact && dense -> 15.dp
+        compact -> 16.dp
+        dense -> 16.dp
+        else -> 18.dp
+    }
+    val gap = if (dense) 2.5.dp else if (compact) 3.dp else 4.dp
+
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
+        horizontalArrangement = Arrangement.spacedBy(gap)
     ) {
         Text(
             text = "环阵(${rings.size}/9)",
             color = ParchmentMuted,
-            fontSize = 8.sp,
+            fontSize = 9.sp,
             fontFamily = PixelMonoFont,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelSmall,
+            softWrap = false,
+            maxLines = 1
         )
         if (rings.isEmpty()) {
             Text(
                 text = "未凝环",
                 color = ParchmentMuted,
-                fontSize = 8.sp,
+                fontSize = 9.sp,
                 fontFamily = PixelMonoFont
             )
         } else {
@@ -454,34 +509,35 @@ fun LiveRingConfigStrip(
                 val tier = ring.tier
                 val borderCol = when {
                     isShattered -> Color(0xFF6E3342)
-                    tier == RingTier.TEN_THOUSAND_YEAR -> tier.edgeColor
+                    tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFFFFB020)
                     else -> tier.primaryColor
                 }
                 val fillCol = when {
                     isShattered -> Color(0xFF1F1118)
-                    tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFF0A0912)
+                    tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFF151228)
                     else -> tier.primaryColor.copy(alpha = 0.28f)
                 }
                 val textCol = when {
                     isShattered -> DangerRed.copy(alpha = 0.7f)
-                    tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFFE2E8F8)
+                    tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFFFFD67A)
                     else -> tier.glowColor
                 }
-                val pipSize = if (compact) 16.dp else 18.dp
                 Box(
                     modifier = Modifier
                         .size(pipSize)
                         .clip(CircleShape)
                         .background(fillCol)
-                        .border(if (tier.isDoubleGear && !isShattered) 1.5.dp else 1.2.dp, borderCol, CircleShape),
+                        .border(if (tier.isDoubleGear && !isShattered) 1.4.dp else 1.1.dp, borderCol, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (isShattered) "×" else tier.shortName,
                         color = textCol,
-                        fontSize = if (compact) 8.sp else 9.sp,
+                        fontSize = if (dense) 8.sp else 9.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        fontFamily = PixelMonoFont
+                        fontFamily = PixelMonoFont,
+                        softWrap = false,
+                        maxLines = 1
                     )
                 }
             }
@@ -635,14 +691,17 @@ fun StatMetricChip(
             text = label,
             color = ParchmentSecondary,
             fontSize = 10.sp,
-            fontFamily = PixelMonoFont
+            fontFamily = PixelMonoFont,
+            softWrap = false
         )
+        Spacer(Modifier.width(6.dp))
         Text(
             text = value,
             color = valueColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = PixelMonoFont
+            fontFamily = PixelMonoFont,
+            style = MaterialTheme.typography.labelLarge
         )
     }
 }
@@ -697,11 +756,8 @@ fun RingTierTag(
     }
 }
 
-fun formatYears(years: Int): String = when {
-    years >= 1_000_000 -> "${years / 10_000}万年"
-    years >= 10_000 -> String.format("%.1f万年", years / 10_000f)
-    else -> "${years}年"
-}
+fun formatYears(years: Int): String =
+    com.example.engine.CraftsmanAndGearEngine.formatYearsChinese(years)
 
 @Composable
 fun SaveCodeDialog(
