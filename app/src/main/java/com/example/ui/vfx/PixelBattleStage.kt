@@ -178,15 +178,15 @@ fun PixelBattleStage(
                 1f - (engine.castRingTimer / engine.castRingDuration)
             } else 0f
             val ringCount = player.activeRings.size
-            val ringBaseY = heroFootY - heroPx * 0.8f
+            val ringBaseY = heroFootY - heroPx * 0.6f
             val ringSpanH = when {
-                ringCount <= 2 -> heroPx * 8.5f
-                ringCount <= 5 -> heroPx * 15.8f
-                else -> heroPx * 20.8f
+                ringCount <= 2 -> heroPx * 7.8f
+                ringCount <= 5 -> heroPx * 12.6f
+                else -> heroPx * 14.2f
             }
-            val minRingRx = w * 0.118f
-            val maxRingRx = w * (if (ringCount >= 4) 0.158f else 0.142f)
-            val heroRingTilt = 0.19f
+            val minRingRx = w * 0.114f
+            val maxRingRx = w * (if (ringCount >= 6) 0.166f else if (ringCount >= 4) 0.154f else 0.140f)
+            val heroRingTilt = if (ringCount >= 6) 0.15f else 0.19f
 
             val enemyTier = RingTier.fromYears(enemy.ringYears)
             val enemyRx = w * (if (enemy.template.isBoss) 0.148f else 0.126f) * enemyTier.visualScale.coerceAtMost(1.22f)

@@ -64,6 +64,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             isMuted = state.isMuted,
             isBgmEnabled = state.isBgmEnabled,
             updateState = state.updateState,
+            notice = state.lastBannerNotice,
             onToggleMute = viewModel::toggleMute,
             onToggleBgm = viewModel::toggleBgm,
             onOpenAudioSettings = { showAudioDialog = true },
@@ -72,6 +73,7 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onContinue = viewModel::continueSavedRun,
             onNewAwakening = { viewModel.goToScreen(GameScreen.AWAKENING) },
             onOpenReincarnation = { viewModel.goToScreen(GameScreen.REINCARNATION) },
+            onQuickSave = viewModel::quickSave,
             onOpenSaveDialog = { showSaveDialog = true }
         )
 
@@ -97,10 +99,14 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             onEnterGodTrials = { viewModel.goToScreen(GameScreen.GOD_TRIAL_SELECT) },
             onToggleTwinSoul = viewModel::toggleTwinMartialSoul,
             onNurtureRing = viewModel::nurtureRingWithHeritage,
+            onEnhanceBone = viewModel::enhanceSpiritBone,
+            onEnhanceSoulGuide = viewModel::enhanceSoulGuide,
+            onForgeSoulGuide = viewModel::forgeSoulGuide,
             onToggleMute = viewModel::toggleMute,
             onToggleBgm = viewModel::toggleBgm,
             onOpenAudioSettings = { showAudioDialog = true },
             onPreviewRingSound = viewModel::playRingPreviewSound,
+            onQuickSave = viewModel::quickSave,
             onOpenSaveDialog = { showSaveDialog = true },
             onReturnTitle = { viewModel.goToScreen(GameScreen.TITLE) }
         )

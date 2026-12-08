@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.GameData
 import com.example.model.*
+import com.example.ui.components.formatYears
 import com.example.ui.theme.*
 import kotlin.math.PI
 import kotlin.math.cos
@@ -910,7 +911,12 @@ object PixelSoulAndBoneArt {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         ExternalBonePixelIcon(bone = externalBone, modifier = Modifier.size(48.dp))
                         Spacer(Modifier.height(2.dp))
-                        Text("外附:${externalBone.years}年", color = RingPurpleGlow, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "外附:${formatYears(externalBone.years)}",
+                            color = RingPurpleGlow,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -945,10 +951,18 @@ object PixelSoulAndBoneArt {
         selected: Boolean,
         onClick: () -> Unit
     ) {
+        val tier = bone?.let { RingTier.fromYears(it.years) }
         val borderColor = when {
             selected -> DungeonGold
-            bone != null -> RingTier.fromYears(bone.years).primaryColor
+            tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFFFFB020)
+            tier != null -> tier.primaryColor
             else -> DungeonBorderDim.copy(alpha = 0.6f)
+        }
+        val labelColor = when {
+            selected -> DungeonGoldBright
+            tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFFFFB020)
+            tier != null -> tier.glowColor
+            else -> ParchmentMuted
         }
         Column(
             modifier = Modifier
@@ -967,8 +981,15 @@ object PixelSoulAndBoneArt {
                         .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(6.dp))
                 )
                 Spacer(Modifier.height(2.dp))
-                val yrLabel = if (bone.years >= 1000) "${bone.years / 1000}k" else "${bone.years}年"
-                Text("${slot.displayName}·$yrLabel", color = borderColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                val yrLabel = formatYears(bone.years)
+                val enhSuffix = if (bone.enhanceLevel > 0) " +${bone.enhanceLevel}" else ""
+                Text(
+                    text = "${slot.displayName}·$yrLabel$enhSuffix",
+                    color = labelColor,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
             } else {
                 Box(
                     modifier = Modifier

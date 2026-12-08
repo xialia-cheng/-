@@ -801,14 +801,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val derived = CombatEngine.computeDerivedStats(state.player, state.talents)
         val angelPct = if (soul.id == "six_winged_angel") 0.12f else 0f
         val openingPct = angelPct + derived.openingShieldPct
-        val startingShield = (derived.maxHp * openingPct).roundToInt()
+        val startingShield = (derived.maxHp * openingPct * (1f + derived.shieldBoostPct)).roundToInt()
         val combatPlayer = state.player.copy(shield = startingShield)
 
         val updatedNodes = if (node != null) markCleared(state.dungeonNodes, node.id) else state.dungeonNodes
+        val enemyYrStr = CraftsmanAndGearEngine.formatYearsChinese(enemy.ringYears)
         val openingLine = if (enemy.template.introQuote.isNotBlank()) {
-            "${enemy.template.introQuote}（${enemy.template.name} · ${enemy.ringYears}年）"
+            "${enemy.template.introQuote}（${enemy.template.name} · $enemyYrStr）"
         } else {
-            "遭遇【${enemy.template.name}】(${enemy.ringYears}年 · ${enemy.template.element.displayName})！"
+            "遭遇【${enemy.template.name}】($enemyYrStr · ${enemy.template.element.displayName})！"
         }
         val logs = buildList {
             add(openingLine)
@@ -1179,7 +1180,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 emitPopup("+$heal HP", isOnEnemy = false, colorHex = 0xFF47D967)
             }
             SkillEffectType.SHIELD_SLAM -> {
-                val addShield = (stats.maxHp * skill.shieldPct).roundToInt()
+                val addShield = (stats.maxHp * skill.shieldPct * (1f + stats.shieldBoostPct)).roundToInt()
                 newShield = (newShield + addShield).coerceAtMost(shieldCap)
                 if (SynergyId.MAGMA_CRUSH in stats.activeSynergies) {
                     val magma = (addShield * 0.80f).roundToInt()
@@ -1250,7 +1251,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             SkillEffectType.HOLY_PURIFY_STRIKE -> {
-                val addShield = (stats.maxHp * skill.shieldPct).roundToInt()
+                val addShield = (stats.maxHp * skill.shieldPct * (1f + stats.shieldBoostPct)).roundToInt()
                 val heal = (stats.maxHp * skill.healPct).roundToInt()
                 newShield = (newShield + addShield).coerceAtMost(shieldCap)
                 newHp = (newHp + heal).coerceAtMost(stats.maxHp)
@@ -1304,14 +1305,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         // Apply optional secondary shield/heal attached to diverse catalog skills
         if (skill.effectType != SkillEffectType.SHIELD_SLAM && skill.effectType != SkillEffectType.HOLY_PURIFY_STRIKE && skill.shieldPct > 0f) {
-            newShield = (newShield + (stats.maxHp * skill.shieldPct).roundToInt()).coerceAtMost(shieldCap)
+            newShield = (newShield + (stats.maxHp * skill.shieldPct * (1f + stats.shieldBoostPct)).roundToInt()).coerceAtMost(shieldCap)
         }
         if (skill.effectType != SkillEffectType.DRAIN_VAMP && skill.effectType != SkillEffectType.HOLY_PURIFY_STRIKE && skill.healPct > 0f) {
             newHp = (newHp + (stats.maxHp * skill.healPct).roundToInt()).coerceAtMost(stats.maxHp)
         }
 
         if (skill.element == ElementType.GRASS && SynergyId.ROOT_GUARD in stats.activeSynergies) {
-            val rootShield = (stats.maxHp * 0.08f).roundToInt()
+            val rootShield = (stats.maxHp * 0.08f * (1f + stats.shieldBoostPct)).roundToInt()
             newShield = (newShield + rootShield).coerceAtMost(shieldCap)
             extraLog += " [根深蒂固+${rootShield}盾]"
         }
@@ -1774,7 +1775,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     isSpecial = isSpecial,
                     playerDef = stats.def,
                     enemyCursed = st.curseTurns > 0,
-                    isEnraged = enemy.isEnraged
+                    isEnraged = enemy.isEnraged,
+                    enemyLevel = enemy.level,
+                    enemyRingYears = enemy.ringYears,
+                    isBoss = enemy.template.isBoss
                 )
                 if (soul.id == "titan_ape") {
                     rawDmg = (rawDmg * 0.88f).roundToInt().coerceAtLeast(1)
@@ -1817,8 +1821,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     player = player.copy(hp = newHp, shield = newShield)
                     emitPopup("-$rawDmg", isOnEnemy = false, colorHex = 0xFFFF3855)
-                    val moveName = if (isSpecial) "毁灭杀招【${enemy.template.specialSkillName}】" else "凶悍猛扑"
-                    appendLog("${enemy.template.name} 爆发 $moveName，重创你 $rawDmg 点生命！")
+                    val moveName = if (isSpecial) "【${enemy.template.specialSkillName}】" else "猛扑"
+                    val dmgRatio = rawDmg.toFloat() / stats.maxHp.coerceAtLeast(1).toFloat()
+                    val logMsg = when {
+                        dmgRatio < 0.02f -> "${enemy.template.name} 以 $moveName 试探轻擦，仅对你造成 $rawDmg 点伤害。"
+                        dmgRatio <= 0.15f -> "${enemy.template.name} 发动 $moveName 击中你，造成 $rawDmg 点伤害！"
+                        dmgRatio <= 0.20f -> "${enemy.template.name} 倾力挥出 $moveName 猛击你，造成 $rawDmg 点伤害！"
+                        else -> "${enemy.template.name} 爆发 $moveName，重创你 $rawDmg 点生命！"
+                    }
+                    appendLog(logMsg)
                 }
                 enemy = enemy.copy(isChargingSpecial = false)
             }
@@ -1849,8 +1860,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // End-of-turn natural MP regen (1.5% maxMp) + Blue Silver Grass passive (+3.5% HP, +2.5% MP)
-        val baseMpRegen = CombatEngine.naturalTurnMpRegen(stats.maxMp)
+        // End-of-turn natural MP regen (1.5% maxMp + Soul Guide flat MP regen) + Blue Silver Grass passive
+        val baseMpRegen = CombatEngine.naturalTurnMpRegen(stats.maxMp, stats.turnMpRegenBonus)
         val grassHpRegen = if (soul.id == "blue_silver_grass") (stats.maxHp * 0.035f).roundToInt() else 0
         val grassMpRegen = if (soul.id == "blue_silver_grass") (stats.maxMp * 0.025f).roundToInt() else 0
         val nextHp = (player.hp + grassHpRegen).coerceAtMost(stats.maxHp)
@@ -1887,10 +1898,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val yearsBonusMult = 1f + talents.fortuneHunterLv * 0.06f
         val bonusGold = state.pendingCombatBonusGold
 
+        // Calibrated gold economy matching Craftsman forging & +1..+15 enhancement curves
+        val stageIdx = p.currentStageIndex
         val baseGoldGain = when {
-            enemy.template.isBoss -> 170 + p.currentStageIndex * 65
-            enemy.template.isElite -> 95 + p.currentStageIndex * 38
-            else -> 52 + p.currentStageIndex * 22
+            state.isGodTrialCombat -> 680 + p.godTrialStage * 115
+            enemy.template.isBoss -> 230 + stageIdx * 145
+            enemy.template.isElite -> 125 + stageIdx * 82
+            else -> 68 + stageIdx * 46
         }
         val goldGain = (baseGoldGain * p.difficulty.goldMult).roundToInt()
         val totalGoldAwarded = goldGain + bonusGold
@@ -1999,11 +2013,36 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 yearsBonusMult = yearsBonusMult
             )
             val existing = p.bones[boneDrop.slot]
-            if (existing == null || boneDrop.years > existing.years) {
+            if (existing == null || CraftsmanAndGearEngine.bonePowerScore(boneDrop) > CraftsmanAndGearEngine.bonePowerScore(existing)) {
                 p = p.copy(bones = p.bones + (boneDrop.slot to boneDrop))
             } else {
                 p = p.copy(heritageYears = p.heritageYears + (boneDrop.years * 0.07f * fortuneMult).roundToInt())
                 boneDrop = null
+            }
+        }
+
+        // Soul Guide (魂导器) loot drop from Bosses, Elites, and occasional Normal beasts
+        var guideDropNote = ""
+        val guideDropChance = when {
+            enemy.template.isBoss -> 0.85f
+            enemy.template.isElite -> (0.42f + talents.fortuneHunterLv * 0.04f).coerceAtMost(0.75f)
+            else -> 0.14f
+        }
+        if (Random.nextFloat() < guideDropChance) {
+            val missingSlots = SoulGuideSlot.entries.filter { it !in p.soulGuides }
+            val preferredSlot = if (missingSlots.isNotEmpty() && Random.nextFloat() < 0.72f) missingSlots.random() else null
+            val droppedGuide = CraftsmanAndGearEngine.generateSoulGuide(
+                stageIndex = p.currentStageIndex,
+                slotOverride = preferredSlot
+            )
+            val existingGuide = p.soulGuides[droppedGuide.slot]
+            if (existingGuide == null || CraftsmanAndGearEngine.soulGuidePowerScore(droppedGuide) > CraftsmanAndGearEngine.soulGuidePowerScore(existingGuide)) {
+                p = p.copy(soulGuides = p.soulGuides + (droppedGuide.slot to droppedGuide))
+                guideDropNote = " 缴获【${droppedGuide.quality.displayName}·${droppedGuide.name}】并自动穿戴！"
+            } else {
+                val salvageGold = (45 + droppedGuide.grade * 24)
+                p = p.copy(gold = p.gold + salvageGold)
+                guideDropNote = " 拆解多余魂导器【${droppedGuide.name}】得 +$salvageGold 金魂币！"
             }
         }
 
@@ -2015,7 +2054,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val heritageGain = (enemy.ringYears * 0.08f * fortuneMult).roundToInt().coerceAtLeast(20)
             totalExp += bonusExp
             p = applyExpWithLevelLock(p.copy(heritageYears = p.heritageYears + heritageGain), bonusExp, talents)
-            extraRefineNote = " 魂环精魄已炼化为 +$bonusExp 修炼经验与 +${heritageGain}年魂环底蕴！"
+            extraRefineNote = " 魂环精魄已炼化为 +$bonusExp 修炼经验与 +${CraftsmanAndGearEngine.formatYearsChinese(heritageGain)}魂环底蕴！"
         }
 
         var nextNodes = state.dungeonNodes
@@ -2024,6 +2063,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             (if (bonusGold > 0) "（含悬赏+$bonusGold）" else "") +
             "、+$totalExp 经验" +
             (if (boneDrop != null) "，并熔炼【${boneDrop.name}】！" else "。") +
+            guideDropNote +
             extraRefineNote
 
         if (enemy.template.isBoss) {
@@ -2184,7 +2224,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             storage.saveAll(p, state.talents)
 
             val realmNote = if (wasLevelLocked && !p.isLevelLocked) " 破境晋升【${p.realmTitle} Lv.${p.level}】！" else ""
-            val msg = "第${slotIdx + 1}魂环炼化成功！【${newRing.tier.displayName} · ${newRing.years}年】魂技【${newRing.skill.name}】觉醒，魂力上限+$breakthroughMpBonus！$realmNote"
+            val msg = "第${slotIdx + 1}魂环炼化成功！【${newRing.tier.displayName} · ${CraftsmanAndGearEngine.formatYearsChinese(newRing.years)}】魂技【${newRing.skill.name}】觉醒，魂力上限+$breakthroughMpBonus！$realmNote"
             val maxStage = GameData.dungeonStages.lastIndex
             _uiState.update {
                 it.copy(
@@ -2228,7 +2268,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 player = p,
                 pendingRingDrop = null,
-                lastBannerNotice = "审时度势放弃吸收，炼化残余魂息获得 +$heritageGain 年底蕴（可在魂环殿温养魂环）。",
+                lastBannerNotice = "审时度势放弃吸收，炼化残余魂息获得 +${CraftsmanAndGearEngine.formatYearsChinese(heritageGain)}底蕴（可在魂环殿温养魂环）。",
                 screen = GameScreen.DUNGEON_HUB
             )
         }
@@ -2244,7 +2284,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val cost = (target.years * 0.25f).roundToInt().coerceIn(200, 15_000)
         if (p0.heritageYears < cost) {
             audio.playFail()
-            _uiState.update { it.copy(lastBannerNotice = "魂环底蕴不足！温养第${ringIndex + 1}环需 $cost 年底蕴（当前 ${p0.heritageYears} 年）。") }
+            _uiState.update { it.copy(lastBannerNotice = "魂环底蕴不足！温养第${ringIndex + 1}环需 ${CraftsmanAndGearEngine.formatYearsChinese(cost)}底蕴（当前 ${CraftsmanAndGearEngine.formatYearsChinese(p0.heritageYears)}）。") }
             return
         }
         val gain = (cost * 0.55f).roundToInt().coerceIn(80, 4_500)
@@ -2267,9 +2307,148 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 player = updated,
-                lastBannerNotice = "消耗 $cost 年底蕴温养第${ringIndex + 1}环，年限提升至 ${newYears} 年（${RingTier.fromYears(newYears).displayName}）！$bonusNote"
+                lastBannerNotice = "消耗 ${CraftsmanAndGearEngine.formatYearsChinese(cost)}底蕴温养第${ringIndex + 1}环，年限提升至 ${CraftsmanAndGearEngine.formatYearsChinese(newYears)}（${RingTier.fromYears(newYears).displayName}）！$bonusNote"
             )
         }
+    }
+
+    /** Craftsman: Enhance an equipped Spirit Bone (+0 -> +15) using Gold with Blessing pity (no destruction/downgrade). */
+    fun enhanceSpiritBone(slot: BoneSlot) {
+        val state = _uiState.value
+        val p0 = state.player
+        val bone = p0.bones[slot] ?: return
+        if (bone.enhanceLevel >= CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "【${bone.name}】已强化至满级 +${CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL}！") }
+            return
+        }
+        val cost = CraftsmanAndGearEngine.boneEnhanceCost(bone)
+        if (p0.gold < cost) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "金魂币不足！强化【${bone.name}】需要 $cost 金魂币（当前 ${p0.gold}）。") }
+            return
+        }
+        val outcome = CraftsmanAndGearEngine.attemptEnhance(bone.enhanceLevel, bone.blessing, cost)
+        val updatedBone = bone.copy(enhanceLevel = outcome.newLevel, blessing = outcome.newBlessing)
+        val oldDerived = CombatEngine.computeDerivedStats(p0, state.talents)
+        val rawPlayer = p0.copy(
+            gold = p0.gold - cost,
+            bones = p0.bones + (slot to updatedBone)
+        )
+        val newDerived = CombatEngine.computeDerivedStats(rawPlayer, state.talents)
+        val hpGain = (newDerived.maxHp - oldDerived.maxHp).coerceAtLeast(0)
+        val nextPlayer = rawPlayer.copy(hp = (rawPlayer.hp + hpGain).coerceAtMost(newDerived.maxHp))
+        if (outcome.succeeded) {
+            audio.playRingForge()
+        } else {
+            audio.playFail()
+        }
+        storage.saveAll(nextPlayer, state.talents)
+        val notice = if (outcome.succeeded) {
+            val pityTag = if (outcome.guaranteedByPity) "（祝福保底触发！）" else ""
+            "✦ 锻造成功$pityTag【${updatedBone.name}】强化至 +${updatedBone.enhanceLevel}（消耗 $cost 金魂币）！"
+        } else {
+            "锻造未成，魂骨无损未降级！【${updatedBone.name}】工匠祝福值提升至 ${updatedBone.blessing}%（满100%必成）。"
+        }
+        _uiState.update { it.copy(player = nextPlayer, lastBannerNotice = notice) }
+    }
+
+    /** Craftsman: Enhance an equipped Soul Guide (+0 -> +15) using Gold with Blessing pity (no destruction/downgrade). */
+    fun enhanceSoulGuide(slot: SoulGuideSlot) {
+        val state = _uiState.value
+        val p0 = state.player
+        val guide = p0.soulGuides[slot] ?: return
+        if (guide.enhanceLevel >= CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "【${guide.name}】已强化至满级 +${CraftsmanAndGearEngine.MAX_ENHANCE_LEVEL}！") }
+            return
+        }
+        val cost = CraftsmanAndGearEngine.soulGuideEnhanceCost(guide)
+        if (p0.gold < cost) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "金魂币不足！强化【${guide.name}】需要 $cost 金魂币（当前 ${p0.gold}）。") }
+            return
+        }
+        val outcome = CraftsmanAndGearEngine.attemptEnhance(guide.enhanceLevel, guide.blessing, cost)
+        val updatedGuide = guide.copy(enhanceLevel = outcome.newLevel, blessing = outcome.newBlessing)
+        val oldDerived = CombatEngine.computeDerivedStats(p0, state.talents)
+        val rawPlayer = p0.copy(
+            gold = p0.gold - cost,
+            soulGuides = p0.soulGuides + (slot to updatedGuide)
+        )
+        val newDerived = CombatEngine.computeDerivedStats(rawPlayer, state.talents)
+        val hpGain = (newDerived.maxHp - oldDerived.maxHp).coerceAtLeast(0)
+        val nextPlayer = rawPlayer.copy(hp = (rawPlayer.hp + hpGain).coerceAtMost(newDerived.maxHp))
+        if (outcome.succeeded) {
+            audio.playRingForge()
+        } else {
+            audio.playFail()
+        }
+        storage.saveAll(nextPlayer, state.talents)
+        val notice = if (outcome.succeeded) {
+            val pityTag = if (outcome.guaranteedByPity) "（祝福保底触发！）" else ""
+            "✦ 淬炼成功$pityTag【${updatedGuide.name}】强化至 +${updatedGuide.enhanceLevel}（消耗 $cost 金魂币）！"
+        } else {
+            "淬炼未成，魂导器无损未降级！【${updatedGuide.name}】工匠祝福值提升至 ${updatedGuide.blessing}%（满100%必成）。"
+        }
+        _uiState.update { it.copy(player = nextPlayer, lastBannerNotice = notice) }
+    }
+
+    /** Craftsman: Forge a new Soul Guide with public probabilities and Epic (5) / Legendary (10) pity guarantees. */
+    fun forgeSoulGuide(slotOverride: SoulGuideSlot? = null) {
+        val state = _uiState.value
+        val p0 = state.player
+        val cost = CraftsmanAndGearEngine.forgeGoldCost(p0.currentStageIndex)
+        if (p0.gold < cost) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "金魂币不足！锻造魂导器需要 $cost 金魂币（当前 ${p0.gold}）。") }
+            return
+        }
+        val (quality, nextPities) = CraftsmanAndGearEngine.rollForgeQuality(p0.craftForgePity, p0.craftLegendaryPity)
+        val forged = CraftsmanAndGearEngine.generateSoulGuide(
+            stageIndex = p0.currentStageIndex,
+            slotOverride = slotOverride,
+            qualityOverride = quality
+        )
+        val existing = p0.soulGuides[forged.slot]
+        val equippedNew = existing == null || CraftsmanAndGearEngine.soulGuidePowerScore(forged) >= CraftsmanAndGearEngine.soulGuidePowerScore(existing)
+        val refundGold = if (equippedNew) 0 else (cost * 0.45f).roundToInt()
+        val oldDerived = CombatEngine.computeDerivedStats(p0, state.talents)
+        val rawPlayer = p0.copy(
+            gold = p0.gold - cost + refundGold,
+            soulGuides = if (equippedNew) p0.soulGuides + (forged.slot to forged) else p0.soulGuides,
+            craftForgePity = nextPities.first,
+            craftLegendaryPity = nextPities.second
+        )
+        val newDerived = CombatEngine.computeDerivedStats(rawPlayer, state.talents)
+        val hpGain = (newDerived.maxHp - oldDerived.maxHp).coerceAtLeast(0)
+        val nextPlayer = rawPlayer.copy(hp = (rawPlayer.hp + hpGain).coerceAtMost(newDerived.maxHp))
+        if (quality == SoulGuideQuality.LEGENDARY || quality == SoulGuideQuality.EPIC) {
+            audio.playLevelUp()
+        } else {
+            audio.playRingForge()
+        }
+        storage.saveAll(nextPlayer, state.talents)
+        val notice = if (equippedNew) {
+            "✦ 打造出【${forged.quality.displayName}·${forged.name}】(${forged.slot.displayName})，已自动穿戴！"
+        } else {
+            "打造出【${forged.quality.displayName}·${forged.name}】，因战力低于当前装备已拆解返还 +$refundGold 金魂币。"
+        }
+        _uiState.update { it.copy(player = nextPlayer, lastBannerNotice = notice) }
+    }
+
+    /** Instant local quick-save with explicit confirmation feedback (distinct from JSON save code dialog). */
+    fun quickSave() {
+        val s = _uiState.value
+        val playerToSave = if (s.hasSavedRun || s.screen != GameScreen.TITLE) s.player else null
+        storage.saveAll(playerToSave, s.talents)
+        audio.playCoinBuy()
+        val msg = if (playerToSave != null) {
+            "✓ 快速存档成功！已保存【Lv.${playerToSave.level} ${playerToSave.realmTitle} · ${playerToSave.gold}金】至本地。"
+        } else {
+            "✓ 快速存档成功！已保存当前轮回神格天赋至本地。"
+        }
+        _uiState.update { it.copy(hasSavedRun = playerToSave != null || it.hasSavedRun, lastBannerNotice = msg) }
     }
 
     fun chooseEventOption(optionId: String) {
@@ -2296,13 +2475,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         fun equipBoneIfStronger(bone: SpiritBone): String {
             val existing = p.bones[bone.slot]
-            return if (existing == null || bone.years > existing.years) {
+            return if (existing == null || CraftsmanAndGearEngine.bonePowerScore(bone) > CraftsmanAndGearEngine.bonePowerScore(existing)) {
                 p = p.copy(bones = p.bones + (bone.slot to bone))
-                "成功融合【${bone.name}】(${bone.years}年)"
+                "成功融合【${bone.name}】(${CraftsmanAndGearEngine.formatYearsChinese(bone.years)})"
             } else {
                 val hGain = (bone.years * 0.08f).roundToInt().coerceAtLeast(80)
                 p = p.copy(heritageYears = p.heritageYears + hGain)
-                "已有更强同部位魂骨，已将其炼化为 +${hGain} 年底蕴"
+                "已有更强同部位魂骨，已将其炼化为 +${CraftsmanAndGearEngine.formatYearsChinese(hGain)}底蕴"
             }
         }
 

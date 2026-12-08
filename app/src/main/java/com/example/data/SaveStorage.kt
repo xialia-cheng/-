@@ -230,6 +230,8 @@ class SaveStorage(context: Context) {
         put("critBonus", b.critBonus.toDouble())
         put("dodgeBonus", b.dodgeBonus.toDouble())
         put("skillDmgBonus", b.skillDmgBonus.toDouble())
+        put("enhanceLevel", b.enhanceLevel)
+        put("blessing", b.blessing)
     }
 
     private fun decodeBone(j: JSONObject): SpiritBone = SpiritBone(
@@ -244,7 +246,47 @@ class SaveStorage(context: Context) {
         spdBonus = j.optInt("spdBonus", 0).coerceAtLeast(0),
         critBonus = j.optFiniteFloat("critBonus", 0f).coerceIn(0f, 0.5f),
         dodgeBonus = j.optFiniteFloat("dodgeBonus", 0f).coerceIn(0f, 0.5f),
-        skillDmgBonus = j.optFiniteFloat("skillDmgBonus", 0f).coerceIn(0f, 1.5f)
+        skillDmgBonus = j.optFiniteFloat("skillDmgBonus", 0f).coerceIn(0f, 1.5f),
+        enhanceLevel = j.optInt("enhanceLevel", 0).coerceIn(0, 15),
+        blessing = j.optInt("blessing", 0).coerceIn(0, 100)
+    )
+
+    private fun encodeSoulGuide(g: SoulGuide): JSONObject = JSONObject().apply {
+        put("id", g.id)
+        put("name", g.name)
+        put("slot", g.slot.name)
+        put("grade", g.grade)
+        put("quality", g.quality.name)
+        put("atkBonus", g.atkBonus)
+        put("defBonus", g.defBonus)
+        put("hpBonus", g.hpBonus)
+        put("spdBonus", g.spdBonus)
+        put("armorPenPct", g.armorPenPct.toDouble())
+        put("shieldBoostPct", g.shieldBoostPct.toDouble())
+        put("mpRegenPerTurn", g.mpRegenPerTurn)
+        put("critBonus", g.critBonus.toDouble())
+        put("skillDmgBonus", g.skillDmgBonus.toDouble())
+        put("enhanceLevel", g.enhanceLevel)
+        put("blessing", g.blessing)
+    }
+
+    private fun decodeSoulGuide(j: JSONObject): SoulGuide = SoulGuide(
+        id = j.optString("id", "sg"),
+        name = j.optString("name", "魂导器"),
+        slot = runCatching { SoulGuideSlot.valueOf(j.optString("slot", "ATTACK")) }.getOrDefault(SoulGuideSlot.ATTACK),
+        grade = j.optInt("grade", 1).coerceIn(1, 9),
+        quality = runCatching { SoulGuideQuality.valueOf(j.optString("quality", "COMMON")) }.getOrDefault(SoulGuideQuality.COMMON),
+        atkBonus = j.optInt("atkBonus", 0).coerceAtLeast(0),
+        defBonus = j.optInt("defBonus", 0).coerceAtLeast(0),
+        hpBonus = j.optInt("hpBonus", 0).coerceAtLeast(0),
+        spdBonus = j.optInt("spdBonus", 0).coerceAtLeast(0),
+        armorPenPct = j.optFiniteFloat("armorPenPct", 0f).coerceIn(0f, 0.40f),
+        shieldBoostPct = j.optFiniteFloat("shieldBoostPct", 0f).coerceIn(0f, 0.90f),
+        mpRegenPerTurn = j.optInt("mpRegenPerTurn", 0).coerceAtLeast(0),
+        critBonus = j.optFiniteFloat("critBonus", 0f).coerceIn(0f, 0.40f),
+        skillDmgBonus = j.optFiniteFloat("skillDmgBonus", 0f).coerceIn(0f, 1.20f),
+        enhanceLevel = j.optInt("enhanceLevel", 0).coerceIn(0, 15),
+        blessing = j.optInt("blessing", 0).coerceIn(0, 100)
     )
 
     private fun encodePlayer(p: PlayerState): JSONObject = JSONObject().apply {
@@ -269,6 +311,9 @@ class SaveStorage(context: Context) {
         put("rings", JSONArray().apply { p.rings.forEach { put(encodeRing(it)) } })
         put("twinRings", JSONArray().apply { p.twinRings.forEach { put(encodeRing(it)) } })
         put("bones", JSONArray().apply { p.bones.values.forEach { put(encodeBone(it)) } })
+        put("soulGuides", JSONArray().apply { p.soulGuides.values.forEach { put(encodeSoulGuide(it)) } })
+        put("craftForgePity", p.craftForgePity)
+        put("craftLegendaryPity", p.craftLegendaryPity)
         p.externalBone?.let { eb ->
             put("externalBone", JSONObject().apply {
                 put("id", eb.id)
@@ -305,6 +350,12 @@ class SaveStorage(context: Context) {
         for (i in 0 until bonesArr.length()) {
             val b = decodeBone(bonesArr.getJSONObject(i))
             bonesMap[b.slot] = b
+        }
+        val guidesArr = j.optJSONArray("soulGuides") ?: JSONArray()
+        val guidesMap = mutableMapOf<SoulGuideSlot, SoulGuide>()
+        for (i in 0 until guidesArr.length()) {
+            val g = decodeSoulGuide(guidesArr.getJSONObject(i))
+            guidesMap[g.slot] = g
         }
         val extBone = j.optJSONObject("externalBone")?.let { ej ->
             val elArr = ej.optJSONArray("elements") ?: JSONArray()
@@ -346,6 +397,9 @@ class SaveStorage(context: Context) {
             twinRings = twinRings,
             bones = bonesMap,
             externalBone = extBone,
+            soulGuides = guidesMap,
+            craftForgePity = j.optInt("craftForgePity", 0).coerceIn(0, 20),
+            craftLegendaryPity = j.optInt("craftLegendaryPity", 0).coerceIn(0, 20),
             heritageYears = j.optInt("heritageYears", 0).coerceAtLeast(0),
             absorbLimitBonusPct = j.optFiniteFloat("absorbLimitBonusPct", 0f).coerceIn(0f, 3.0f),
             iceFireHarmonized = j.optBoolean("iceFireHarmonized", false),

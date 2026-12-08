@@ -98,8 +98,7 @@ fun CombatScreen(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = PixelMonoFont,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
                 Spacer(Modifier.width(4.dp))
@@ -115,12 +114,21 @@ fun CombatScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(5.dp))
+            // Full wrapping Enemy Intent line (Item 5: never truncate Boss charging warning!)
+            Text(
+                text = "敌方意图 · ${enemy.intentText}",
+                color = if (enemy.isChargingSpecial) DungeonGoldBright else ParchmentSecondary,
+                fontSize = 11.sp,
+                fontWeight = if (enemy.isChargingSpecial) FontWeight.Bold else FontWeight.Medium,
+                fontFamily = PixelMonoFont
+            )
+            Spacer(Modifier.height(4.dp))
             PixelSegmentedBar(
                 current = enemy.hp,
                 max = enemy.maxHp,
                 fillColor = if (enemy.isEnraged) ElemFire else HpCrimson,
-                label = "敌方意图 · ${enemy.intentText}",
+                label = if (enemy.template.isBoss) "首领生命" else "敌方生命",
                 shieldValue = enemy.shield,
                 height = 11.dp
             )
@@ -202,48 +210,52 @@ fun CombatScreen(
             }
             if (soul.passiveTraitName.isNotBlank() || stats.activeSynergies.isNotEmpty()) {
                 Spacer(Modifier.height(5.dp))
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (soul.passiveTraitName.isNotBlank()) {
                         val chipShape = RoundedCornerShape(6.dp)
                         Box(
                             modifier = Modifier
-                                .weight(1f, fill = false)
+                                .fillMaxWidth()
                                 .clip(chipShape)
-                                .background(lerp(DungeonAbyss, soul.element.color, 0.22f))
+                                .background(lerp(DungeonAbyss, soul.element.color, 0.20f))
                                 .border(1.dp, soul.element.color.copy(alpha = 0.85f), chipShape)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = "特质·${soul.passiveTraitName}：${soul.passiveTraitDesc}",
                                 color = ParchmentWhite,
-                                fontSize = 9.sp,
-                                fontFamily = PixelMonoFont,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                fontSize = 10.sp,
+                                fontFamily = PixelMonoFont
                             )
                         }
                     }
-                    stats.activeSynergies.take(2).forEach { syn ->
-                        val chipShape = RoundedCornerShape(6.dp)
-                        val synBorder = if (syn.isConflict) DangerRedBright else HpGreen
-                        Box(
-                            modifier = Modifier
-                                .clip(chipShape)
-                                .background(lerp(DungeonAbyss, synBorder, 0.20f))
-                                .border(1.dp, synBorder, chipShape)
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                    if (stats.activeSynergies.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = syn.title,
-                                color = if (syn.isConflict) DangerRedBright else DungeonGoldBright,
-                                fontSize = 9.sp,
-                                fontFamily = PixelMonoFont,
-                                fontWeight = FontWeight.Bold
-                            )
+                            stats.activeSynergies.take(3).forEach { syn ->
+                                val chipShape = RoundedCornerShape(6.dp)
+                                val synBorder = if (syn.isConflict) DangerRedBright else HpGreen
+                                Box(
+                                    modifier = Modifier
+                                        .clip(chipShape)
+                                        .background(lerp(DungeonAbyss, synBorder, 0.20f))
+                                        .border(1.dp, synBorder, chipShape)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = syn.title,
+                                        color = if (syn.isConflict) DangerRedBright else DungeonGoldBright,
+                                        fontSize = 10.sp,
+                                        fontFamily = PixelMonoFont,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -303,7 +315,8 @@ fun CombatScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(0.37f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            contentPadding = PaddingValues(top = 4.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             if (player.activeRings.isEmpty()) {
                 item(key = "innate_skill_card") {
@@ -398,22 +411,22 @@ fun CombatScreen(
                 val canCastBonus = state.isPlayerTurn && !isShattered && bonusSkill != null && bonusCd <= 0 && player.mp >= bonusMpCost
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pixelFrame(
-                            backgroundColor = if (canCast || canCastBonus) DungeonStoneMid else Color(0xFF10152B),
-                            borderColor = when {
-                                isShattered -> Color(0xFF422330)
-                                canCast || canCastBonus -> ringBorder
-                                else -> DungeonBorderDim.copy(alpha = 0.55f)
-                            },
-                            cornerRadius = 11.dp
-                        )
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    // Primary Ring Skill Row (keeps testTag("ring_skill_btn_${ring.slotIndex}"))
+                    // Independent Primary Ring Skill Card (keeps testTag("ring_skill_btn_${ring.slotIndex}"))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .pixelFrame(
+                                backgroundColor = if (canCast) DungeonStoneMid else Color(0xFF10152B),
+                                borderColor = when {
+                                    isShattered -> Color(0xFF422330)
+                                    canCast -> ringBorder
+                                    else -> DungeonBorderDim.copy(alpha = 0.55f)
+                                },
+                                cornerRadius = 11.dp
+                            )
                             .testTag("ring_skill_btn_${ring.slotIndex}")
                             .clickable(enabled = canCast) { onCastRingSkill(ring, false) }
                             .padding(horizontal = 9.dp, vertical = 8.dp),
@@ -422,7 +435,7 @@ fun CombatScreen(
                     ) {
                         MiniSerratedGearBadge(
                             tier = ring.tier,
-                            element = ring.element,
+                            element = ring.skill.element,
                             modifier = Modifier.size(38.dp),
                             animated = !isShattered
                         )
@@ -443,7 +456,7 @@ fun CombatScreen(
                                 )
                                 ElementTag(ring.skill.element)
                                 if (isSameElem) {
-                                    Text("+$affPct%", color = HpGreen, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
+                                    Text("+$affPct%", color = HpGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
                                 }
                             }
                             Spacer(Modifier.height(2.dp))
@@ -451,7 +464,7 @@ fun CombatScreen(
                                 text = if (isShattered) {
                                     "【已炸环碎裂】"
                                 } else {
-                                    "${formatYears(ring.years)} · ×${String.format("%.2f", powerMult)} · ${conciseSkillMechanic(ring.skill)}"
+                                    "${formatYears(ring.years)} · ×${String.format(java.util.Locale.US, "%.2f", powerMult)} · ${conciseSkillMechanic(ring.skill)}"
                                 },
                                 color = if (isShattered) DangerRedBright else ParchmentSecondary,
                                 fontSize = 10.sp,
@@ -474,7 +487,8 @@ fun CombatScreen(
                                         color = DungeonGoldBright,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        fontFamily = PixelMonoFont
+                                        fontFamily = PixelMonoFont,
+                                        style = MaterialTheme.typography.labelSmall
                                     )
                                 }
                             } else {
@@ -492,62 +506,100 @@ fun CombatScreen(
                                         color = pillCol,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        fontFamily = PixelMonoFont
+                                        fontFamily = PixelMonoFont,
+                                        style = MaterialTheme.typography.labelSmall
                                     )
                                 }
                             }
                         }
                     }
 
-                    // Independent Dual-Skill Sub-Row for 100k+ / 1M Rings
+                    // Independent Sibling Dual-Skill Card for 100k+ / 1M Rings (Item 9: own border & spacing, NOT nested!)
                     if (bonusSkill != null && !isShattered) {
                         val subTint = if (canCastBonus) RingCrimson else DungeonBorderDim
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .pixelFrame(
+                                    backgroundColor = if (canCastBonus) lerp(DungeonStoneMid, RingCrimson, 0.14f) else Color(0xFF10152B),
+                                    borderColor = subTint.copy(alpha = if (canCastBonus) 0.90f else 0.55f),
+                                    cornerRadius = 11.dp
+                                )
                                 .testTag("ring_bonus_skill_btn_${ring.slotIndex}")
-                                .padding(start = 10.dp, end = 9.dp, bottom = 7.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(lerp(DungeonAbyss, subTint, 0.22f))
-                                .border(1.dp, subTint.copy(alpha = 0.78f), RoundedCornerShape(7.dp))
                                 .clickable(enabled = canCastBonus) { onCastRingSkill(ring, true) }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                                .padding(horizontal = 9.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "双魂技",
-                                color = RingCrimsonGlow,
-                                fontSize = 9.sp,
-                                fontFamily = PixelMonoFont,
-                                fontWeight = FontWeight.ExtraBold
+                            MiniSerratedGearBadge(
+                                tier = ring.tier,
+                                element = bonusSkill.element,
+                                modifier = Modifier.size(30.dp),
+                                animated = canCastBonus
                             )
-                            Text(
-                                text = "${bonusSkill.name} · ${conciseSkillMechanic(bonusSkill)}",
-                                color = if (canCastBonus) ParchmentWhite else ParchmentMuted,
-                                fontSize = 10.sp,
-                                fontFamily = PixelMonoFont,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            ElementTag(bonusSkill.element)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = "第${ring.slotIndex + 1}环双技 · ${bonusSkill.name}",
+                                        color = if (canCastBonus) RingCrimsonGlow else ParchmentMuted,
+                                        fontSize = 11.sp,
+                                        fontFamily = PixelMonoFont,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    ElementTag(bonusSkill.element)
+                                }
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    text = "${formatYears(ring.years)}十万年附技 · ${conciseSkillMechanic(bonusSkill)}",
+                                    color = ParchmentSecondary,
+                                    fontSize = 10.sp,
+                                    fontFamily = PixelMonoFont,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             if (bonusCd > 0) {
-                                Text(
-                                    text = "冷却 ${bonusCd}T",
-                                    color = DungeonGoldBright,
-                                    fontSize = 9.sp,
-                                    fontFamily = PixelMonoFont,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF2B2214))
+                                        .border(1.dp, DungeonGold.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "冷却 ${bonusCd}T",
+                                        color = DungeonGoldBright,
+                                        fontSize = 10.sp,
+                                        fontFamily = PixelMonoFont,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             } else {
-                                Text(
-                                    text = "${bonusMpCost}MP",
-                                    color = if (player.mp >= bonusMpCost) MpAzure else DangerRedBright,
-                                    fontSize = 9.sp,
-                                    fontFamily = PixelMonoFont,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                val mpOk = player.mp >= bonusMpCost
+                                val pillCol = if (mpOk) MpAzure else DangerRedBright
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(lerp(DungeonAbyss, pillCol, 0.22f))
+                                        .border(1.dp, pillCol.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "${bonusMpCost}MP",
+                                        color = pillCol,
+                                        fontSize = 10.sp,
+                                        fontFamily = PixelMonoFont,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
                         }
                     }

@@ -267,8 +267,50 @@ data class SpiritBone(
     val spdBonus: Int = 0,
     val critBonus: Float = 0f,
     val dodgeBonus: Float = 0f,
-    val skillDmgBonus: Float = 0f
+    val skillDmgBonus: Float = 0f,
+    val enhanceLevel: Int = 0,
+    val blessing: Int = 0
 )
+
+enum class SoulGuideSlot(val displayName: String, val shortLabel: String, val roleHint: String) {
+    ATTACK("攻击魂导器", "攻击", "主攻 · 穿甲 · 暴击"),
+    DEFENSE("防御护盾魂导器", "护盾", "主防 · 生命 · 护盾增幅"),
+    SUPPORT("辅助回蓝魂导器", "回蓝", "每回合回蓝 · 续航"),
+    SPECIAL("特殊功能魂导器", "特化", "速度 · 暴击 · 综合增幅")
+}
+
+enum class SoulGuideQuality(
+    val displayName: String,
+    val colorHex: Long,
+    val statMultiplier: Float,
+    val forgeWeight: Int
+) {
+    COMMON("普通", 0xFFB8C7E0, 1.00f, 45),
+    RARE("精良", 0xFF4DA8FF, 1.35f, 33),
+    EPIC("史诗", 0xFFC96BFF, 1.80f, 17),
+    LEGENDARY("传说", 0xFFFFB020, 2.40f, 5)
+}
+
+data class SoulGuide(
+    val id: String,
+    val name: String,
+    val slot: SoulGuideSlot,
+    val grade: Int, // 1..9级
+    val quality: SoulGuideQuality,
+    val atkBonus: Int = 0,
+    val defBonus: Int = 0,
+    val hpBonus: Int = 0,
+    val spdBonus: Int = 0,
+    val armorPenPct: Float = 0f,
+    val shieldBoostPct: Float = 0f,
+    val mpRegenPerTurn: Int = 0,
+    val critBonus: Float = 0f,
+    val skillDmgBonus: Float = 0f,
+    val enhanceLevel: Int = 0,
+    val blessing: Int = 0
+) {
+    val gradeLabel: String get() = "${grade}级"
+}
 
 data class ExternalBone(
     val id: String,
@@ -488,6 +530,9 @@ data class PlayerState(
     val twinRings: List<SpiritRing> = emptyList(),
     val bones: Map<BoneSlot, SpiritBone> = emptyMap(),
     val externalBone: ExternalBone? = null,
+    val soulGuides: Map<SoulGuideSlot, SoulGuide> = emptyMap(),
+    val craftForgePity: Int = 0,
+    val craftLegendaryPity: Int = 0,
     val heritageYears: Int = 0,            // 20% of overwritten rings
     val absorbLimitBonusPct: Float = 0f,   // From Grandmaster / Herbs / Reincarnation
     val iceFireHarmonized: Boolean = false,// Unlocked at Ice-Fire Yin Yang Well
@@ -607,5 +652,6 @@ enum class HubTab {
     DUNGEON,
     RINGS,
     BONES,
+    CRAFTSMAN,
     CODEX
 }

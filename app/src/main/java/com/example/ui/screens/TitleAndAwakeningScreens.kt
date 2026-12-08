@@ -39,6 +39,7 @@ fun TitleScreen(
     isMuted: Boolean,
     isBgmEnabled: Boolean,
     updateState: com.example.update.AppUpdateUiState = com.example.update.AppUpdateUiState(),
+    notice: String? = null,
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
     onOpenAudioSettings: () -> Unit = {},
@@ -47,6 +48,7 @@ fun TitleScreen(
     onContinue: () -> Unit,
     onNewAwakening: () -> Unit,
     onOpenReincarnation: () -> Unit,
+    onQuickSave: () -> Unit = {},
     onOpenSaveDialog: () -> Unit
 ) {
     // Showcase distinct proportional ring tiers & craftsmanship (100y -> 100k, togglable 1M God Ring!)
@@ -115,10 +117,28 @@ fun TitleScreen(
                 )
                 GlassIconButton(
                     icon = Icons.Default.Save,
-                    contentDescription = "打开存档码窗口",
-                    tint = DungeonGold,
-                    onClick = onOpenSaveDialog,
+                    contentDescription = "快速本地存档",
+                    tint = HpGreen,
+                    onClick = onQuickSave,
                     modifier = Modifier.testTag("title_save_btn")
+                )
+            }
+        }
+        if (!notice.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 54.dp, start = 20.dp, end = 20.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xE8132620))
+                    .border(1.dp, HpGreen.copy(alpha = 0.85f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = notice,
+                    color = HpGreen,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -302,10 +322,17 @@ fun TitleScreen(
                     )
                 }
 
-                // Version badge + one-tap in-app update trigger
+                // Version badge + one-tap in-app update trigger with explicit status feedback (Item 11)
                 val hasNewUpdate = updateState.status == com.example.update.UpdateStatus.UPDATE_AVAILABLE ||
                     updateState.status == com.example.update.UpdateStatus.READY_TO_INSTALL
-                val updatePillBorder = if (hasNewUpdate) HpGreen else DungeonBorderDim.copy(alpha = 0.7f)
+                val isUpToDate = updateState.status == com.example.update.UpdateStatus.UP_TO_DATE
+                val isError = updateState.status == com.example.update.UpdateStatus.ERROR
+                val updatePillBorder = when {
+                    hasNewUpdate -> HpGreen
+                    isUpToDate -> DungeonGold.copy(alpha = 0.85f)
+                    isError -> DangerRedBright.copy(alpha = 0.85f)
+                    else -> DungeonBorderDim.copy(alpha = 0.7f)
+                }
                 Row(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
@@ -321,19 +348,32 @@ fun TitleScreen(
                     Icon(
                         imageVector = Icons.Default.SystemUpdate,
                         contentDescription = null,
-                        tint = if (hasNewUpdate) HpGreen else DungeonGold,
+                        tint = when {
+                            hasNewUpdate -> HpGreen
+                            isError -> DangerRedBright
+                            else -> DungeonGold
+                        },
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = when {
-                            hasNewUpdate -> "发现新版本 ${updateState.releaseInfo?.tagName ?: ""} · 点击立即更新"
-                            updateState.status == com.example.update.UpdateStatus.CHECKING -> "v${updateState.currentVersion} · 正在检测更新..."
+                        text = when (updateState.status) {
+                            com.example.update.UpdateStatus.UPDATE_AVAILABLE,
+                            com.example.update.UpdateStatus.READY_TO_INSTALL -> "发现新版本 ${updateState.releaseInfo?.tagName ?: ""} · 点击立即更新"
+                            com.example.update.UpdateStatus.DOWNLOADING -> "正在下载更新 ${(updateState.downloadProgress * 100f).toInt().coerceIn(0, 100)}%..."
+                            com.example.update.UpdateStatus.CHECKING -> "v${updateState.currentVersion} · 正在检测新版本..."
+                            com.example.update.UpdateStatus.UP_TO_DATE -> "当前 v${updateState.currentVersion} · 已是最新版本 ✓"
+                            com.example.update.UpdateStatus.ERROR -> "v${updateState.currentVersion} · 检测失败，点击重试"
                             else -> "当前 v${updateState.currentVersion} · 检查更新"
                         },
-                        color = if (hasNewUpdate) HpGreen else ParchmentMuted,
+                        color = when {
+                            hasNewUpdate -> HpGreen
+                            isUpToDate -> DungeonGoldBright
+                            isError -> DangerRedBright
+                            else -> ParchmentMuted
+                        },
                         fontSize = 10.sp,
                         fontFamily = PixelMonoFont,
-                        fontWeight = if (hasNewUpdate) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (hasNewUpdate || isUpToDate) FontWeight.Bold else FontWeight.Normal
                     )
                 }
             }

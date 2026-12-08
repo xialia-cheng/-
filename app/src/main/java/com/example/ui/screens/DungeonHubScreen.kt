@@ -50,10 +50,14 @@ fun DungeonHubScreen(
     onEnterGodTrials: () -> Unit,
     onToggleTwinSoul: () -> Unit,
     onNurtureRing: (Int) -> Unit = {},
+    onEnhanceBone: (BoneSlot) -> Unit = {},
+    onEnhanceSoulGuide: (SoulGuideSlot) -> Unit = {},
+    onForgeSoulGuide: (SoulGuideSlot?) -> Unit = {},
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
     onOpenAudioSettings: () -> Unit = {},
     onPreviewRingSound: (RingTier) -> Unit,
+    onQuickSave: () -> Unit = {},
     onOpenSaveDialog: () -> Unit,
     onReturnTitle: () -> Unit
 ) {
@@ -84,12 +88,13 @@ fun DungeonHubScreen(
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Top-Left Real-Time Protagonist Status & Live Spirit Ring Config (Synced 1:1 with Combat!)
+                    // Top-Left Real-Time Protagonist Status & Live Spirit Ring Config (showVitals=false removes duplicate HP/MP!)
                     HeroLiveStatusHud(
                         player = player,
                         talents = state.talents,
                         statsOverride = stats,
                         compact = true,
+                        showVitals = false,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -108,21 +113,28 @@ fun DungeonHubScreen(
                                 onToggleMute = onToggleMute,
                                 onToggleBgm = onToggleBgm,
                                 onOpenAudioSettings = onOpenAudioSettings,
-                                buttonSize = 32.dp
+                                buttonSize = 30.dp
                             )
                             GlassIconButton(
                                 icon = Icons.Default.Save,
-                                contentDescription = "存档码",
+                                contentDescription = "快速本地存档",
+                                tint = HpGreen,
+                                onClick = onQuickSave,
+                                buttonSize = 30.dp
+                            )
+                            GlassIconButton(
+                                icon = Icons.Default.QrCode2,
+                                contentDescription = "JSON存档码",
                                 tint = DungeonGold,
                                 onClick = onOpenSaveDialog,
-                                buttonSize = 32.dp
+                                buttonSize = 30.dp
                             )
                             GlassIconButton(
                                 icon = Icons.Default.Home,
                                 contentDescription = "返回标题",
                                 tint = ParchmentMuted,
                                 onClick = onReturnTitle,
-                                buttonSize = 32.dp
+                                buttonSize = 30.dp
                             )
                         }
                         Row(
@@ -199,12 +211,13 @@ fun DungeonHubScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp, horizontal = 8.dp),
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     HubNavButton("地牢", Icons.Default.Explore, state.hubTab == HubTab.DUNGEON, "tab_dungeon") { onSelectTab(HubTab.DUNGEON) }
-                    HubNavButton("魂环殿(${player.activeRings.size})", Icons.Default.Settings, state.hubTab == HubTab.RINGS, "tab_rings") { onSelectTab(HubTab.RINGS) }
+                    HubNavButton("魂环(${player.activeRings.size})", Icons.Default.Settings, state.hubTab == HubTab.RINGS, "tab_rings") { onSelectTab(HubTab.RINGS) }
                     HubNavButton("魂骨(${player.bones.size})", Icons.Default.Shield, state.hubTab == HubTab.BONES, "tab_bones") { onSelectTab(HubTab.BONES) }
+                    HubNavButton("工匠(${player.soulGuides.size})", Icons.Default.Build, state.hubTab == HubTab.CRAFTSMAN, "tab_craftsman") { onSelectTab(HubTab.CRAFTSMAN) }
                     HubNavButton("共鸣(${stats.activeSynergies.size})", Icons.Default.AutoAwesome, state.hubTab == HubTab.CODEX, "tab_codex") { onSelectTab(HubTab.CODEX) }
                 }
             }
@@ -252,7 +265,16 @@ fun DungeonHubScreen(
                     onNurtureRing = onNurtureRing,
                     onPreviewRingSound = onPreviewRingSound
                 )
-                HubTab.BONES -> SpiritBonesTab(player = player)
+                HubTab.BONES -> SpiritBonesTab(
+                    player = player,
+                    onOpenCraftsman = { onSelectTab(HubTab.CRAFTSMAN) }
+                )
+                HubTab.CRAFTSMAN -> CraftsmanAndGearTab(
+                    player = player,
+                    onForgeSoulGuide = onForgeSoulGuide,
+                    onEnhanceSoulGuide = onEnhanceSoulGuide,
+                    onEnhanceBone = onEnhanceBone
+                )
                 HubTab.CODEX -> SynergyCodexTab(player = player, stats = stats)
             }
         }
@@ -270,7 +292,7 @@ private fun HubNavButton(
     val pillShape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
-            .defaultMinSize(minWidth = 76.dp, minHeight = 48.dp)
+            .defaultMinSize(minWidth = 60.dp, minHeight = 48.dp)
             .testTag(tag)
             .clip(pillShape)
             .background(
@@ -827,12 +849,33 @@ private fun RingHallTab(
                                 fontFamily = PixelMonoFont
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "试听魂环音效",
-                            tint = if (isSelected) DungeonGoldBright else ParchmentMuted.copy(alpha = 0.6f),
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (isSelected) Color(0xFF283258) else DungeonStoneMid)
+                                .border(1.dp, if (isSelected) DungeonGold else DungeonBorderDim.copy(alpha = 0.7f), RoundedCornerShape(7.dp))
+                                .clickable {
+                                    selectedIdx = idx
+                                    onPreviewRingSound(ring.tier)
+                                }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = "试听魂环音效",
+                                tint = if (isSelected) DungeonGoldBright else ParchmentSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "试听",
+                                color = if (isSelected) DungeonGoldBright else ParchmentSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = PixelMonoFont
+                            )
+                        }
                     }
                 }
             }
@@ -840,8 +883,12 @@ private fun RingHallTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SpiritBonesTab(player: PlayerState) {
+private fun SpiritBonesTab(
+    player: PlayerState,
+    onOpenCraftsman: () -> Unit
+) {
     var selectedSlot by remember { mutableStateOf<BoneSlot?>(null) }
 
     LazyColumn(
@@ -855,6 +902,19 @@ private fun SpiritBonesTab(player: PlayerState) {
                 selectedSlot = selectedSlot,
                 onSelectSlot = { slot -> selectedSlot = if (selectedSlot == slot) null else slot }
             )
+        }
+
+        if (player.bones.isNotEmpty()) {
+            item(key = "bones_craft_shortcut") {
+                PixelButton(
+                    text = "前往工坊强化魂骨与锻造魂导器（${player.gold}金）",
+                    leadingIcon = Icons.Default.Build,
+                    onClick = onOpenCraftsman,
+                    containerColor = Color(0xFF2E274A),
+                    borderColor = DungeonGold,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         item(key = "external_bone_card") {
@@ -900,12 +960,15 @@ private fun SpiritBonesTab(player: PlayerState) {
         items(BoneSlot.entries) { slot ->
             val bone = player.bones[slot]
             val isHighlighted = selectedSlot == slot
+            val boneTier = bone?.let { RingTier.fromYears(it.years) }
+            val boneAccent = when {
+                isHighlighted -> DungeonGoldBright
+                boneTier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFFFFB020)
+                bone != null -> bone.element.color
+                else -> DungeonBorderDim.copy(alpha = 0.65f)
+            }
             PixelPanel(
-                borderColor = when {
-                    isHighlighted -> DungeonGoldBright
-                    bone != null -> bone.element.color
-                    else -> DungeonBorderDim.copy(alpha = 0.65f)
-                },
+                borderColor = boneAccent,
                 backgroundColor = if (isHighlighted) DungeonStoneLight else DungeonStoneDark
             ) {
                 Row(
@@ -929,20 +992,36 @@ private fun SpiritBonesTab(player: PlayerState) {
                         ) {
                             Text("${slot.displayName} (${slot.statLabel})", style = MaterialTheme.typography.titleMedium, color = DungeonGold)
                             if (bone != null) {
-                                ElementTag(bone.element)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (bone.enhanceLevel > 0) {
+                                        NonBreakingStatPill("+${bone.enhanceLevel}", DungeonGoldBright)
+                                    }
+                                    ElementTag(bone.element)
+                                }
                             } else {
                                 Text("空槽位", color = ParchmentMuted, fontSize = 11.sp, fontFamily = PixelMonoFont)
                             }
                         }
                         if (bone != null) {
                             Spacer(Modifier.height(4.dp))
-                            Text("${bone.name} · ${formatYears(bone.years)}", color = ParchmentWhite, fontSize = 12.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
                             Text(
-                                "生命+${bone.hpBonus} 攻击+${bone.atkBonus} 防御+${bone.defBonus} 速度+${bone.spdBonus} 暴击+${(bone.critBonus * 100).toInt()}% 技伤+${(bone.skillDmgBonus * 100).toInt()}%",
-                                color = ParchmentSecondary,
-                                fontSize = 11.sp,
-                                fontFamily = PixelMonoFont
+                                text = "${bone.name} · ${formatYears(bone.years)}",
+                                color = ParchmentWhite,
+                                fontSize = 12.sp,
+                                fontFamily = PixelMonoFont,
+                                fontWeight = FontWeight.Bold
                             )
+                            Spacer(Modifier.height(5.dp))
+                            // Item 3 & 11: strictly hide 0-value stats and prevent mid-pill line wraps!
+                            val statPills = com.example.engine.CraftsmanAndGearEngine.nonZeroBoneStatPills(bone)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                statPills.forEach { pill ->
+                                    NonBreakingStatPill(pill, boneAccent)
+                                }
+                            }
                         }
                     }
                 }
@@ -964,25 +1043,46 @@ private fun SynergyCodexTab(
             PixelPanel(borderColor = DungeonGold, backgroundColor = DungeonStoneMid) {
                 Text("魂师总属性面板", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
                 Spacer(Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatMetricChip("攻击", "${stats.atk}", ElemFire, Modifier.weight(1f))
-                    StatMetricChip("防御", "${stats.def}", ShieldAmber, Modifier.weight(1f))
-                    StatMetricChip("速度", "${stats.spd}", ElemWind, Modifier.weight(1f))
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StatMetricChip("攻击", "${stats.atk}", AtkHighlight, Modifier.weight(1f).fillMaxHeight())
+                    StatMetricChip("防御", "${stats.def}", ShieldAmber, Modifier.weight(1f).fillMaxHeight())
+                    StatMetricChip("速度", "${stats.spd}", ElemWind, Modifier.weight(1f).fillMaxHeight())
                 }
                 Spacer(Modifier.height(5.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatMetricChip("暴击", "${(stats.critChance * 100).toInt()}% (x${String.format("%.1f", stats.critMultiplier)})", DungeonGoldBright, Modifier.weight(1.3f))
-                    StatMetricChip("闪避", "${(stats.dodgeChance * 100).toInt()}%", ElemIce, Modifier.weight(0.9f))
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StatMetricChip("暴击", "${(stats.critChance * 100).toInt()}% (x${String.format(java.util.Locale.US, "%.1f", stats.critMultiplier)})", DungeonGoldBright, Modifier.weight(1.3f).fillMaxHeight())
+                    StatMetricChip("闪避", "${(stats.dodgeChance * 100).toInt()}%", ElemIce, Modifier.weight(0.9f).fillMaxHeight())
                 }
                 Spacer(Modifier.height(5.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatMetricChip("魂技增伤", "+${(stats.skillDmgBonus * 100).toInt()}%", ExpViolet, Modifier.weight(1f))
+                // Item 11: Uniform height alignment between 魂技增伤 and 安全年限 cards!
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StatMetricChip("魂技增伤", "+${(stats.skillDmgBonus * 100).toInt()}%", ExpViolet, Modifier.weight(0.95f).fillMaxHeight())
                     StatMetricChip(
                         "安全年限(Lv.${player.level})",
-                        "${formatYears(player.safeAbsorptionLimit(player.activeRings.size))} (x${String.format("%.2f", player.levelLimitMultiplier)})",
+                        "${formatYears(player.safeAbsorptionLimit(player.activeRings.size))} (x${String.format(java.util.Locale.US, "%.2f", player.levelLimitMultiplier)})",
                         HpGreen,
-                        Modifier.weight(1.25f)
+                        Modifier.weight(1.35f).fillMaxHeight()
                     )
+                }
+                if (stats.extraArmorPen > 0f || stats.shieldBoostPct > 0f || stats.turnMpRegenBonus > 0) {
+                    Spacer(Modifier.height(5.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        StatMetricChip("穿甲", "+${(stats.extraArmorPen * 100).toInt()}%", AtkHighlight, Modifier.weight(1f).fillMaxHeight())
+                        StatMetricChip("护盾增幅", "+${(stats.shieldBoostPct * 100).toInt()}%", ShieldAmber, Modifier.weight(1f).fillMaxHeight())
+                        StatMetricChip("回合回蓝", "+${stats.turnMpRegenBonus}", MpAzure, Modifier.weight(1f).fillMaxHeight())
+                    }
                 }
             }
         }
