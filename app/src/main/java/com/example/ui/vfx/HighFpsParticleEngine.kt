@@ -3,6 +3,7 @@ package com.example.ui.vfx
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -528,6 +529,103 @@ class HighFpsParticleEngine {
                     p.color = if (i % 2 == 0) Color(0xFFFFD53D) else Color.White
                     p.glowColor = Color(0xFFFFF5A8)
                     p.shape = ParticleShape.PIXEL_SQUARE
+                }
+            }
+
+            VfxKind.DIVINE_SKILL -> {
+                heroLungeTimer = 0.28f
+                enemyHitFlashTimer = 0.22f
+                darkVignetteColor = event.element.color
+                darkVignetteTimer = 0.38f
+                screenFlashColor = event.element.glowColor
+                screenFlashMax = 0.16f
+                screenFlashTimer = 0.18f
+                lightPillarColor = Color(0xFFFFE57F)
+                lightPillarX = target.x
+                lightPillarTimer = 0.44f
+                secondaryPillarColor = event.element.glowColor
+                secondaryPillarX = heroPos.x
+                secondaryPillarTimer = 0.36f
+                if (event.skillLabel.isNotBlank()) {
+                    calloutText = "神祇绝技 · ${event.skillLabel}"
+                    calloutAccent = Color(0xFFFFE57F)
+                    calloutTimer = 1.15f
+                }
+                spawnSlash(source.x + 10f, source.y - 36f, target.x + 28f, target.y + 32f, Color(0xFFFFE57F), width = 14f)
+                spawnSlash(target.x - 42f, target.y - 46f, target.x + 42f, target.y + 42f, event.element.glowColor, width = 11f)
+                spawnShockwave(target.x, target.y, 175f, 0.42f, Color(0xFFFFD859), Color.White, 24, 0.48f)
+                spawnShockwave(target.x, target.y, 125f, 0.42f, event.element.color, Color.White, 16, 0.38f)
+                triggerShake(6.5f, 0.16f)
+                for (i in 0 until 72) {
+                    val p = acquireParticle()
+                    val a = Random.nextFloat() * 2f * PI.toFloat()
+                    val spd = 95f + Random.nextFloat() * 240f
+                    p.active = true
+                    p.x = target.x + cos(a) * 14f
+                    p.y = target.y + sin(a) * 12f
+                    p.vx = cos(a) * spd
+                    p.vy = sin(a) * spd - 40f
+                    p.ax = 0f
+                    p.ay = 95f
+                    p.drag = 0.96f
+                    p.size = 4.5f + Random.nextFloat() * 4.5f
+                    p.life = 0f
+                    p.maxLife = 0.45f + Random.nextFloat() * 0.38f
+                    p.color = if (i % 3 == 0) Color.White else if (i % 2 == 0) Color(0xFFFFE57F) else event.element.glowColor
+                    p.glowColor = Color(0xFFFFF8CC)
+                    p.shape = if (i % 2 == 0) ParticleShape.PIXEL_DIAMOND_STAR else ParticleShape.FEATHER_PIXEL
+                    p.rotation = Random.nextFloat() * 360f
+                    p.rotSpeed = (Random.nextFloat() - 0.5f) * 320f
+                }
+            }
+
+            VfxKind.SUPER_ARTIFACT_FOLLOWUP -> {
+                enemyHitFlashTimer = 0.16f
+                lightPillarColor = Color(0xFFFFD859)
+                lightPillarX = target.x
+                lightPillarTimer = 0.34f
+                if (event.skillLabel.isNotBlank()) {
+                    calloutText = "超神器追击 · ${event.skillLabel}"
+                    calloutAccent = Color(0xFFFFD859)
+                    calloutTimer = 1.0f
+                }
+                spawnSlash(source.x + 28f, source.y - 28f, target.x + 18f, target.y + 24f, Color(0xFFFFD859), width = 11f)
+                spawnShockwave(target.x, target.y, 130f, 0.40f, Color(0xFFFFD859), Color.White, 18, 0.34f)
+                triggerShake(5.0f, 0.12f)
+                emitElementalImpact(event.element, source, target, intensity = 0.85f)
+            }
+
+            VfxKind.DOMAIN_EXPAND -> {
+                darkVignetteColor = event.element.color
+                darkVignetteTimer = 0.42f
+                lightPillarColor = Color(0xFFFFE57F)
+                lightPillarX = heroPos.x
+                lightPillarTimer = 0.46f
+                if (event.skillLabel.isNotBlank()) {
+                    calloutText = "展开神域 · ${event.skillLabel}"
+                    calloutAccent = event.element.glowColor
+                    calloutTimer = 1.10f
+                }
+                spawnShockwave(heroPos.x, heroPos.y + 12f, 200f, 0.36f, Color(0xFFFFE57F), Color.White, 28, 0.54f)
+                spawnShockwave(heroPos.x, heroPos.y + 12f, 145f, 0.36f, event.element.glowColor, Color.White, 20, 0.42f)
+                triggerShake(4.5f, 0.14f)
+                for (i in 0 until 48) {
+                    val p = acquireParticle()
+                    val a = Random.nextFloat() * 2f * PI.toFloat()
+                    p.active = true
+                    p.x = heroPos.x + cos(a) * 46f
+                    p.y = heroPos.y + 24f + sin(a) * 18f
+                    p.vx = cos(a) * 28f
+                    p.vy = -(75f + Random.nextFloat() * 120f)
+                    p.ax = 0f
+                    p.ay = -20f
+                    p.drag = 0.98f
+                    p.size = 4f + Random.nextFloat() * 3.5f
+                    p.life = 0f
+                    p.maxLife = 0.55f + Random.nextFloat() * 0.40f
+                    p.color = if (i % 2 == 0) Color(0xFFFFE57F) else event.element.glowColor
+                    p.glowColor = Color.White
+                    p.shape = ParticleShape.PIXEL_DIAMOND_STAR
                 }
             }
         }
@@ -1149,8 +1247,8 @@ class HighFpsParticleEngine {
     }
 
     fun triggerShake(magnitude: Float, duration: Float) {
-        shakeMagnitude = maxOf(shakeMagnitude, magnitude)
-        shakeTimer = maxOf(shakeTimer, duration)
+        shakeMagnitude = maxOf(shakeMagnitude, magnitude.coerceAtMost(6.5f))
+        shakeTimer = maxOf(shakeTimer, duration.coerceAtMost(0.16f))
     }
 
     fun update(dtRaw: Float) {
@@ -1223,116 +1321,113 @@ class HighFpsParticleEngine {
     }
 
     fun DrawScope.renderOverlay() {
-        // Primary & Secondary Elemental / Divine Light Pillars
+        // Primary & Secondary Feathered Light Shafts (soft horizontal edge falloff, no hard rectangles)
         if (lightPillarTimer > 0f) {
             val a = (lightPillarTimer / 0.44f).coerceIn(0f, 1f)
-            val w = 78f * (0.6f + 0.4f * a)
-            drawRect(
-                color = lightPillarColor.copy(alpha = 0.30f * a),
-                topLeft = Offset(lightPillarX - w / 2f, 0f),
-                size = Size(w, size.height),
-                blendMode = BlendMode.Plus
+            val w = 68f * (0.65f + 0.35f * a)
+            val shaftBrush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    lightPillarColor.copy(alpha = 0.22f * a),
+                    Color.White.copy(alpha = 0.34f * a),
+                    lightPillarColor.copy(alpha = 0.22f * a),
+                    Color.Transparent
+                ),
+                startX = lightPillarX - w / 2f,
+                endX = lightPillarX + w / 2f
             )
             drawRect(
-                color = Color.White.copy(alpha = 0.62f * a),
-                topLeft = Offset(lightPillarX - w * 0.22f, 0f),
-                size = Size(w * 0.44f, size.height),
+                brush = shaftBrush,
+                topLeft = Offset(lightPillarX - w / 2f, 0f),
+                size = Size(w, size.height),
                 blendMode = BlendMode.Plus
             )
         }
         if (secondaryPillarTimer > 0f) {
             val a = (secondaryPillarTimer / 0.44f).coerceIn(0f, 1f)
-            val w = 64f * (0.6f + 0.4f * a)
+            val w = 54f * (0.65f + 0.35f * a)
+            val shaftBrush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    secondaryPillarColor.copy(alpha = 0.18f * a),
+                    Color.White.copy(alpha = 0.28f * a),
+                    secondaryPillarColor.copy(alpha = 0.18f * a),
+                    Color.Transparent
+                ),
+                startX = secondaryPillarX - w / 2f,
+                endX = secondaryPillarX + w / 2f
+            )
             drawRect(
-                color = secondaryPillarColor.copy(alpha = 0.26f * a),
+                brush = shaftBrush,
                 topLeft = Offset(secondaryPillarX - w / 2f, 0f),
                 size = Size(w, size.height),
                 blendMode = BlendMode.Plus
             )
-            drawRect(
-                color = Color.White.copy(alpha = 0.48f * a),
-                topLeft = Offset(secondaryPillarX - w * 0.18f, 0f),
-                size = Size(w * 0.36f, size.height),
-                blendMode = BlendMode.Plus
-            )
         }
 
-        // Dramatic atmospheric vignette if active
+        // Refined radial corner vignette (keeps center crisp and free of dark scanlines)
         if (darkVignetteTimer > 0f) {
             val a = (darkVignetteTimer / 0.44f).coerceIn(0f, 1f)
-            drawRect(color = darkVignetteColor.copy(alpha = 0.42f * a))
-            var y = 0f
-            while (y < size.height) {
-                drawRect(
-                    color = Color(0xFF000000).copy(alpha = 0.24f * a),
-                    topLeft = Offset(0f, y),
-                    size = Size(size.width, 3f)
+            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+            val radius = (size.maxDimension * 0.76f).coerceAtLeast(1f)
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.Transparent,
+                        darkVignetteColor.copy(alpha = 0.28f * a)
+                    ),
+                    center = center,
+                    radius = radius
                 )
-                y += 8f
-            }
+            )
         }
 
-        // Radial pixel impact speed-lines for Signature Arts / Shatter / 100k+ Ultimates
-        if (speedLinesTimer > 0f) {
-            val a = (speedLinesTimer / 0.42f).coerceIn(0f, 1f)
-            val cx = if (speedLinesCenterX > 1f) speedLinesCenterX else size.width * 0.5f
-            val cy = if (speedLinesCenterY > 1f) speedLinesCenterY else size.height * 0.5f
-            val innerR = size.minDimension * 0.24f
-            val outerR = size.maxDimension * 0.92f
-            for (i in 0 until 16) {
-                val ang = (i / 16f) * 2f * PI.toFloat() + a * 0.25f
-                val sx = cx + cos(ang) * innerR
-                val sy = cy + sin(ang) * innerR
-                val ex = cx + cos(ang) * outerR
-                val ey = cy + sin(ang) * outerR
-                drawLine(
-                    color = speedLinesColor.copy(alpha = 0.36f * a),
-                    start = Offset(sx, sy),
-                    end = Offset(ex, ey),
-                    strokeWidth = if (i % 2 == 0) 3.5f else 2f,
-                    cap = StrokeCap.Square,
-                    blendMode = BlendMode.Plus
-                )
-            }
-        }
-
-        // Brief incandescent screen flash on high-tier impact
+        // Localized soft impact glow near strike target (no harsh full-screen white wash or stick speedlines)
         if (screenFlashTimer > 0f) {
             val a = (screenFlashTimer / screenFlashMax.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+            val fx = if (speedLinesCenterX > 1f) speedLinesCenterX else size.width * 0.70f
+            val fy = if (speedLinesCenterY > 1f) speedLinesCenterY else size.height * 0.52f
+            val glowRadius = (size.minDimension * 0.52f).coerceAtLeast(1f)
             drawRect(
-                color = screenFlashColor.copy(alpha = 0.34f * a * a),
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        screenFlashColor.copy(alpha = 0.18f * a * a),
+                        screenFlashColor.copy(alpha = 0.06f * a * a),
+                        Color.Transparent
+                    ),
+                    center = Offset(fx, fy),
+                    radius = glowRadius
+                ),
                 blendMode = BlendMode.Plus
             )
         }
 
-        // Expanding serrated gear shockwaves reusing scratchPath (zero Path allocation)
+        // Smooth thin elliptical expanding shockwave ripples (replaces coarse sawtooth polygons)
         for (sw in shockwaves) {
             if (!sw.active) continue
             val alpha = (1f - sw.life / sw.maxLife).coerceIn(0f, 1f)
-            SerratedGearRenderer.buildSerratedGearPathInto(
-                path = scratchPath,
-                center = Offset(sw.x, sw.y),
-                outerRadiusX = sw.radius,
-                outerRadiusY = sw.radius * sw.tiltY,
-                toothDepthRatio = 0.17f,
-                toothCount = sw.teeth,
-                rotationRad = sw.rot
-            )
-            drawPath(
-                path = scratchPath,
-                color = sw.glowColor.copy(alpha = alpha * 0.62f),
-                style = Stroke(width = 8.5f * alpha + 1.8f, join = StrokeJoin.Miter),
+            val rx = sw.radius.coerceAtLeast(1f)
+            val ry = (sw.radius * sw.tiltY).coerceAtLeast(1f)
+            val topLeft = Offset(sw.x - rx, sw.y - ry)
+            val ovalSize = Size(rx * 2f, ry * 2f)
+            drawOval(
+                color = sw.glowColor.copy(alpha = alpha * 0.42f),
+                topLeft = topLeft,
+                size = ovalSize,
+                style = Stroke(width = 4.8f * alpha + 1.1f),
                 blendMode = BlendMode.Plus
             )
-            drawPath(
-                path = scratchPath,
-                color = sw.color.copy(alpha = alpha * 0.95f),
-                style = Stroke(width = 3.5f * alpha + 1.2f, join = StrokeJoin.Miter),
+            drawOval(
+                color = sw.color.copy(alpha = alpha * 0.88f),
+                topLeft = topLeft,
+                size = ovalSize,
+                style = Stroke(width = 1.9f * alpha + 0.7f),
                 blendMode = BlendMode.Plus
             )
         }
 
-        // Stepped lightning arcs reusing scratchArcPath (zero Path allocation)
+        // Crisp lightning arcs reusing scratchArcPath (zero Path allocation)
         for (arc in lightningArcs) {
             if (!arc.active || arc.points.size < 2) continue
             val alpha = (1f - arc.life / arc.maxLife).coerceIn(0f, 1f)
@@ -1341,28 +1436,60 @@ class HighFpsParticleEngine {
             for (i in 1 until arc.points.size) {
                 scratchArcPath.lineTo(arc.points[i].x, arc.points[i].y)
             }
-            drawPath(scratchArcPath, color = arc.color.copy(alpha = alpha * 0.68f), style = Stroke(width = 9.5f, cap = StrokeCap.Square), blendMode = BlendMode.Plus)
-            drawPath(scratchArcPath, color = Color.White.copy(alpha = alpha), style = Stroke(width = 3.2f, cap = StrokeCap.Square), blendMode = BlendMode.Plus)
-        }
-
-        // Sword-qi / wind slash beams with incandescent bloom
-        for (b in slashBeams) {
-            if (!b.active) continue
-            val alpha = (1f - b.life / b.maxLife).coerceIn(0f, 1f)
-            drawLine(
-                color = b.color.copy(alpha = alpha * 0.58f),
-                start = Offset(b.x0, b.y0),
-                end = Offset(b.x1, b.y1),
-                strokeWidth = b.width * 2.2f * alpha,
-                cap = StrokeCap.Square,
+            drawPath(
+                scratchArcPath,
+                color = arc.color.copy(alpha = alpha * 0.55f),
+                style = Stroke(width = 6.5f * alpha + 1f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 blendMode = BlendMode.Plus
             )
-            drawLine(
-                color = Color.White.copy(alpha = alpha),
-                start = Offset(b.x0, b.y0),
-                end = Offset(b.x1, b.y1),
-                strokeWidth = b.width * 0.72f * alpha,
-                cap = StrokeCap.Square,
+            drawPath(
+                scratchArcPath,
+                color = Color.White.copy(alpha = alpha * 0.92f),
+                style = Stroke(width = 2.2f * alpha + 0.6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                blendMode = BlendMode.Plus
+            )
+        }
+
+        // Sleek tapered curved crescent blade slashes reusing scratchPath (replaces flat square bars)
+        for (b in slashBeams) {
+            if (!b.active) continue
+            val progress = (b.life / b.maxLife).coerceIn(0f, 1f)
+            val alpha = (1f - progress * progress).coerceIn(0f, 1f)
+            val dx = b.x1 - b.x0
+            val dy = b.y1 - b.y0
+            val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+            val nx = -dy / len
+            val ny = dx / len
+            val bow = (len * 0.19f).coerceIn(10f, 36f)
+            val midX = (b.x0 + b.x1) * 0.5f + nx * bow
+            val midY = (b.y0 + b.y1) * 0.5f + ny * bow
+            val innerMidX = (b.x0 + b.x1) * 0.5f + nx * (bow * 0.42f)
+            val innerMidY = (b.y0 + b.y1) * 0.5f + ny * (bow * 0.42f)
+
+            scratchPath.reset()
+            scratchPath.moveTo(b.x0, b.y0)
+            scratchPath.quadraticTo(midX, midY, b.x1, b.y1)
+            scratchPath.quadraticTo(innerMidX, innerMidY, b.x0, b.y0)
+            scratchPath.close()
+
+            drawPath(
+                path = scratchPath,
+                color = b.color.copy(alpha = alpha * 0.48f),
+                blendMode = BlendMode.Plus
+            )
+            drawPath(
+                path = scratchPath,
+                color = b.color.copy(alpha = alpha * 0.72f),
+                style = Stroke(width = (b.width * 0.55f * alpha).coerceAtLeast(1.2f), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                blendMode = BlendMode.Plus
+            )
+            scratchArcPath.reset()
+            scratchArcPath.moveTo(b.x0, b.y0)
+            scratchArcPath.quadraticTo(midX, midY, b.x1, b.y1)
+            drawPath(
+                path = scratchArcPath,
+                color = Color.White.copy(alpha = alpha * 0.94f),
+                style = Stroke(width = (b.width * 0.28f * alpha).coerceAtLeast(1.0f), cap = StrokeCap.Round),
                 blendMode = BlendMode.Plus
             )
         }

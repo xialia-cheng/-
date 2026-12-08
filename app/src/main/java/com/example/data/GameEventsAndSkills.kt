@@ -113,7 +113,8 @@ object GameEventsAndSkills {
         years: Int,
         slotIndex: Int,
         isBonus: Boolean = false,
-        excludeBaseNames: Set<String> = emptySet()
+        excludeBaseNames: Set<String> = emptySet(),
+        avoidEffectType: SkillEffectType? = null
     ): SpiritSkill {
         val tier = RingTier.fromYears(years)
         val slotStep = when (tier) {
@@ -139,8 +140,14 @@ object GameEventsAndSkills {
 
         val candidates = skillCatalog[element].orEmpty()
         val unowned = candidates.filter { it.baseName !in excludeBaseNames }
+        val complementary = if (avoidEffectType != null) {
+            unowned.filter { it.effect != avoidEffectType }
+        } else emptyList()
         var actualElement = element
         val chosen = when {
+            complementary.isNotEmpty() -> {
+                if (isBonus || years >= 100_000) complementary.takeLast(2).random() else complementary.random()
+            }
             unowned.isNotEmpty() -> {
                 if (isBonus || years >= 100_000) {
                     unowned.takeLast(2).random()
@@ -151,6 +158,8 @@ object GameEventsAndSkills {
             }
             else -> {
                 val fallbackElem = ElementType.entries.shuffled().firstOrNull { e ->
+                    skillCatalog[e].orEmpty().any { it.baseName !in excludeBaseNames && (avoidEffectType == null || it.effect != avoidEffectType) }
+                } ?: ElementType.entries.shuffled().firstOrNull { e ->
                     skillCatalog[e].orEmpty().any { it.baseName !in excludeBaseNames }
                 } ?: element
                 actualElement = fallbackElem
@@ -194,6 +203,26 @@ object GameEventsAndSkills {
             armorPenPct = scaledArmorPen,
             baseName = chosen.baseName
         )
+    }
+
+    /**
+     * Guarantees every 100k-year (and 1M-year) ring possesses two distinct, complementary spirit skills.
+     * Used on drop creation, nurturing across the 100k threshold, and legacy save migration.
+     */
+    fun ensureDualSkillForRing(
+        ring: SpiritRing,
+        excludeBaseNames: Set<String> = emptySet()
+    ): SpiritRing {
+        if (ring.years < 100_000 || ring.bonusSkill != null) return ring
+        val second = generateUniqueSkillForElement(
+            element = ring.secondaryElement ?: ring.element,
+            years = ring.years,
+            slotIndex = ring.slotIndex,
+            isBonus = true,
+            excludeBaseNames = excludeBaseNames + ring.skill.baseName,
+            avoidEffectType = ring.skill.effectType
+        )
+        return ring.copy(bonusSkill = second)
     }
 
     /**
@@ -832,6 +861,97 @@ object GameEventsAndSkills {
                 options = listOf(
                     DungeonEventOption("tide_break", "燃烧魂力强行破浪突围", "消耗35%当前魂力脱险，永久速度+6、防御+6"),
                     DungeonEventOption("tide_fight", "立于船头斩杀深海凶兽", "触发精英海兽战，胜后额外赏金 +240 金魂币！", isRisky = true)
+                )
+            )
+        }
+
+        // ======================== 6 CANON STORY RIVAL DUEL EVENTS ========================
+        if (stageIndex in 0..1) {
+            pool += DungeonEvent(
+                id = "story_duel_dai_mubai",
+                title = "剧情对决 · 邪眸白虎戴沐白",
+                description = "索托城外松林间，金发重瞳的史莱克老大抱臂而立，三道「黄·黄·紫」魂环缓缓升腾：“敢接我邪眸白虎三招吗？”",
+                badge = "剧情 · 魂师对决",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“白虎护身障、白虎烈光波——亮出你的魂环吧！”",
+                options = listOf(
+                    DungeonEventOption("duel_rival_dai_mubai", "应战！与戴沐白展开 1v1 魂师切磋", "对手自带3环与AI魂技，胜后获丰厚金魂币、经验与底蕴！", isRisky = true),
+                    DungeonEventOption("duel_rival_salute", "拱手论道切磋心得", "安全获得修炼经验并回复 25% 魂力")
+                )
+            )
+        }
+
+        if (stageIndex in 1..2) {
+            pool += DungeonEvent(
+                id = "story_duel_tang_san",
+                title = "剧情对决 · 千手修罗唐三",
+                description = "深蓝劲装少年负手而立，四道「黄·黄·紫·黑」越级魂环律动，蓝银藤蔓自指尖悄然蔓延：“以武会友，点到为止。”",
+                badge = "剧情 · 魂师对决",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“没有废物的武魂，只有废物的魂师——请赐教！”",
+                options = listOf(
+                    DungeonEventOption("duel_rival_tang_san", "全力迎战千手修罗唐三", "对手自带4环越级万年环与AI战术，胜后奖厚礼！", isRisky = true),
+                    DungeonEventOption("duel_rival_salute", "切磋魂力运转法门", "安全获得修炼经验并回复 25% 魂力")
+                )
+            )
+        }
+
+        if (stageIndex in 2..3) {
+            pool += DungeonEvent(
+                id = "story_duel_hu_liena",
+                title = "剧情对决 · 黄金一代胡列娜",
+                description = "绯红圣女礼袍在林风中猎猎作响，五道「黄·黄·紫·紫·黑」魂环升起，妖魅狐火照亮眉眼：“能抵挡我的魅惑，你便有资格被武魂殿记住。”",
+                badge = "剧情 · 魂师对决",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“黄金一代的骄傲，不容轻视！”",
+                options = listOf(
+                    DungeonEventOption("duel_rival_hu_liena", "迎战武魂殿圣女胡列娜", "对手自带5环妖狐魂技与控场AI，胜后获丰厚战利品！", isRisky = true),
+                    DungeonEventOption("duel_rival_salute", "凝神静气避其锋芒", "安全获得修炼经验并回复 25% 魂力")
+                )
+            )
+        }
+
+        if (stageIndex in 3..4) {
+            pool += DungeonEvent(
+                id = "story_duel_dugu_bo",
+                title = "剧情对决 · 毒斗罗独孤博",
+                description = "落日森林碧雾翻涌，墨绿长发老者凌空而立，九道封号斗罗魂环压得百兽噤声：“小怪物，敢不敢接老夫碧磷蛇皇几招？”",
+                badge = "剧情 · 封号对决",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“普天之下论群战用毒，老夫第二，无人敢称第一！”",
+                options = listOf(
+                    DungeonEventOption("duel_rival_dugu_bo", "直面九环封号斗罗独孤博", "对手自带9环碧磷蛇皇AI，胜后获巨额赏金与高阶魂骨几率！", isRisky = true),
+                    DungeonEventOption("duel_rival_salute", "以药理见解讨教前辈", "安全获得修炼经验并回复 25% 魂力")
+                )
+            )
+        }
+
+        if (stageIndex in 4..5) {
+            pool += DungeonEvent(
+                id = "story_duel_qian_renxue",
+                title = "剧情对决 · 天使圣女千仞雪",
+                description = "纯金圣光劈开阴云，六翼天使羽翼在身后完全展开，八道魂环中赫然悬浮着一圈炽烈十万年红环：“凡人，沐浴在天使裁决之下吧。”",
+                badge = "剧情 · 天使对决",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“天使降临，邪祟退散——亮出你最强的魂技！”",
+                options = listOf(
+                    DungeonEventOption("duel_rival_qian_renxue", "挑战八环天使圣女千仞雪", "对手自带8环含十万年红环AI，胜后奖丰厚战利品！", isRisky = true),
+                    DungeonEventOption("duel_rival_salute", "肃立致意暂避锋芒", "安全获得修炼经验并回复 25% 魂力")
+                )
+            )
+        }
+
+        if (stageIndex >= 5) {
+            pool += DungeonEvent(
+                id = "story_duel_bibi_dong",
+                title = "剧情对决 · 武魂殿教皇比比东",
+                description = "紫金教皇冠冕映着暗紫雷光，九道魂环齐亮——末尾两圈竟是令人窒息的十万年血红神环！“能走到这一步，你配见识教皇的真正实力。”",
+                badge = "剧情 · 教皇巅峰",
+                tone = EventTone.MYSTERY,
+                flavorQuote = "“死亡蛛皇降临——让我看看你的神王之路究竟有多远！”",
+                options = listOf(
+                    DungeonEventOption("duel_rival_bibi_dong", "决战九环教皇比比东", "终极魂师AI对决（含十万年双红环），胜后奖绝世战利品！", isRisky = true),
+                    DungeonEventOption("duel_rival_salute", "沉心感应教皇威压悟道", "安全获得修炼经验并回复 25% 魂力")
                 )
             )
         }

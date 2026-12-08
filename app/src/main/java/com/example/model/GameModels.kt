@@ -361,7 +361,11 @@ data class EnemyTemplate(
     val spdBase: Int,
     val spriteKey: String,
     val specialSkillName: String,
-    val introQuote: String = ""
+    val introQuote: String = "",
+    val isSpiritMaster: Boolean = false,
+    val martialSoulId: String? = null,
+    val presetRingYears: List<Int> = emptyList(),
+    val storyRivalId: String? = null
 )
 
 data class StatusState(
@@ -392,7 +396,20 @@ data class CombatEnemy(
     val turnCounter: Int = 0,
     val isChargingSpecial: Boolean = false,
     val isEnraged: Boolean = false,
-    val ccImmunityTurns: Int = 0
+    val ccImmunityTurns: Int = 0,
+    val isSpiritMaster: Boolean = false,
+    val martialSoulId: String? = null,
+    val maxMp: Int = 0,
+    val mp: Int = 0,
+    val rings: List<SpiritRing> = emptyList(),
+    val ringCooldowns: Map<Int, Int> = emptyMap(),
+    val lastCastRingIndex: Int = -1,
+    val isEndlessFloor: Boolean = false,
+    val endlessFloor: Int = 0,
+    val endlessBossEnrageStacks: Int = 0,
+    val endlessTimeLimitTurns: Int = 0,
+    val enemyDivineSense: Int = 60,
+    val onVictoryTag: String? = null
 )
 
 data class PendingRingDrop(
@@ -499,7 +516,14 @@ data class PlayerState(
     val godTrialStage: Int = 0,            // 0..9
     val ascendedGodKing: Boolean = false,
     val phoenixRebirthUsed: Boolean = false,
-    val seenEventIds: Set<String> = emptySet()
+    val seenEventIds: Set<String> = emptySet(),
+    val defeatedStoryRivals: Set<String> = emptySet(),
+    val spiritTool: SpiritTool? = null,
+    val hiddenWeapons: Int = 0,
+    val godhood: GodhoodState = GodhoodState(),
+    val endlessBestClimb: Int = 0,
+    val endlessBestApex: Int = 0,
+    val slaughterDomainUnlocked: Boolean = false
 ) {
     val activeRings: List<SpiritRing>
         get() = if (usingTwinSoul && twinSoulId != null) twinRings else rings
@@ -598,6 +622,9 @@ enum class GameScreen {
     HUNTING_GROUND,
     RING_ABSORB,
     GOD_TRIAL_SELECT,
+    ENDLESS_HUB,
+    ENDLESS_BLESSING,
+    LEADERBOARD,
     VICTORY_GOD_KING,
     DEFEAT,
     REINCARNATION

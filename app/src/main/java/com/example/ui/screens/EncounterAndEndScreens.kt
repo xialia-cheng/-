@@ -579,6 +579,7 @@ fun EndRunScreen(
     player: PlayerState,
     notice: String?,
     onOpenReincarnation: () -> Unit,
+    onEnterEndlessApex: (() -> Unit)? = null,
     onReturnTitle: () -> Unit
 ) {
     Column(
@@ -617,6 +618,17 @@ fun EndRunScreen(
                 StatMetricChip("魂环/Boss", "${player.activeRings.size}环/${player.bossesSlain}", ElemFire, Modifier.weight(0.95f))
             }
             Spacer(Modifier.height(18.dp))
+            if (isVictory && onEnterEndlessApex != null) {
+                PixelButton(
+                    text = "踏入无尽深渊 · 神王巅峰榜",
+                    subtitle = "携百级双神位直冲深渊高层",
+                    onClick = onEnterEndlessApex,
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = Color(0xFF4C1930),
+                    borderColor = RingCrimson
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             PixelButton(
                 text = "前往轮回神殿强化永久天赋",
                 leadingIcon = Icons.Default.Stars,

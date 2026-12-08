@@ -252,165 +252,229 @@ object SerratedGearRenderer {
                 size = ringRectSize,
                 style = Stroke(width = bandW * 2.2f)
             )
-            // Razor metallic silver-violet highlight bezel
+            // 3D Obsidian Rim Extrusion (gives volumetric metallic slab thickness)
+            val rimDropY = (bandW * 0.46f).coerceAtLeast(1.4f)
             drawOval(
-                color = bevelCol.copy(alpha = 0.85f * alphaScale * depthBright),
-                topLeft = ringRectTopLeft,
+                color = Color(0xFF04030A).copy(alpha = 0.92f * alphaScale),
+                topLeft = Offset(ringRectTopLeft.x, ringRectTopLeft.y + rimDropY),
                 size = ringRectSize,
-                style = Stroke(width = bandW * 0.75f)
+                style = Stroke(width = bandW * 2.15f)
+            )
+            // Cold silver-steel metallic bevel on upper-outer edge
+            drawOval(
+                color = Color(0xFFB8C9E8).copy(alpha = 0.78f * alphaScale * depthBright),
+                topLeft = Offset(ringRectTopLeft.x, ringRectTopLeft.y - bandW * 0.14f),
+                size = ringRectSize,
+                style = Stroke(width = (bandW * 0.72f).coerceAtLeast(1.1f))
             )
         } else {
+            val rimDropY = (bandW * 0.44f).coerceAtLeast(1.2f)
             // Soft outer aura strictly hugging the ring
             drawOval(
-                color = neonCol.copy(alpha = (0.28f + castBoost * 0.25f) * alphaScale * depthBright),
+                color = neonCol.copy(alpha = (0.26f + castBoost * 0.25f) * alphaScale * depthBright),
                 topLeft = ringRectTopLeft,
                 size = ringRectSize,
-                style = Stroke(width = bandW * 4.4f),
+                style = Stroke(width = bandW * 4.2f),
                 blendMode = BlendMode.Plus
             )
-            // Beveled dark contour edge for volumetric 3D relief
+            // 3D Bottom Rim Extrusion (volumetric jade / crystal / blood-gold thickness)
             drawOval(
-                color = bevelCol.copy(alpha = 0.72f * alphaScale),
-                topLeft = ringRectTopLeft,
+                color = bevelCol.copy(alpha = 0.84f * alphaScale),
+                topLeft = Offset(ringRectTopLeft.x, ringRectTopLeft.y + rimDropY),
                 size = ringRectSize,
-                style = Stroke(width = bandW * 2.45f)
+                style = Stroke(width = bandW * 2.30f)
             )
-            // Mid vivid body band scaled by tier.bandWidthMult
+            // Upper beveled contour edge
             drawOval(
-                color = neonCol.copy(alpha = (0.76f + castBoost * 0.22f) * alphaScale * depthBright),
+                color = bevelCol.copy(alpha = 0.68f * alphaScale),
                 topLeft = ringRectTopLeft,
                 size = ringRectSize,
-                style = Stroke(width = bandW * 1.65f),
+                style = Stroke(width = bandW * 2.25f)
+            )
+            // Vivid luminous main energy body band
+            drawOval(
+                color = neonCol.copy(alpha = (0.78f + castBoost * 0.20f) * alphaScale * depthBright),
+                topLeft = ringRectTopLeft,
+                size = ringRectSize,
+                style = Stroke(width = bandW * 1.62f),
                 blendMode = BlendMode.Plus
             )
         }
 
         // =====================================================================
-        // LAYER 3: ENGRAVED MICRO-GROOVES & SHARP INNER SPECULAR FILAMENT
+        // LAYER 3: UPPER SPECULAR RIDGE & INCANDESCENT ENERGY CORE FILAMENT
         // =====================================================================
+        val isWhiteRing = tier == RingTier.TEN_YEAR
+        val isYellowRing = tier == RingTier.HUNDRED_YEAR
         if (isDetailed && rx > 18f * density) {
-            val innerGrooveRx = rx * 0.965f
-            val innerGrooveRy = ry * 0.965f
+            val innerGrooveRx = rx * 0.962f
+            val innerGrooveRy = ry * 0.962f
             drawOval(
-                color = (if (isBlackRing) Color(0xFF281F44) else bevelCol).copy(alpha = 0.55f * alphaScale),
+                color = (if (isBlackRing) Color(0xFF2B2448) else bevelCol).copy(alpha = 0.52f * alphaScale),
                 topLeft = Offset(center.x - innerGrooveRx, center.y - innerGrooveRy),
                 size = Size(innerGrooveRx * 2f, innerGrooveRy * 2f),
-                style = Stroke(width = (bandW * 0.35f).coerceAtLeast(0.8f))
+                style = Stroke(width = (bandW * 0.34f).coerceAtLeast(0.8f))
             )
         }
+        // Crisp upper ridge filament (offset slightly upward for 3D top-lit sheen)
         drawOval(
-            color = coreCol.copy(alpha = (if (isBlackRing) 0.52f else 0.94f) * alphaScale * depthBright),
-            topLeft = ringRectTopLeft,
+            color = (if (isBlackRing) Color(0xFFD6E4FF) else coreCol)
+                .copy(alpha = (if (isBlackRing) 0.56f else 0.94f) * alphaScale * depthBright),
+            topLeft = Offset(ringRectTopLeft.x, ringRectTopLeft.y - bandW * 0.12f),
             size = ringRectSize,
-            style = Stroke(width = (bandW * 0.52f).coerceAtLeast(0.9f)),
+            style = Stroke(width = (bandW * 0.48f).coerceAtLeast(0.85f)),
             blendMode = blend
         )
 
         // =====================================================================
-        // LAYER 4: ZERO-ALLOCATION ROTATING SPECULAR ARCS (3D METALLIC SHEEN)
+        // LAYER 4: GLIDING SPECULAR LIGHT SWEEP (DUAL-TAIL LIVING ENERGY SHEEN)
         // =====================================================================
         if (!isBackHalf || isDetailed) {
-            val arcAlpha = (if (isBlackRing) 0.58f else 0.78f) * alphaScale * depthBright
+            val sweepCol = if (isBlackRing) Color(0xFFE0ECFF) else coreCol
+            val arcAlpha = (if (isBlackRing) 0.68f else 0.82f) * alphaScale * depthBright
+            val sweepStart = (rotDeg * 1.15f) % 360f
+            // Soft trailing glow tail
             drawArc(
-                color = coreCol.copy(alpha = arcAlpha),
-                startAngle = rotDeg % 360f,
-                sweepAngle = 44f,
+                color = sweepCol.copy(alpha = arcAlpha * 0.38f),
+                startAngle = sweepStart - 22f,
+                sweepAngle = 76f,
                 useCenter = false,
                 topLeft = ringRectTopLeft,
                 size = ringRectSize,
-                style = Stroke(width = bandW * 0.92f, cap = StrokeCap.Round),
+                style = Stroke(width = bandW * 1.15f, cap = StrokeCap.Round),
+                blendMode = blend
+            )
+            // Bright specular glint head + opposite counter-glint
+            drawArc(
+                color = sweepCol.copy(alpha = arcAlpha),
+                startAngle = sweepStart,
+                sweepAngle = 36f,
+                useCenter = false,
+                topLeft = ringRectTopLeft,
+                size = ringRectSize,
+                style = Stroke(width = bandW * 0.82f, cap = StrokeCap.Round),
                 blendMode = blend
             )
             drawArc(
-                color = coreCol.copy(alpha = arcAlpha * 0.8f),
-                startAngle = (rotDeg + 180f) % 360f,
-                sweepAngle = 44f,
+                color = sweepCol.copy(alpha = arcAlpha * 0.72f),
+                startAngle = (sweepStart + 180f) % 360f,
+                sweepAngle = 32f,
                 useCenter = false,
                 topLeft = ringRectTopLeft,
                 size = ringRectSize,
-                style = Stroke(width = bandW * 0.92f, cap = StrokeCap.Round),
+                style = Stroke(width = bandW * 0.78f, cap = StrokeCap.Round),
                 blendMode = blend
             )
         }
 
         // =====================================================================
-        // LAYER 5: CLEAN SERRATED SAWTOOTH GEARS (SINGLE / DUAL / TRIPLE)
+        // LAYER 5: TIER-SPECIFIC STRUCTURAL GEOMETRY (ZERO CLUTTER)
+        //   White = smooth translucent jade | Yellow = subtle warm wave
+        //   Purple = crystal sawtooth       | Black  = Obsidian-Iron razor teeth
+        //   Red   = Blood-Jade + inner gold rail | Gold = Sovereign dual rails + 4 seals
         // =====================================================================
         val toothCount = tier.toothCount
-        buildSerratedGearPathInto(
-            path = scratchOuterPath,
-            center = center,
-            outerRadiusX = rx * 1.028f,
-            outerRadiusY = ry * 1.028f,
-            toothDepthRatio = if (isBlackRing) 0.068f else 0.058f,
-            toothCount = toothCount,
-            rotationRad = rotRad,
-            sawtoothSkew = 0.24f * dir
-        )
-        if (isBlackRing) {
-            drawPath(
+        if (!isWhiteRing) {
+            val depthRatio = when {
+                isYellowRing -> 0.032f
+                isBlackRing -> 0.064f
+                else -> 0.054f
+            }
+            buildSerratedGearPathInto(
                 path = scratchOuterPath,
-                color = Color(0xFF0A0714).copy(alpha = 0.94f * alphaScale),
-                style = Stroke(width = bandW * 0.95f, join = StrokeJoin.Miter)
+                center = center,
+                outerRadiusX = rx * 1.024f,
+                outerRadiusY = ry * 1.024f,
+                toothDepthRatio = depthRatio,
+                toothCount = toothCount,
+                rotationRad = rotRad,
+                sawtoothSkew = if (isYellowRing) 0.08f * dir else 0.22f * dir
             )
-            drawPath(
-                path = scratchOuterPath,
-                color = bevelCol.copy(alpha = 0.78f * alphaScale * depthBright),
-                style = Stroke(width = (bandW * 0.38f).coerceAtLeast(0.8f), join = StrokeJoin.Miter)
-            )
-        } else {
-            drawPath(
-                path = scratchOuterPath,
-                color = neonCol.copy(alpha = (0.44f + castBoost * 0.22f) * alphaScale * depthBright),
-                style = Stroke(width = bandW * 1.10f, join = StrokeJoin.Miter),
-                blendMode = BlendMode.Plus
-            )
-            drawPath(
-                path = scratchOuterPath,
-                color = coreCol.copy(alpha = 0.86f * alphaScale * depthBright),
-                style = Stroke(width = (bandW * 0.44f).coerceAtLeast(0.85f), join = StrokeJoin.Miter),
-                blendMode = BlendMode.Plus
-            )
+            if (isBlackRing) {
+                drawPath(
+                    path = scratchOuterPath,
+                    color = Color(0xFF0A0714).copy(alpha = 0.94f * alphaScale),
+                    style = Stroke(width = bandW * 0.92f, join = StrokeJoin.Miter)
+                )
+                drawPath(
+                    path = scratchOuterPath,
+                    color = Color(0xFFC0D4F4).copy(alpha = 0.80f * alphaScale * depthBright),
+                    style = Stroke(width = (bandW * 0.36f).coerceAtLeast(0.8f), join = StrokeJoin.Miter)
+                )
+            } else {
+                drawPath(
+                    path = scratchOuterPath,
+                    color = neonCol.copy(alpha = (0.42f + castBoost * 0.22f) * alphaScale * depthBright),
+                    style = Stroke(width = bandW * 1.04f, join = StrokeJoin.Miter),
+                    blendMode = BlendMode.Plus
+                )
+                drawPath(
+                    path = scratchOuterPath,
+                    color = coreCol.copy(alpha = 0.84f * alphaScale * depthBright),
+                    style = Stroke(width = (bandW * 0.42f).coerceAtLeast(0.85f), join = StrokeJoin.Miter),
+                    blendMode = BlendMode.Plus
+                )
+            }
         }
 
-        // Clean counter-rotating inner gear for 100k Red and 1M Gold
+        // Blood-Jade inner crimson-gold filament rail (100k Red) & Sovereign inner gear (1M Gold)
         if ((isRedRing || isGoldRing) && rx > 16f * density) {
+            val innerRx = rx * 0.875f
+            val innerRy = ry * 0.875f
+            drawOval(
+                color = (if (isRedRing) Color(0xFFFFD180) else Color(0xFFFFF5B8))
+                    .copy(alpha = 0.64f * alphaScale * depthBright),
+                topLeft = Offset(center.x - innerRx, center.y - innerRy),
+                size = Size(innerRx * 2f, innerRy * 2f),
+                style = Stroke(width = (bandW * 0.34f).coerceAtLeast(0.85f)),
+                blendMode = BlendMode.Plus
+            )
             buildSerratedGearPathInto(
                 path = scratchInnerPath,
                 center = center,
-                outerRadiusX = rx * 0.905f,
-                outerRadiusY = ry * 0.905f,
-                toothDepthRatio = 0.062f,
+                outerRadiusX = rx * 0.91f,
+                outerRadiusY = ry * 0.91f,
+                toothDepthRatio = 0.052f,
                 toothCount = (toothCount * 3) / 4,
-                rotationRad = -rotRad * 1.25f,
-                sawtoothSkew = -0.26f * dir
+                rotationRad = -rotRad * 1.20f,
+                sawtoothSkew = -0.22f * dir
             )
             drawPath(
                 path = scratchInnerPath,
-                color = neonCol.copy(alpha = 0.68f * alphaScale * depthBright),
-                style = Stroke(width = (bandW * 0.56f).coerceAtLeast(0.95f), join = StrokeJoin.Miter),
+                color = neonCol.copy(alpha = 0.62f * alphaScale * depthBright),
+                style = Stroke(width = (bandW * 0.48f).coerceAtLeast(0.9f), join = StrokeJoin.Miter),
                 blendMode = BlendMode.Plus
             )
         }
 
-        // Pure tertiary golden filigree halo for 1M Million-Year Gold ring
+        // God-King 1M Gold Ring: pure outer sacred rail + 4 crisp minimal diamond divine seals
         if (isGoldRing && rx > 20f * density) {
-            buildSerratedGearPathInto(
-                path = scratchTertiaryPath,
-                center = center,
-                outerRadiusX = rx * 1.072f,
-                outerRadiusY = ry * 1.072f,
-                toothDepthRatio = 0.045f,
-                toothCount = toothCount / 2,
-                rotationRad = rotRad * 0.50f,
-                sawtoothSkew = 0.14f * dir
-            )
-            drawPath(
-                path = scratchTertiaryPath,
-                color = Color(0xFFFFF8CC).copy(alpha = 0.62f * alphaScale * depthBright),
-                style = Stroke(width = (bandW * 0.36f).coerceAtLeast(0.85f), join = StrokeJoin.Miter),
+            val outerRailRx = rx * 1.078f
+            val outerRailRy = ry * 1.078f
+            drawOval(
+                color = Color(0xFFFFF8CC).copy(alpha = 0.58f * alphaScale * depthBright),
+                topLeft = Offset(center.x - outerRailRx, center.y - outerRailRy),
+                size = Size(outerRailRx * 2f, outerRailRy * 2f),
+                style = Stroke(width = (bandW * 0.32f).coerceAtLeast(0.85f)),
                 blendMode = BlendMode.Plus
             )
+            val sealSize = (bandW * 1.05f).coerceIn(2.4f, 6.0f)
+            for (k in 0 until 4) {
+                val a = rotRad * 0.7f + k * (PI.toFloat() * 0.5f)
+                val sx = center.x + cos(a) * rx
+                val sy = center.y + sin(a) * ry
+                scratchTertiaryPath.reset()
+                scratchTertiaryPath.moveTo(sx, sy - sealSize)
+                scratchTertiaryPath.lineTo(sx + sealSize * 0.75f, sy)
+                scratchTertiaryPath.lineTo(sx, sy + sealSize)
+                scratchTertiaryPath.lineTo(sx - sealSize * 0.75f, sy)
+                scratchTertiaryPath.close()
+                drawPath(
+                    path = scratchTertiaryPath,
+                    color = Color(0xFFFFFCE0).copy(alpha = 0.90f * alphaScale * depthBright),
+                    blendMode = BlendMode.Plus
+                )
+            }
         }
     }
 

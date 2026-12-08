@@ -55,12 +55,99 @@ fun DungeonHubScreen(
     onOpenAudioSettings: () -> Unit = {},
     onPreviewRingSound: (RingTier) -> Unit,
     onOpenSaveDialog: () -> Unit,
+    onStartStoryRival: (String) -> Unit = {},
+    initialMapScroll: Int = 0,
+    onMapScrollChanged: (Int) -> Unit = {},
+    onSublimateRing: (Int) -> Unit = {},
     onReturnTitle: () -> Unit
 ) {
     val player = state.player
     val soul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
     val stats = remember(player, state.talents) { CombatEngine.computeDerivedStats(player, state.talents) }
     val stage = GameData.dungeonStages[player.currentStageIndex.coerceIn(0, GameData.dungeonStages.lastIndex)]
+    var showStoryArenaDialog by remember { mutableStateOf(false) }
+
+    if (showStoryArenaDialog) {
+        AlertDialog(
+            onDismissRequest = { showStoryArenaDialog = false },
+            containerColor = DungeonStoneDark,
+            titleContentColor = DungeonGoldBright,
+            textContentColor = ParchmentWhite,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.MilitaryTech, contentDescription = null, tint = DungeonGoldBright, modifier = Modifier.size(22.dp))
+                    Text("剧情演武场 · 魂师切磋", style = MaterialTheme.typography.titleLarge)
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "与斗罗原著魂师进行 1v1 AI 回合制切磋。对手拥有专属武魂、多魂环与独立魂技；首次击败获丰厚金魂币与底蕴！",
+                        color = ParchmentSecondary,
+                        fontSize = 11.sp,
+                        fontFamily = PixelMonoFont
+                    )
+                    GameData.storyRivals.forEach { rival ->
+                        val rivalId = rival.storyRivalId ?: rival.id
+                        val unlocked = player.currentStageIndex >= rival.stageIndex
+                        val cleared = rivalId in player.defeatedStoryRivals
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (unlocked) DungeonStoneMid else DungeonAbyss)
+                                .border(
+                                    1.dp,
+                                    if (cleared) HpGreen.copy(alpha = 0.7f) else if (unlocked) DungeonGold.copy(alpha = 0.75f) else DungeonBorderDim,
+                                    RoundedCornerShape(9.dp)
+                                )
+                                .padding(horizontal = 9.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = rival.name,
+                                    color = if (unlocked) DungeonGoldBright else ParchmentMuted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = PixelMonoFont
+                                )
+                                Text(
+                                    text = "第${rival.stageIndex + 1}章解锁 · ${rival.presetRingYears.size}环 · ${if (cleared) "已首胜" else "首胜厚礼"}",
+                                    color = if (cleared) HpGreen else ParchmentSecondary,
+                                    fontSize = 10.sp,
+                                    fontFamily = PixelMonoFont
+                                )
+                            }
+                            PixelButton(
+                                text = if (!unlocked) "未解锁" else if (cleared) "复战" else "切磋",
+                                onClick = {
+                                    showStoryArenaDialog = false
+                                    onStartStoryRival(rivalId)
+                                },
+                                enabled = unlocked,
+                                compact = true,
+                                containerColor = if (cleared) DungeonStoneLight else DungeonGoldDeep,
+                                borderColor = if (unlocked) DungeonGoldBright else DungeonBorderDim
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showStoryArenaDialog = false }) {
+                    Text("关闭", color = DungeonGoldBright, fontFamily = PixelMonoFont)
+                }
+            }
+        )
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -102,6 +189,13 @@ fun DungeonHubScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            GlassIconButton(
+                                icon = Icons.Default.MilitaryTech,
+                                contentDescription = "剧情演武场",
+                                tint = RingCrimsonGlow,
+                                onClick = { showStoryArenaDialog = true },
+                                buttonSize = 32.dp
+                            )
                             AudioControlCluster(
                                 isMuted = state.isMuted,
                                 isBgmEnabled = state.isBgmEnabled,
@@ -242,6 +336,8 @@ fun DungeonHubScreen(
                     player = player,
                     nodes = state.dungeonNodes,
                     reachableIds = reachableNodeIds,
+                    initialScroll = initialMapScroll,
+                    onScrollChanged = onMapScrollChanged,
                     onEnterNode = onEnterNode,
                     onEnterGodTrials = onEnterGodTrials
                 )
@@ -250,7 +346,8 @@ fun DungeonHubScreen(
                     stats = stats,
                     onToggleTwinSoul = onToggleTwinSoul,
                     onNurtureRing = onNurtureRing,
-                    onPreviewRingSound = onPreviewRingSound
+                    onPreviewRingSound = onPreviewRingSound,
+                    onSublimateRing = onSublimateRing
                 )
                 HubTab.BONES -> SpiritBonesTab(player = player)
                 HubTab.CODEX -> SynergyCodexTab(player = player, stats = stats)
@@ -300,15 +397,24 @@ private fun DungeonMapTab(
     player: PlayerState,
     nodes: List<DungeonNode>,
     reachableIds: Set<String>,
+    initialScroll: Int = 0,
+    onScrollChanged: (Int) -> Unit = {},
     onEnterNode: (String) -> Unit,
     onEnterGodTrials: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    key(stage.index) {
+        val scrollState = rememberScrollState(initial = initialScroll)
+        LaunchedEffect(scrollState) {
+            snapshotFlow { scrollState.value }.collect { offset ->
+                onScrollChanged(offset)
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         PixelPanel(borderColor = DungeonGold, backgroundColor = DungeonStoneMid) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -595,6 +701,7 @@ private fun DungeonMapTab(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -603,7 +710,8 @@ private fun RingHallTab(
     stats: DerivedStats,
     onToggleTwinSoul: () -> Unit,
     onNurtureRing: (Int) -> Unit,
-    onPreviewRingSound: (RingTier) -> Unit
+    onPreviewRingSound: (RingTier) -> Unit,
+    onSublimateRing: (Int) -> Unit = {}
 ) {
     var selectedIdx by remember(player.activeSoulId) { mutableIntStateOf(0) }
     var concentricView by remember { mutableStateOf(false) }
@@ -807,7 +915,21 @@ private fun RingHallTab(
                         Text(ring.skill.description, style = MaterialTheme.typography.bodyMedium, color = ParchmentWhite)
                         ring.bonusSkill?.let { b ->
                             val bonusMp = CombatEngine.effectiveMpCost(ring, b, stats.maxMp, clashActive, true, stats.mpCostReduction)
-                            Text("★ 十万年双魂技：${b.name} (${bonusMp}MP · CD3T)", color = RingCrimsonGlow, fontSize = 11.sp, fontFamily = PixelMonoFont, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    "★ 技二 · ${b.name} (${bonusMp}MP · CD3T)",
+                                    color = RingCrimsonGlow,
+                                    fontSize = 11.sp,
+                                    fontFamily = PixelMonoFont,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                ElementTag(b.element)
+                            }
+                            Text(b.description, color = ParchmentSecondary, fontSize = 10.sp, fontFamily = PixelMonoFont)
                         }
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -825,6 +947,16 @@ private fun RingHallTab(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = PixelMonoFont
+                            )
+                        }
+                        if (player.godhood.unlocked && ring.years in 100_000 until 1_000_000) {
+                            PixelButton(
+                                text = "升华百万",
+                                onClick = { onSublimateRing(idx) },
+                                enabled = player.heritageYears >= 5_000,
+                                containerColor = Color(0xFF5D4211),
+                                borderColor = DungeonGoldBright,
+                                compact = true
                             )
                         }
                         Icon(

@@ -421,4 +421,81 @@ class DouluoBalanceAndCanonTest {
         }
         assertFalse("beast_sacrifice should no longer appear at stage 3 (gated to stage >= 5)", "beast_sacrifice" in stage3Seen)
     }
+
+    @Test
+    fun `100k and 1M rings always grant two distinct complementary skills across drop and migration`() {
+        val serpentTpl = GameData.enemyTemplates.first { it.id == "sun_serpent_boss" }
+        val serpent = CombatEngine.spawnEnemy(serpentTpl, 75, 4)
+        val drop100k = CombatEngine.createRingDropFromEnemy(serpent, slotHint = 6)
+        assertNotNull("100k ring drop must include a 2nd bonusSkill", drop100k.bonusSkill)
+        assertNotEquals("100k dual skills must have distinct baseName", drop100k.skill.baseName, drop100k.bonusSkill!!.baseName)
+
+        // Legacy 100k ring with bonusSkill == null must be auto-migrated with a complementary 2nd skill
+        val legacyRing = SpiritRing(
+            id = "legacy_100k",
+            slotIndex = 7,
+            years = 120_000,
+            element = ElementType.FIRE,
+            sourceBeast = "旧存档十万年魂兽",
+            skill = GameEventsAndSkills.generateUniqueSkillForElement(ElementType.FIRE, 120_000, 7),
+            bonusSkill = null
+        )
+        val migrated = GameEventsAndSkills.ensureDualSkillForRing(legacyRing)
+        assertNotNull("Legacy 100k ring must receive 2nd skill on migration", migrated.bonusSkill)
+        assertNotEquals(migrated.skill.baseName, migrated.bonusSkill!!.baseName)
+    }
+
+    @Test
+    fun `all 12 bespoke human Spirit Master and event sprites have exact 32x32 uniform dimensions`() {
+        val humans = com.example.ui.vfx.PixelHumanSprites.allHumanEnemyMatrices()
+        assertEquals("Expected 12 human characters x 2 frames = 24 matrices", 24, humans.size)
+        humans.forEach { (id, mat) ->
+            assertEquals("Human sprite $id row count mismatch", 32, mat.size)
+            mat.forEachIndexed { r, row ->
+                assertEquals("Human sprite $id row $r width mismatch", 32, row.length)
+            }
+        }
+    }
+
+    @Test
+    fun `story rivals spawn with own rings and SpiritMasterBotAi obeys MP economy and damage bounds`() {
+        assertEquals(6, GameData.storyRivals.size)
+        GameData.storyRivals.forEach { tpl ->
+            val bot = CombatEngine.spawnEnemy(tpl, playerLevel = 12 + tpl.stageIndex * 14, stageIndex = tpl.stageIndex)
+            assertTrue("${tpl.name} must be isSpiritMaster", bot.isSpiritMaster)
+            assertEquals(tpl.presetRingYears.size, bot.rings.size)
+            assertTrue("${tpl.name} must have positive MP pool", bot.maxMp > 0 && bot.mp == bot.maxMp)
+            assertTrue("${tpl.name} must predict tactical intent", bot.intentText.isNotBlank())
+
+            // Any 100k ring on a story rival must also have two skills
+            bot.rings.filter { it.years >= 100_000 }.forEach { r ->
+                assertNotNull("${tpl.name} 100k ring must have bonusSkill", r.bonusSkill)
+            }
+
+            // Simulate 8 turns of bot AI decisions: must cast skills AND weave basic attacks when MP drops
+            var sim = bot
+            var casts = 0
+            var basics = 0
+            repeat(8) {
+                when (val d = com.example.engine.SpiritMasterBotAi.decideAction(sim, playerShield = 0)) {
+                    is com.example.engine.BotDecision.CastRingSkill -> {
+                        casts++
+                        val botDmg = CombatEngine.calculateBotSkillDamage(sim.atk, d.ring, d.skill, playerDef = 60 + tpl.stageIndex * 28, enemyCursed = false)
+                        val bossRef = CombatEngine.calculateEnemyDamage(sim.atk, isSpecial = true, playerDef = 60 + tpl.stageIndex * 28, enemyCursed = false)
+                        assertTrue("Bot skill dmg ($botDmg) must stay balanced near boss special ($bossRef)", botDmg <= (bossRef * 1.25f).toInt() + 15)
+                        val nextCds = sim.ringCooldowns.mapValues { (_, v) -> v - 1 }.filterValues { it > 0 }.toMutableMap()
+                        nextCds[d.ring.slotIndex] = d.cooldownTurns
+                        sim = sim.copy(mp = (sim.mp - d.mpCost).coerceAtLeast(0), ringCooldowns = nextCds, turnCounter = sim.turnCounter + 1)
+                    }
+                    is com.example.engine.BotDecision.BasicAttack -> {
+                        basics++
+                        val nextCds = sim.ringCooldowns.mapValues { (_, v) -> v - 1 }.filterValues { it > 0 }
+                        sim = sim.copy(mp = (sim.mp + d.mpRegen).coerceAtMost(sim.maxMp), ringCooldowns = nextCds, turnCounter = sim.turnCounter + 1)
+                    }
+                }
+            }
+            assertTrue("${tpl.name} bot must cast at least 2 ring skills in 8 turns", casts >= 2)
+            assertTrue("${tpl.name} bot must weave basic attacks for MP regen", basics >= 1)
+        }
+    }
 }

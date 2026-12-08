@@ -39,6 +39,7 @@ fun TitleScreen(
     isMuted: Boolean,
     isBgmEnabled: Boolean,
     updateState: com.example.update.AppUpdateUiState = com.example.update.AppUpdateUiState(),
+    hasEndlessRun: Boolean = false,
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
     onOpenAudioSettings: () -> Unit = {},
@@ -46,6 +47,9 @@ fun TitleScreen(
     onPreviewRingSound: (RingTier) -> Unit,
     onContinue: () -> Unit,
     onNewAwakening: () -> Unit,
+    onStartEndless: (EndlessModeType) -> Unit = {},
+    onContinueEndless: () -> Unit = {},
+    onOpenLeaderboard: () -> Unit = {},
     onOpenReincarnation: () -> Unit,
     onOpenSaveDialog: () -> Unit
 ) {
@@ -252,6 +256,7 @@ fun TitleScreen(
             }
 
             // Primary Action Stack
+            var showEndlessPicker by remember { mutableStateOf(false) }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -283,6 +288,29 @@ fun TitleScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     PixelButton(
+                        text = if (hasEndlessRun) "无尽深渊(可续战)" else "无尽深渊 · 试炼塔",
+                        subtitle = "32重奇遇 · 双模式冲层",
+                        onClick = { showEndlessPicker = true },
+                        modifier = Modifier.weight(1.15f),
+                        containerColor = Color(0xFF4C1930),
+                        borderColor = RingCrimson,
+                        testTag = "endless_abyss_btn"
+                    )
+                    PixelButton(
+                        text = "深渊双榜",
+                        subtitle = "全服风云录",
+                        onClick = onOpenLeaderboard,
+                        modifier = Modifier.weight(0.85f),
+                        containerColor = Color(0xFF1A315A),
+                        borderColor = MpAzure,
+                        testTag = "leaderboard_btn"
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PixelButton(
                         text = "轮回神格天赋",
                         leadingIcon = Icons.Default.Stars,
                         onClick = onOpenReincarnation,
@@ -299,6 +327,65 @@ fun TitleScreen(
                         containerColor = DungeonStoneMid,
                         borderColor = DungeonBorderDim,
                         testTag = "save_code_btn"
+                    )
+                }
+
+                if (showEndlessPicker) {
+                    AlertDialog(
+                        onDismissRequest = { showEndlessPicker = false },
+                        containerColor = DungeonStoneDark,
+                        title = {
+                            Text(
+                                text = "无尽深渊 · 选择试炼模式",
+                                color = DungeonGoldBright,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (hasEndlessRun) {
+                                    PixelButton(
+                                        text = "继续上次无尽深渊进度",
+                                        subtitle = "载入深渊自动存档",
+                                        onClick = {
+                                            showEndlessPicker = false
+                                            onContinueEndless()
+                                        },
+                                        containerColor = Color(0xFF1A4B34),
+                                        borderColor = HpGreen,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                PixelButton(
+                                    text = "公平肉鸽爬塔（无尽爬塔榜）",
+                                    subtitle = "Lv.30 标准三环公平起跑 · 纯深渊构筑",
+                                    onClick = {
+                                        showEndlessPicker = false
+                                        onStartEndless(com.example.model.EndlessModeType.ROGUELIKE_CLIMB)
+                                    },
+                                    containerColor = Color(0xFF1A3A5A),
+                                    borderColor = MpAzure,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                PixelButton(
+                                    text = "神王巅峰直冲（神王巅峰榜）",
+                                    subtitle = if (hasSavedRun) "继承当前主线存档 / 百级神位战力冲层" else "开启百级双神位直接挑战深渊高层",
+                                    onClick = {
+                                        showEndlessPicker = false
+                                        onStartEndless(com.example.model.EndlessModeType.GOD_KING_APEX)
+                                    },
+                                    containerColor = DungeonGoldDeep,
+                                    borderColor = DungeonGold,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        },
+                        confirmButton = {},
+                        dismissButton = {
+                            TextButton(onClick = { showEndlessPicker = false }) {
+                                Text("取消", color = ParchmentMuted)
+                            }
+                        }
                     )
                 }
 

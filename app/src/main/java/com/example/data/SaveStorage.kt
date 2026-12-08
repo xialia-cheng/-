@@ -14,6 +14,7 @@ class SaveStorage(context: Context) {
 
     companion object {
         private const val KEY_RUN_JSON = "active_run_json"
+        private const val KEY_ENDLESS_JSON = "active_endless_json"
         private const val KEY_META_JSON = "meta_talents_json"
         private const val KEY_AUDIO_MUTED = "audio_muted"
         private const val KEY_AUDIO_BGM_ENABLED = "audio_bgm_enabled"
@@ -293,13 +294,32 @@ class SaveStorage(context: Context) {
         put("ascendedGodKing", p.ascendedGodKing)
         put("phoenixRebirthUsed", p.phoenixRebirthUsed)
         put("seenEventIds", JSONArray().apply { p.seenEventIds.forEach { put(it) } })
+        put("defeatedStoryRivals", JSONArray().apply { p.defeatedStoryRivals.forEach { put(it) } })
+        p.spiritTool?.let { put("spiritTool", encodeSpiritTool(it)) }
+        put("hiddenWeapons", p.hiddenWeapons)
+        put("godhood", encodeGodhood(p.godhood))
+        put("endlessBestClimb", p.endlessBestClimb)
+        put("endlessBestApex", p.endlessBestApex)
+        put("slaughterDomainUnlocked", p.slaughterDomainUnlocked)
     }
 
     private fun decodePlayer(j: JSONObject): PlayerState {
         val ringsArr = j.optJSONArray("rings") ?: JSONArray()
-        val rings = (0 until ringsArr.length()).map { decodeRing(ringsArr.getJSONObject(it)) }
+        val rawRings = (0 until ringsArr.length()).map { decodeRing(ringsArr.getJSONObject(it)) }
+        val usedRingNames = rawRings.flatMap { listOfNotNull(it.skill.baseName, it.bonusSkill?.baseName) }.toMutableSet()
+        val rings = rawRings.map { r ->
+            GameEventsAndSkills.ensureDualSkillForRing(r, usedRingNames).also { migrated ->
+                migrated.bonusSkill?.let { usedRingNames += it.baseName }
+            }
+        }
         val twinArr = j.optJSONArray("twinRings") ?: JSONArray()
-        val twinRings = (0 until twinArr.length()).map { decodeRing(twinArr.getJSONObject(it)) }
+        val rawTwinRings = (0 until twinArr.length()).map { decodeRing(twinArr.getJSONObject(it)) }
+        val usedTwinNames = rawTwinRings.flatMap { listOfNotNull(it.skill.baseName, it.bonusSkill?.baseName) }.toMutableSet()
+        val twinRings = rawTwinRings.map { r ->
+            GameEventsAndSkills.ensureDualSkillForRing(r, usedTwinNames).also { migrated ->
+                migrated.bonusSkill?.let { usedTwinNames += it.baseName }
+            }
+        }
         val bonesArr = j.optJSONArray("bones") ?: JSONArray()
         val bonesMap = mutableMapOf<BoneSlot, SpiritBone>()
         for (i in 0 until bonesArr.length()) {
@@ -322,6 +342,8 @@ class SaveStorage(context: Context) {
         }
         val seenArr = j.optJSONArray("seenEventIds") ?: JSONArray()
         val seenIds = (0 until seenArr.length()).mapNotNull { seenArr.optString(it).takeIf { s -> s.isNotBlank() } }.toSet()
+        val rivalsArr = j.optJSONArray("defeatedStoryRivals") ?: JSONArray()
+        val defeatedRivals = (0 until rivalsArr.length()).mapNotNull { rivalsArr.optString(it).takeIf { s -> s.isNotBlank() } }.toSet()
 
         return PlayerState(
             martialSoulId = j.optString("martialSoulId", "blue_silver_grass"),
@@ -330,7 +352,7 @@ class SaveStorage(context: Context) {
             twinSoulId = if (!j.isNull("twinSoulId")) j.getString("twinSoulId").takeIf { it.isNotBlank() } else null,
             usingTwinSoul = j.optBoolean("usingTwinSoul", false),
             innatePower = j.optInt("innatePower", 9).coerceIn(1, 10),
-            level = j.optInt("level", 1).coerceIn(1, 100),
+            level = j.optInt("level", 1).coerceIn(1, 200),
             exp = j.optInt("exp", 0).coerceAtLeast(0),
             maxHp = j.optInt("maxHp", 180).coerceAtLeast(60),
             hp = j.optInt("hp", 180).coerceAtLeast(1),
@@ -357,7 +379,217 @@ class SaveStorage(context: Context) {
             godTrialStage = j.optInt("godTrialStage", 0).coerceIn(0, 9),
             ascendedGodKing = j.optBoolean("ascendedGodKing", false),
             phoenixRebirthUsed = j.optBoolean("phoenixRebirthUsed", false),
-            seenEventIds = seenIds
+            seenEventIds = seenIds,
+            defeatedStoryRivals = defeatedRivals,
+            spiritTool = j.optJSONObject("spiritTool")?.let { decodeSpiritTool(it) },
+            hiddenWeapons = j.optInt("hiddenWeapons", 0).coerceAtLeast(0),
+            godhood = j.optJSONObject("godhood")?.let { decodeGodhood(it) } ?: GodhoodState(),
+            endlessBestClimb = j.optInt("endlessBestClimb", 0).coerceAtLeast(0),
+            endlessBestApex = j.optInt("endlessBestApex", 0).coerceAtLeast(0),
+            slaughterDomainUnlocked = j.optBoolean("slaughterDomainUnlocked", false)
         )
+    }
+
+    private fun encodeSpiritTool(t: SpiritTool): JSONObject = JSONObject().apply {
+        put("id", t.id)
+        put("name", t.name)
+        put("rarity", t.rarity.name)
+        put("enhanceLv", t.enhanceLv)
+        put("atkPct", t.atkPct.toDouble())
+        put("defPct", t.defPct.toDouble())
+        put("critBonus", t.critBonus.toDouble())
+        put("skillDmgPct", t.skillDmgPct.toDouble())
+    }
+
+    private fun decodeSpiritTool(j: JSONObject): SpiritTool = SpiritTool(
+        id = j.optString("id", "tool_saved"),
+        name = j.optString("name", "定装魂导器"),
+        rarity = runCatching { ToolRarity.valueOf(j.optString("rarity", "RARE")) }.getOrDefault(ToolRarity.RARE),
+        enhanceLv = j.optInt("enhanceLv", 0).coerceIn(0, 20),
+        atkPct = j.optFiniteFloat("atkPct", 0f).coerceIn(0f, 1.5f),
+        defPct = j.optFiniteFloat("defPct", 0f).coerceIn(0f, 1.5f),
+        critBonus = j.optFiniteFloat("critBonus", 0f).coerceIn(0f, 0.5f),
+        skillDmgPct = j.optFiniteFloat("skillDmgPct", 0f).coerceIn(0f, 1.5f)
+    )
+
+    private fun encodeGodhood(g: GodhoodState): JSONObject = JSONObject().apply {
+        put("unlocked", g.unlocked)
+        put("primaryPosition", g.primaryPosition.name)
+        g.secondaryPosition?.let { put("secondaryPosition", it.name) }
+        put("unlockedPositions", JSONArray().apply { g.unlockedPositions.forEach { put(it.name) } })
+        put("divinePower", g.divinePower)
+        put("divineSense", g.divineSense)
+        put("positionExp", g.positionExp)
+        g.activeDomainPosition?.let { put("activeDomainPosition", it.name) }
+        put("domainTurnsLeft", g.domainTurnsLeft)
+        put("positionSwapCooldown", g.positionSwapCooldown)
+        put("divineSkillCooldown", g.divineSkillCooldown)
+        g.superArtifact?.let { put("superArtifact", it.name) }
+        put("artifactSkillCounter", g.artifactSkillCounter)
+    }
+
+    private fun decodeGodhood(j: JSONObject): GodhoodState {
+        val posArr = j.optJSONArray("unlockedPositions") ?: JSONArray()
+        val unlockedSet = (0 until posArr.length()).mapNotNull {
+            runCatching { GodPosition.valueOf(posArr.getString(it)) }.getOrNull()
+        }.toSet().ifEmpty { setOf(GodPosition.SEA_GOD, GodPosition.ASURA_GOD) }
+        val primary = runCatching { GodPosition.valueOf(j.optString("primaryPosition", "SEA_GOD")) }.getOrDefault(GodPosition.SEA_GOD)
+        val secondary = if (!j.isNull("secondaryPosition")) {
+            runCatching { GodPosition.valueOf(j.getString("secondaryPosition")) }.getOrNull()
+        } else null
+        val activeDomain = if (!j.isNull("activeDomainPosition")) {
+            runCatching { GodPosition.valueOf(j.getString("activeDomainPosition")) }.getOrNull()
+        } else null
+        val artifact = if (!j.isNull("superArtifact")) {
+            runCatching { SuperArtifact.valueOf(j.getString("superArtifact")) }.getOrNull()
+        } else null
+        return GodhoodState(
+            unlocked = j.optBoolean("unlocked", false),
+            primaryPosition = primary,
+            secondaryPosition = secondary,
+            unlockedPositions = unlockedSet,
+            divinePower = j.optInt("divinePower", 0).coerceIn(0, 100),
+            divineSense = j.optInt("divineSense", 100).coerceIn(0, 250),
+            positionExp = j.optInt("positionExp", 0).coerceAtLeast(0),
+            activeDomainPosition = activeDomain,
+            domainTurnsLeft = j.optInt("domainTurnsLeft", 0).coerceAtLeast(0),
+            positionSwapCooldown = j.optInt("positionSwapCooldown", 0).coerceAtLeast(0),
+            divineSkillCooldown = j.optInt("divineSkillCooldown", 0).coerceAtLeast(0),
+            superArtifact = artifact,
+            artifactSkillCounter = j.optInt("artifactSkillCounter", 0).coerceAtLeast(0)
+        )
+    }
+
+    private fun encodeBlessing(b: AbyssBlessing): JSONObject = JSONObject().apply {
+        put("id", b.id)
+        put("name", b.name)
+        put("desc", b.desc)
+        put("atkPct", b.atkPct.toDouble())
+        put("defPct", b.defPct.toDouble())
+        put("maxHpPct", b.maxHpPct.toDouble())
+        put("critBonus", b.critBonus.toDouble())
+        put("skillDmgPct", b.skillDmgPct.toDouble())
+        put("mpCostReducePct", b.mpCostReducePct.toDouble())
+        put("divineGainBonus", b.divineGainBonus)
+    }
+
+    private fun decodeBlessing(j: JSONObject): AbyssBlessing = AbyssBlessing(
+        id = j.optString("id", "bl_unknown"),
+        name = j.optString("name", "深渊赐福"),
+        desc = j.optString("desc", ""),
+        atkPct = j.optFiniteFloat("atkPct", 0f),
+        defPct = j.optFiniteFloat("defPct", 0f),
+        maxHpPct = j.optFiniteFloat("maxHpPct", 0f),
+        critBonus = j.optFiniteFloat("critBonus", 0f),
+        skillDmgPct = j.optFiniteFloat("skillDmgPct", 0f),
+        mpCostReducePct = j.optFiniteFloat("mpCostReducePct", 0f),
+        divineGainBonus = j.optInt("divineGainBonus", 0)
+    )
+
+    private fun encodeEndlessRun(e: EndlessRunState): JSONObject = JSONObject().apply {
+        put("active", e.active)
+        put("modeType", e.modeType.name)
+        put("currentFloor", e.currentFloor)
+        put("bestFloorThisRun", e.bestFloorThisRun)
+        put("abyssScore", e.abyssScore)
+        put("activeAffixes", JSONArray().apply { e.activeAffixes.forEach { put(it.name) } })
+        put("blessings", JSONArray().apply { e.blessings.forEach { put(encodeBlessing(it)) } })
+        put("pendingBlessingChoices", JSONArray().apply { e.pendingBlessingChoices.forEach { put(encodeBlessing(it)) } })
+        put("restShopAvailable", e.restShopAvailable)
+        put("restHealedThisFloor", e.restHealedThisFloor)
+        put("restForgedThisFloor", e.restForgedThisFloor)
+        put("eventExploredThisFloor", e.eventExploredThisFloor)
+        put("pendingWaveCount", e.pendingWaveCount)
+        put("foresightFloorsLeft", e.foresightFloorsLeft)
+        put("xiaobaiAssistFloors", e.xiaobaiAssistFloors)
+        put("bijiRegenFloors", e.bijiRegenFloors)
+        put("affixImmuneFloors", e.affixImmuneFloors)
+        put("bloodyMaryFloors", e.bloodyMaryFloors)
+        put("nineTreasureScrollFloors", e.nineTreasureScrollFloors)
+        put("asuraTempSwordFloors", e.asuraTempSwordFloors)
+        put("reviveTalismanActive", e.reviveTalismanActive)
+        put("godRuleAtkBonus", e.godRuleAtkBonus.toDouble())
+        put("godRuleDefBonus", e.godRuleDefBonus.toDouble())
+        put("godRuleTakenDmgMult", e.godRuleTakenDmgMult.toDouble())
+        put("godRuleHealShieldBonus", e.godRuleHealShieldBonus.toDouble())
+        put("goldenTridentPassive", e.goldenTridentPassive)
+        put("rakshasaPactActive", e.rakshasaPactActive)
+        put("crystalDragonUsedCount", e.crystalDragonUsedCount)
+        put("seenEndlessEventIds", JSONArray().apply { e.seenEndlessEventIds.forEach { put(it) } })
+    }
+
+    private fun decodeEndlessRun(j: JSONObject): EndlessRunState {
+        val affArr = j.optJSONArray("activeAffixes") ?: JSONArray()
+        val affixes = (0 until affArr.length()).mapNotNull {
+            runCatching { AbyssAffix.valueOf(affArr.getString(it)) }.getOrNull()
+        }
+        val blArr = j.optJSONArray("blessings") ?: JSONArray()
+        val blessings = (0 until blArr.length()).mapNotNull { idx ->
+            blArr.optJSONObject(idx)?.let { decodeBlessing(it) }
+        }
+        val pendArr = j.optJSONArray("pendingBlessingChoices") ?: JSONArray()
+        val pending = (0 until pendArr.length()).mapNotNull { idx ->
+            pendArr.optJSONObject(idx)?.let { decodeBlessing(it) }
+        }
+        val seenArr = j.optJSONArray("seenEndlessEventIds") ?: JSONArray()
+        val seen = (0 until seenArr.length()).mapNotNull { seenArr.optString(it).takeIf { s -> s.isNotBlank() } }.toSet()
+        return EndlessRunState(
+            active = j.optBoolean("active", false),
+            modeType = runCatching { EndlessModeType.valueOf(j.optString("modeType", "ROGUELIKE_CLIMB")) }.getOrDefault(EndlessModeType.ROGUELIKE_CLIMB),
+            currentFloor = j.optInt("currentFloor", 1).coerceAtLeast(1),
+            bestFloorThisRun = j.optInt("bestFloorThisRun", 0).coerceAtLeast(0),
+            abyssScore = j.optInt("abyssScore", 0).coerceAtLeast(0),
+            activeAffixes = affixes,
+            blessings = blessings,
+            pendingBlessingChoices = pending,
+            restShopAvailable = j.optBoolean("restShopAvailable", false),
+            restHealedThisFloor = j.optBoolean("restHealedThisFloor", false),
+            restForgedThisFloor = j.optBoolean("restForgedThisFloor", false),
+            eventExploredThisFloor = j.optBoolean("eventExploredThisFloor", false),
+            pendingWaveCount = j.optInt("pendingWaveCount", 0).coerceAtLeast(0),
+            foresightFloorsLeft = j.optInt("foresightFloorsLeft", 0).coerceAtLeast(0),
+            xiaobaiAssistFloors = j.optInt("xiaobaiAssistFloors", 0).coerceAtLeast(0),
+            bijiRegenFloors = j.optInt("bijiRegenFloors", 0).coerceAtLeast(0),
+            affixImmuneFloors = j.optInt("affixImmuneFloors", 0).coerceAtLeast(0),
+            bloodyMaryFloors = j.optInt("bloodyMaryFloors", 0).coerceAtLeast(0),
+            nineTreasureScrollFloors = j.optInt("nineTreasureScrollFloors", 0).coerceAtLeast(0),
+            asuraTempSwordFloors = j.optInt("asuraTempSwordFloors", 0).coerceAtLeast(0),
+            reviveTalismanActive = j.optBoolean("reviveTalismanActive", false),
+            godRuleAtkBonus = j.optFiniteFloat("godRuleAtkBonus", 0f),
+            godRuleDefBonus = j.optFiniteFloat("godRuleDefBonus", 0f),
+            godRuleTakenDmgMult = j.optFiniteFloat("godRuleTakenDmgMult", 1f).coerceIn(0.4f, 2.0f),
+            godRuleHealShieldBonus = j.optFiniteFloat("godRuleHealShieldBonus", 0f),
+            goldenTridentPassive = j.optBoolean("goldenTridentPassive", false),
+            rakshasaPactActive = j.optBoolean("rakshasaPactActive", false),
+            crystalDragonUsedCount = j.optInt("crystalDragonUsedCount", 0).coerceAtLeast(0),
+            seenEndlessEventIds = seen
+        )
+    }
+
+    fun saveEndlessRun(player: PlayerState, endless: EndlessRunState) {
+        val root = JSONObject().apply {
+            put("version", 10)
+            put("player", encodePlayer(player))
+            put("endless", encodeEndlessRun(endless))
+        }
+        prefs.edit().putString(KEY_ENDLESS_JSON, root.toString()).apply()
+    }
+
+    fun loadEndlessRun(): Pair<PlayerState, EndlessRunState>? {
+        val raw = prefs.getString(KEY_ENDLESS_JSON, null) ?: return null
+        return runCatching {
+            val root = JSONObject(raw)
+            val pj = root.optJSONObject("player") ?: return@runCatching null
+            val ej = root.optJSONObject("endless") ?: return@runCatching null
+            val player = decodePlayer(pj)
+            val endless = decodeEndlessRun(ej)
+            if (!endless.active) null else (player to endless)
+        }.getOrNull()
+    }
+
+    fun hasActiveEndlessRun(): Boolean = loadEndlessRun() != null
+
+    fun clearEndlessRun() {
+        prefs.edit().remove(KEY_ENDLESS_JSON).apply()
     }
 }

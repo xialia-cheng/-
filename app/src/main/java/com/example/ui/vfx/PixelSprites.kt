@@ -977,36 +977,8 @@ object PixelSprites {
         animPhase: Float = 0f
     ) {
         val alt = (frameIndex % 2) == 1
-        val mat = when (spriteKey) {
-            "spider" -> if (alt) BEAST_SPIDER_B else BEAST_SPIDER_A
-            "bear" -> if (alt) BEAST_BEAR_B else BEAST_BEAR_A
-            "dragon" -> if (alt) BEAST_DRAGON_B else BEAST_DRAGON_A
-            "empress", "angel" -> if (alt) BEAST_EMPRESS_B else BEAST_EMPRESS_A
-            "whale" -> if (alt) BEAST_WHALE_B else BEAST_WHALE_A
-            "golem" -> if (alt) BEAST_GOLEM_B else BEAST_GOLEM_A
-            "scorpion" -> if (alt) BEAST_SCORPION_B else BEAST_SCORPION_A
-            "plant" -> if (alt) BEAST_PLANT_B else BEAST_PLANT_A
-            "snake" -> if (alt) BEAST_SERPENT_B else BEAST_SERPENT_A
-            else -> if (alt) BEAST_WOLF_B else BEAST_WOLF_A
-        }
-
-        // Rich, high-contrast beast body shading tinted by element
-        val midTone = Color(
-            red = (element.color.red * 0.48f + 0.14f).coerceIn(0f, 1f),
-            green = (element.color.green * 0.45f + 0.12f).coerceIn(0f, 1f),
-            blue = (element.color.blue * 0.48f + 0.19f).coerceIn(0f, 1f)
-        )
-        val darkTone = Color(
-            red = (midTone.red * 0.48f).coerceIn(0f, 1f),
-            green = (midTone.green * 0.48f).coerceIn(0f, 1f),
-            blue = (midTone.blue * 0.56f).coerceIn(0f, 1f)
-        )
-        val lightTone = Color(
-            red = (midTone.red * 1.42f + 0.12f).coerceIn(0f, 1f),
-            green = (midTone.green * 1.42f + 0.12f).coerceIn(0f, 1f),
-            blue = (midTone.blue * 1.42f + 0.12f).coerceIn(0f, 1f)
-        )
-        val unit = pixelSize * 0.88f
+        val isHuman = PixelHumanSprites.isHumanKey(spriteKey)
+        val unit = if (isHuman) pixelSize * 0.96f else pixelSize * 0.88f
 
         if (isEnraged) {
             val pulse = 0.85f + 0.15f * sin(animPhase * 4f * PI.toFloat())
@@ -1022,24 +994,72 @@ object PixelSprites {
             )
         }
 
-        drawMatrix(
-            matrix = mat,
-            center = center,
-            pixelSize = unit,
-            robeMid = midTone,
-            robeDark = darkTone,
-            robeLight = lightTone,
-            cloakMid = element.color.copy(alpha = 0.82f),
-            cloakDark = darkTone,
-            accent = element.color,
-            accentGlow = element.glowColor,
-            eyeColor = Color(0xFFFF3855),
-            hitFlashWhite = hitFlashWhite,
-            flipX = false
-        )
+        val matSizeRows: Int
+        val matSizeCols: Int
+        if (isHuman) {
+            with(PixelHumanSprites) {
+                drawHumanEnemySprite(
+                    spriteKey = spriteKey,
+                    center = center,
+                    pixelSize = unit,
+                    frameIndex = frameIndex,
+                    hitFlashWhite = hitFlashWhite
+                )
+            }
+            matSizeRows = 32
+            matSizeCols = 32
+        } else {
+            val mat = when (spriteKey) {
+                "spider" -> if (alt) BEAST_SPIDER_B else BEAST_SPIDER_A
+                "bear" -> if (alt) BEAST_BEAR_B else BEAST_BEAR_A
+                "dragon" -> if (alt) BEAST_DRAGON_B else BEAST_DRAGON_A
+                "empress", "angel" -> if (alt) BEAST_EMPRESS_B else BEAST_EMPRESS_A
+                "whale" -> if (alt) BEAST_WHALE_B else BEAST_WHALE_A
+                "golem" -> if (alt) BEAST_GOLEM_B else BEAST_GOLEM_A
+                "scorpion" -> if (alt) BEAST_SCORPION_B else BEAST_SCORPION_A
+                "plant" -> if (alt) BEAST_PLANT_B else BEAST_PLANT_A
+                "snake" -> if (alt) BEAST_SERPENT_B else BEAST_SERPENT_A
+                else -> if (alt) BEAST_WOLF_B else BEAST_WOLF_A
+            }
 
-        val boxW = mat[0].length * unit * 0.86f
-        val boxH = mat.size * unit * 0.86f
+            // Rich, high-contrast beast body shading tinted by element
+            val midTone = Color(
+                red = (element.color.red * 0.48f + 0.14f).coerceIn(0f, 1f),
+                green = (element.color.green * 0.45f + 0.12f).coerceIn(0f, 1f),
+                blue = (element.color.blue * 0.48f + 0.19f).coerceIn(0f, 1f)
+            )
+            val darkTone = Color(
+                red = (midTone.red * 0.48f).coerceIn(0f, 1f),
+                green = (midTone.green * 0.48f).coerceIn(0f, 1f),
+                blue = (midTone.blue * 0.56f).coerceIn(0f, 1f)
+            )
+            val lightTone = Color(
+                red = (midTone.red * 1.42f + 0.12f).coerceIn(0f, 1f),
+                green = (midTone.green * 1.42f + 0.12f).coerceIn(0f, 1f),
+                blue = (midTone.blue * 1.42f + 0.12f).coerceIn(0f, 1f)
+            )
+
+            drawMatrix(
+                matrix = mat,
+                center = center,
+                pixelSize = unit,
+                robeMid = midTone,
+                robeDark = darkTone,
+                robeLight = lightTone,
+                cloakMid = element.color.copy(alpha = 0.82f),
+                cloakDark = darkTone,
+                accent = element.color,
+                accentGlow = element.glowColor,
+                eyeColor = Color(0xFFFF3855),
+                hitFlashWhite = hitFlashWhite,
+                flipX = false
+            )
+            matSizeRows = mat.size
+            matSizeCols = mat[0].length
+        }
+
+        val boxW = matSizeCols * unit * 0.86f
+        val boxH = matSizeRows * unit * 0.86f
         val topLeft = Offset(center.x - boxW / 2f, center.y - boxH / 2f)
 
         if (hasShield) {

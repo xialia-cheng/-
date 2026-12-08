@@ -46,13 +46,18 @@ fun CombatScreen(
     onUsePotion: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleBgm: () -> Unit,
-    onOpenAudioSettings: () -> Unit = {}
+    onOpenAudioSettings: () -> Unit = {},
+    onCastDivineSkill: () -> Unit = {},
+    onExpandDivineDomain: () -> Unit = {},
+    onSwapGodPosition: () -> Unit = {},
+    onUseHiddenWeapon: () -> Unit = {},
+    onToggleCombatSpeed: () -> Unit = {}
 ) {
     val enemy = state.combatEnemy ?: return
     val player = state.player
     val soul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
-    val stats = remember(player, state.talents, state.shatterBuffTurns, state.luanPiFengStacks, state.evasionBoostTurns) {
-        CombatEngine.computeDerivedStats(player, state.talents, state.shatterBuffTurns, state.luanPiFengStacks, state.evasionBoostTurns)
+    val stats = remember(player, state.talents, state.shatterBuffTurns, state.luanPiFengStacks, state.evasionBoostTurns, state.endlessRun) {
+        CombatEngine.computeDerivedStats(player, state.talents, state.shatterBuffTurns, state.luanPiFengStacks, state.evasionBoostTurns, state.endlessRun)
     }
     val hasUnshatteredRing = player.activeRings.any { it.slotIndex !in state.shatteredRingSlots }
     val topUnshatteredRing = player.activeRings.filter { it.slotIndex !in state.shatteredRingSlots }.maxByOrNull { it.years }
@@ -104,6 +109,52 @@ fun CombatScreen(
                 }
                 Spacer(Modifier.width(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (enemy.isEndlessFloor) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(if (enemy.endlessBossEnrageStacks > 0) Color(0xFF5A1020) else Color(0xFF282050))
+                                .border(
+                                    1.dp,
+                                    if (enemy.endlessBossEnrageStacks > 0) DangerRedBright else ElemThunder,
+                                    RoundedCornerShape(4.dp)
+                                )
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            val badgeLabel = if (enemy.endlessBossEnrageStacks > 0) {
+                                "狂暴×${enemy.endlessBossEnrageStacks}"
+                            } else {
+                                "无尽${enemy.endlessFloor}F"
+                            }
+                            Text(
+                                text = badgeLabel,
+                                color = if (enemy.endlessBossEnrageStacks > 0) DangerRedBright else DungeonGoldBright,
+                                fontSize = 9.sp,
+                                fontFamily = PixelMonoFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(if (state.fastCombatSpeed) DungeonGoldDeep else DungeonStoneMid)
+                            .border(
+                                1.dp,
+                                if (state.fastCombatSpeed) DungeonGoldBright else DungeonBorderDim,
+                                RoundedCornerShape(5.dp)
+                            )
+                            .clickable(onClick = onToggleCombatSpeed)
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (state.fastCombatSpeed) "2x极速" else "1x常速",
+                            color = if (state.fastCombatSpeed) DungeonGoldBright else ParchmentSecondary,
+                            fontSize = 9.sp,
+                            fontFamily = PixelMonoFont,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     RingTierTag(RingTier.fromYears(enemy.ringYears), enemy.ringYears)
                     AudioControlCluster(
                         isMuted = state.isMuted,
@@ -124,7 +175,18 @@ fun CombatScreen(
                 shieldValue = enemy.shield,
                 height = 11.dp
             )
+            if (enemy.isSpiritMaster && enemy.maxMp > 0) {
+                Spacer(Modifier.height(4.dp))
+                PixelSegmentedBar(
+                    current = enemy.mp,
+                    max = enemy.maxMp,
+                    fillColor = MpAzure,
+                    label = "${enemy.rings.size}环魂师 MP",
+                    height = 7.dp
+                )
+            }
             val statusPills = buildList {
+                if (enemy.isSpiritMaster && enemy.rings.isNotEmpty()) add("AI魂师·${enemy.rings.size}环" to DungeonGoldBright)
                 if (enemy.ccImmunityTurns > 0) add("免控(${enemy.ccImmunityTurns}T)" to DungeonGoldBright)
                 if (enemy.isEnraged) add("狂暴+25%攻" to DangerRedBright)
                 if (enemy.isChargingSpecial) add("蓄力中(可打断)" to ElemFire)
@@ -166,6 +228,7 @@ fun CombatScreen(
             floatingNumbers = state.floatingNumbers,
             talents = state.talents,
             shatterBuffTurns = state.shatterBuffTurns,
+            activeDomain = player.godhood.activeDomainPosition,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(0.44f)
@@ -199,6 +262,100 @@ fun CombatScreen(
                     height = 10.dp,
                     modifier = Modifier.weight(1f)
                 )
+            }
+            if (player.godhood.unlocked || player.hiddenWeapons > 0) {
+                Spacer(Modifier.height(5.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (player.godhood.unlocked) {
+                        val g = player.godhood
+                        val pos = g.primaryPosition
+                        PixelSegmentedBar(
+                            current = g.divinePower,
+                            max = 100,
+                            fillColor = Color(pos.accentHex),
+                            label = "神力[${pos.displayName}]" +
+                                (g.activeDomainPosition?.let { " · ${it.domainName}(${g.domainTurnsLeft}T)" } ?: ""),
+                            height = 9.dp,
+                            modifier = Modifier.weight(1.1f)
+                        )
+                        val canDivineSkill = state.isPlayerTurn && g.divinePower >= pos.divineCost && g.divineSkillCooldown == 0
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (canDivineSkill) Color(0xFF5D4211) else DungeonAbyss)
+                                .border(1.dp, if (canDivineSkill) DungeonGoldBright else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                .clickable(enabled = canDivineSkill, onClick = onCastDivineSkill)
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (g.divineSkillCooldown > 0) "神技(${g.divineSkillCooldown}T)" else "神技·${pos.divineCost}",
+                                color = if (canDivineSkill) DungeonGoldBright else ParchmentMuted,
+                                fontSize = 9.sp,
+                                fontFamily = PixelMonoFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        val canDomain = state.isPlayerTurn && g.divinePower >= 60 && g.domainTurnsLeft == 0
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (canDomain) Color(0xFF282050) else DungeonAbyss)
+                                .border(1.dp, if (canDomain) Color(pos.accentHex) else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                .clickable(enabled = canDomain, onClick = onExpandDivineDomain)
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (g.domainTurnsLeft > 0) "域${g.domainTurnsLeft}T" else "神域·60",
+                                color = if (canDomain) ParchmentWhite else ParchmentMuted,
+                                fontSize = 9.sp,
+                                fontFamily = PixelMonoFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        g.secondaryPosition?.let { sec ->
+                            val canSwap = state.isPlayerTurn && g.positionSwapCooldown == 0
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (canSwap) Color(0xFF1F3854) else DungeonAbyss)
+                                    .border(1.dp, if (canSwap) MpAzure else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                    .clickable(enabled = canSwap, onClick = onSwapGodPosition)
+                                    .padding(horizontal = 5.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (g.positionSwapCooldown > 0) "切${g.positionSwapCooldown}T" else "切${sec.displayName.take(2)}",
+                                    color = if (canSwap) MpAzure else ParchmentMuted,
+                                    fontSize = 9.sp,
+                                    fontFamily = PixelMonoFont,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    if (player.hiddenWeapons > 0) {
+                        val canHw = state.isPlayerTurn
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (canHw) Color(0xFF421A26) else DungeonAbyss)
+                                .border(1.dp, if (canHw) DangerRedBright else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                .clickable(enabled = canHw, onClick = onUseHiddenWeapon)
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "暗器×${player.hiddenWeapons}",
+                                color = if (canHw) DangerRedBright else ParchmentMuted,
+                                fontSize = 9.sp,
+                                fontFamily = PixelMonoFont,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
             if (soul.passiveTraitName.isNotBlank() || stats.activeSynergies.isNotEmpty()) {
                 Spacer(Modifier.height(5.dp))
@@ -499,55 +656,81 @@ fun CombatScreen(
                         }
                     }
 
-                    // Independent Dual-Skill Sub-Row for 100k+ / 1M Rings
+                    // Independent Dual-Skill Button Row for 100k+ / 1M Rings (clearly tappable 2nd skill!)
                     if (bonusSkill != null && !isShattered) {
-                        val subTint = if (canCastBonus) RingCrimson else DungeonBorderDim
+                        val subTint = if (canCastBonus) RingCrimsonGlow else DungeonBorderDim
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("ring_bonus_skill_btn_${ring.slotIndex}")
-                                .padding(start = 10.dp, end = 9.dp, bottom = 7.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(lerp(DungeonAbyss, subTint, 0.22f))
-                                .border(1.dp, subTint.copy(alpha = 0.78f), RoundedCornerShape(7.dp))
+                                .padding(start = 8.dp, end = 8.dp, bottom = 7.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(lerp(DungeonAbyss, subTint, if (canCastBonus) 0.26f else 0.14f))
+                                .border(1.2.dp, subTint.copy(alpha = if (canCastBonus) 0.90f else 0.55f), RoundedCornerShape(8.dp))
                                 .clickable(enabled = canCastBonus) { onCastRingSkill(ring, true) }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                                .padding(horizontal = 9.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = "双魂技",
-                                color = RingCrimsonGlow,
-                                fontSize = 9.sp,
-                                fontFamily = PixelMonoFont,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = "${bonusSkill.name} · ${conciseSkillMechanic(bonusSkill)}",
-                                color = if (canCastBonus) ParchmentWhite else ParchmentMuted,
-                                fontSize = 10.sp,
-                                fontFamily = PixelMonoFont,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(RingCrimson.copy(alpha = if (canCastBonus) 0.85f else 0.35f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "技二",
+                                    color = ParchmentWhite,
+                                    fontSize = 9.sp,
+                                    fontFamily = PixelMonoFont,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = bonusSkill.name,
+                                    color = if (canCastBonus) RingCrimsonGlow else ParchmentMuted,
+                                    fontSize = 11.sp,
+                                    fontFamily = PixelMonoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = conciseSkillMechanic(bonusSkill),
+                                    color = if (canCastBonus) ParchmentSecondary else ParchmentMuted.copy(alpha = 0.7f),
+                                    fontSize = 9.sp,
+                                    fontFamily = PixelMonoFont,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             ElementTag(bonusSkill.element)
                             if (bonusCd > 0) {
                                 Text(
-                                    text = "冷却 ${bonusCd}T",
+                                    text = "CD ${bonusCd}T",
                                     color = DungeonGoldBright,
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontFamily = PixelMonoFont,
                                     fontWeight = FontWeight.Bold
                                 )
                             } else {
-                                Text(
-                                    text = "${bonusMpCost}MP",
-                                    color = if (player.mp >= bonusMpCost) MpAzure else DangerRedBright,
-                                    fontSize = 9.sp,
-                                    fontFamily = PixelMonoFont,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                val mpCol = if (player.mp >= bonusMpCost) MpAzure else DangerRedBright
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(lerp(DungeonAbyss, mpCol, 0.22f))
+                                        .border(1.dp, mpCol.copy(alpha = 0.85f), RoundedCornerShape(5.dp))
+                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "${bonusMpCost}MP",
+                                        color = mpCol,
+                                        fontSize = 10.sp,
+                                        fontFamily = PixelMonoFont,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }

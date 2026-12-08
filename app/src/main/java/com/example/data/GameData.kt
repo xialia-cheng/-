@@ -274,13 +274,13 @@ object GameData {
         EnemyTemplate("spider_boss", "百年人面魔蛛", 0, true, true, ElementType.POISON, ElementType.DARK, 920, 1.92f, 1.30f, 1.15f, 19, "spider", "八蛛毒网", "“咔哒咔哒——”诡异人面纹路在黑暗中亮起，八根毒矛骤然展开！"),
 
         // Stage 1: Soto Grand Arena Alley
-        EnemyTemplate("shadow_duelist", "暗巷鬼影魂师", 1, false, false, ElementType.DARK, ElementType.WIND, 680, 0.98f, 1.06f, 0.94f, 20, "wolf", "幽冥鬼斩", "“小鬼，大斗魂场外的规矩是——赢家通吃！”"),
+        EnemyTemplate("shadow_duelist", "暗巷鬼影魂师", 1, false, false, ElementType.DARK, ElementType.WIND, 680, 0.98f, 1.06f, 0.94f, 20, "human_bandit_rogue", "幽冥鬼斩", "“小鬼，大斗魂场外的规矩是——赢家通吃！”"),
         EnemyTemplate("iron_rhino", "铁甲狂犀", 1, false, false, ElementType.EARTH, ElementType.METAL, 820, 1.12f, 1.02f, 1.20f, 13, "bear", "重甲冲撞", "蹄声震碎青石板，钢铁般的独角裹挟沙尘撞来！"),
         EnemyTemplate("gale_swallow_mob", "青羽疾风隼", 1, false, false, ElementType.WIND, ElementType.LIGHT, 740, 0.94f, 1.10f, 0.88f, 26, "angel", "罡风羽刃", "青影掠过斗魂巷檐角，数道罡风瞬间封锁退路！"),
-        EnemyTemplate("bronze_sword_duelist", "玄铁剑魂师", 1, false, false, ElementType.METAL, null, 790, 1.04f, 1.12f, 1.08f, 18, "golem", "重剑断金", "“大斗魂场连胜者在此，接我一记玄铁重剑！”"),
-        EnemyTemplate("flame_dancer", "烈焰狂徒", 1, true, false, ElementType.FIRE, ElementType.WIND, 1550, 1.38f, 1.24f, 1.04f, 21, "tiger", "火环乱舞", "两黄一紫魂环骤然腾起：“拿你的命做我的连胜垫脚石吧！”"),
+        EnemyTemplate("bronze_sword_duelist", "玄铁剑魂师", 1, false, false, ElementType.METAL, null, 790, 1.04f, 1.12f, 1.08f, 18, "human_arena_champion", "重剑断金", "“大斗魂场连胜者在此，接我一记玄铁重剑！”"),
+        EnemyTemplate("flame_dancer", "烈焰狂徒", 1, true, false, ElementType.FIRE, ElementType.WIND, 1550, 1.38f, 1.24f, 1.04f, 21, "human_arena_champion", "火环乱舞", "两黄一紫魂环骤然腾起：“拿你的命做我的连胜垫脚石吧！”"),
         EnemyTemplate("thunder_hawk", "裂空雷隼", 1, true, false, ElementType.THUNDER, ElementType.WIND, 1850, 1.32f, 1.28f, 1.00f, 24, "angel", "雷羽俯冲", "尖啸裂空，翅羽间迸发出刺目电弧！"),
-        EnemyTemplate("blood_lion_boss", "血煞狂狮斗魂王", 1, true, true, ElementType.FIRE, ElementType.METAL, 2600, 2.08f, 1.38f, 1.22f, 20, "tiger", "血狮裂魂吼", "“三百场不败的血煞狂狮在此！亮出你的魂环，让我看看你配不配活着离开索托！”"),
+        EnemyTemplate("blood_lion_boss", "血煞狂狮斗魂王", 1, true, true, ElementType.FIRE, ElementType.METAL, 2600, 2.08f, 1.38f, 1.22f, 20, "human_arena_champion", "血狮裂魂吼", "“三百场不败的血煞狂狮在此！亮出你的魂环，让我看看你配不配活着离开索托！”"),
 
         // Stage 2: Star Dou Outskirts
         EnemyTemplate("ghost_tiger", "鬼虎", 2, false, false, ElementType.DARK, ElementType.WIND, 2400, 1.02f, 1.14f, 0.96f, 22, "tiger", "幽冥影袭", "黑雾骤聚，一头纯黑巨虎踏风无声扑出！"),
@@ -301,7 +301,7 @@ object GameData {
 
         // Stage 4: Slaughter City & Hell Road
         EnemyTemplate("blood_bat_king", "血红蝙蝠王", 4, false, false, ElementType.POISON, ElementType.DARK, 48000, 1.15f, 1.32f, 1.12f, 26, "dragon", "血毒风暴", "千百道腥红翼影遮天蔽日，尖锐声波直刺识海！"),
-        EnemyTemplate("slaughter_knight", "堕落杀戮使者", 4, false, false, ElementType.DARK, ElementType.METAL, 56000, 1.20f, 1.36f, 1.20f, 24, "angel", "猩红断罪斩", "“地狱路不容活口——把你的杀气献祭给杀戮之王！”"),
+        EnemyTemplate("slaughter_knight", "堕落杀戮使者", 4, false, false, ElementType.DARK, ElementType.METAL, 56000, 1.20f, 1.36f, 1.20f, 24, "human_slaughter_contra", "猩红断罪斩", "“地狱路不容活口——把你的杀气献祭给杀戮之王！”"),
         EnemyTemplate("crimson_blade_warden", "修罗血剑守卫", 4, false, false, ElementType.METAL, ElementType.FIRE, 62000, 1.22f, 1.42f, 1.24f, 25, "golem", "血刃断魂", "猩红杀意凝成巨剑，斩落之处空气尽数撕裂！"),
         EnemyTemplate("dark_evil_tiger", "暗魔邪神虎", 4, true, false, ElementType.DARK, ElementType.THUNDER, 84000, 1.64f, 1.48f, 1.28f, 27, "tiger", "邪神雷狱", "至邪黑雷缠绕虎躯，连神祇都忌惮的禁忌凶兽现身！"),
         EnemyTemplate("sun_serpent_boss", "十首烈阳蛇皇", 4, true, true, ElementType.FIRE, ElementType.POISON, 108000, 2.66f, 1.62f, 1.40f, 25, "snake", "十首烈阳焚世", "岩浆沸腾翻涌，十颗赤金蛇首齐齐吐出毁灭内丹之炎！"),
@@ -314,8 +314,8 @@ object GameData {
         EnemyTemplate("azure_python", "天青牛蟒 · 星斗之主", 5, true, true, ElementType.ICE, ElementType.THUNDER, 185000, 2.86f, 1.68f, 1.48f, 25, "dragon", "天青迟钝神爪", "生命之湖裂开百丈巨浪，牛首蟒身的十万年森林帝皇昂首俯视苍生！"),
 
         // Stage 6: Sea God Island & Tide Sanctuary
-        EnemyTemplate("holy_knight", "海神圣殿卫", 6, false, false, ElementType.LIGHT, ElementType.ICE, 160000, 1.30f, 1.42f, 1.36f, 26, "angel", "圣光潮汐", "“欲登海神阶梯者，先接圣殿守卫三戟！”"),
-        EnemyTemplate("tempest_trident_guard", "海神七圣柱 · 飓风守卫", 6, false, false, ElementType.WIND, ElementType.METAL, 210000, 1.34f, 1.48f, 1.32f, 31, "angel", "沧海破空戟", "狂风卷起百丈海浪，黄金长戟直指来犯者眉心！"),
+        EnemyTemplate("holy_knight", "海神圣殿卫", 6, false, false, ElementType.LIGHT, ElementType.ICE, 160000, 1.30f, 1.42f, 1.36f, 26, "human_sea_guard", "圣光潮汐", "“欲登海神阶梯者，先接圣殿守卫三戟！”"),
+        EnemyTemplate("tempest_trident_guard", "海神七圣柱 · 飓风守卫", 6, false, false, ElementType.WIND, ElementType.METAL, 210000, 1.34f, 1.48f, 1.32f, 31, "human_sea_guard", "沧海破空戟", "狂风卷起百丈海浪，黄金长戟直指来犯者眉心！"),
         EnemyTemplate("abyss_leviathan", "深海魔龙鲨", 6, true, false, ElementType.ICE, ElementType.METAL, 320000, 1.78f, 1.60f, 1.44f, 28, "dragon", "沧溟撕裂", "血色海潮翻卷而起，深海霸主携滔天巨浪狂噬而来！"),
         EnemyTemplate("whale_king", "深海魔鲸王", 6, true, true, ElementType.THUNDER, ElementType.ICE, 1000000, 3.35f, 1.84f, 1.58f, 30, "whale", "百万年雷海灭世", "“九十九万年修为只差半步成神！渺小的封号斗罗，便用你的血肉助本王破境吧！”")
     )
@@ -386,18 +386,281 @@ object GameData {
         )
     }
 
+    // ======================== CANON STORY RIVALS (1v1 SPIRIT MASTER BOT DUELS) ========================
+    val storyRivals: List<EnemyTemplate> = listOf(
+        EnemyTemplate(
+            id = "rival_dai_mubai",
+            name = "邪眸白虎 · 戴沐白",
+            stageIndex = 0,
+            isElite = true,
+            isBoss = false,
+            element = ElementType.METAL,
+            secondaryElement = ElementType.LIGHT,
+            baseYears = 2_200,
+            hpScale = 1.38f,
+            atkScale = 1.18f,
+            defScale = 1.12f,
+            spdBase = 19,
+            spriteKey = "story_dai_mubai",
+            specialSkillName = "白虎流星雨",
+            introQuote = "“白虎附体！敢接我邪眸白虎三招吗？”",
+            isSpiritMaster = true,
+            martialSoulId = "evil_phoenix",
+            presetRingYears = listOf(450, 900, 2_200),
+            storyRivalId = "dai_mubai"
+        ),
+        EnemyTemplate(
+            id = "rival_tang_san",
+            name = "千手修罗 · 唐三",
+            stageIndex = 1,
+            isElite = true,
+            isBoss = false,
+            element = ElementType.GRASS,
+            secondaryElement = ElementType.POISON,
+            baseYears = 10_500,
+            hpScale = 1.44f,
+            atkScale = 1.24f,
+            defScale = 1.16f,
+            spdBase = 23,
+            spriteKey = "story_tang_san",
+            specialSkillName = "蓝银囚笼",
+            introQuote = "“以武会友，点到为止——蓝银草，缠绕！”",
+            isSpiritMaster = true,
+            martialSoulId = "blue_silver_grass",
+            presetRingYears = listOf(420, 680, 2_100, 10_500),
+            storyRivalId = "tang_san"
+        ),
+        EnemyTemplate(
+            id = "rival_hu_liena",
+            name = "黄金一代 · 胡列娜",
+            stageIndex = 2,
+            isElite = true,
+            isBoss = false,
+            element = ElementType.DARK,
+            secondaryElement = ElementType.FIRE,
+            baseYears = 18_000,
+            hpScale = 1.48f,
+            atkScale = 1.28f,
+            defScale = 1.14f,
+            spdBase = 26,
+            spriteKey = "story_hu_liena",
+            specialSkillName = "妖魅狐火",
+            introQuote = "“武魂殿黄金一代的骄傲，不容轻视！”",
+            isSpiritMaster = true,
+            martialSoulId = "spirit_eyes",
+            presetRingYears = listOf(500, 950, 3_200, 7_500, 18_000),
+            storyRivalId = "hu_liena"
+        ),
+        EnemyTemplate(
+            id = "rival_dugu_bo",
+            name = "毒斗罗 · 独孤博",
+            stageIndex = 3,
+            isElite = true,
+            isBoss = false,
+            element = ElementType.POISON,
+            secondaryElement = ElementType.GRASS,
+            baseYears = 68_000,
+            hpScale = 1.62f,
+            atkScale = 1.38f,
+            defScale = 1.24f,
+            spdBase = 25,
+            spriteKey = "story_dugu_bo",
+            specialSkillName = "碧磷蛇皇毒",
+            introQuote = "“小怪物，敢不敢接老夫九环碧磷蛇皇几招？”",
+            isSpiritMaster = true,
+            martialSoulId = "jade_phosphor_serpent",
+            presetRingYears = listOf(600, 950, 2_400, 6_200, 14_000, 25_000, 38_000, 52_000, 68_000),
+            storyRivalId = "dugu_bo"
+        ),
+        EnemyTemplate(
+            id = "rival_qian_renxue",
+            name = "天使圣女 · 千仞雪",
+            stageIndex = 4,
+            isElite = true,
+            isBoss = false,
+            element = ElementType.LIGHT,
+            secondaryElement = ElementType.FIRE,
+            baseYears = 105_000,
+            hpScale = 1.70f,
+            atkScale = 1.46f,
+            defScale = 1.32f,
+            spdBase = 29,
+            spriteKey = "story_qian_renxue",
+            specialSkillName = "天使降临",
+            introQuote = "“六翼天使展开——凡人，接受圣光裁决吧！”",
+            isSpiritMaster = true,
+            martialSoulId = "six_winged_angel",
+            presetRingYears = listOf(650, 980, 3_500, 8_200, 18_000, 35_000, 62_000, 105_000),
+            storyRivalId = "qian_renxue"
+        ),
+        EnemyTemplate(
+            id = "rival_bibi_dong",
+            name = "武魂殿教皇 · 比比东",
+            stageIndex = 5,
+            isElite = true,
+            isBoss = false,
+            element = ElementType.DARK,
+            secondaryElement = ElementType.POISON,
+            baseYears = 145_000,
+            hpScale = 1.84f,
+            atkScale = 1.54f,
+            defScale = 1.40f,
+            spdBase = 31,
+            spriteKey = "story_bibi_dong",
+            specialSkillName = "永恒之创",
+            introQuote = "“九环齐亮，双红神环——让我看看你的神王之路！”",
+            isSpiritMaster = true,
+            martialSoulId = "jade_phosphor_serpent",
+            presetRingYears = listOf(700, 990, 4_000, 9_500, 22_000, 42_000, 68_000, 110_000, 145_000),
+            storyRivalId = "bibi_dong"
+        )
+    )
+
+    fun storyRivalById(rivalId: String): EnemyTemplate =
+        storyRivals.firstOrNull { it.storyRivalId == rivalId || it.id == rivalId } ?: storyRivals.first()
+
+    // ======================== BESPOKE EVENT ENEMY TEMPLATES (NO MORE BEAST REUSE!) ========================
+    fun eventEnemyZaoWouki(stageIndex: Int): EnemyTemplate = EnemyTemplate(
+        id = "event_zao_wouki",
+        name = "不动明王 · 赵无极（分影）",
+        stageIndex = stageIndex,
+        isElite = true,
+        isBoss = false,
+        element = ElementType.EARTH,
+        secondaryElement = ElementType.METAL,
+        baseYears = (800 + stageIndex * 1_600).coerceAtMost(15_000),
+        hpScale = 1.44f,
+        atkScale = 1.20f,
+        defScale = 1.26f,
+        spdBase = 16,
+        spriteKey = "human_zao_wouki",
+        specialSkillName = "重力挤压",
+        introQuote = "“小怪物，接住老夫大力金刚熊这一记重拳！”",
+        isSpiritMaster = true,
+        martialSoulId = "titan_ape",
+        presetRingYears = listOf(500, 900, 2_400, 5_500, 12_000, 22_000, 36_000)
+    )
+
+    fun eventEnemyArenaChampion(stageIndex: Int): EnemyTemplate = EnemyTemplate(
+        id = "event_arena_champion",
+        name = "索托连胜擂主 · 狂炎魂宗",
+        stageIndex = stageIndex,
+        isElite = true,
+        isBoss = false,
+        element = ElementType.FIRE,
+        secondaryElement = ElementType.METAL,
+        baseYears = (1_400 + stageIndex * 2_200).coerceAtMost(25_000),
+        hpScale = 1.40f,
+        atkScale = 1.26f,
+        defScale = 1.08f,
+        spdBase = 22,
+        spriteKey = "human_arena_champion",
+        specialSkillName = "炽炎狂斩",
+        introQuote = "“五连胜擂主在此！赢了我，双倍赏金归你！”",
+        isSpiritMaster = true,
+        martialSoulId = "evil_phoenix",
+        presetRingYears = listOf(450, 880, 2_200, 6_500)
+    )
+
+    fun eventEnemySpiritKnight(stageIndex: Int): EnemyTemplate = EnemyTemplate(
+        id = "event_spirit_knight",
+        name = "武魂殿巡查 · 圣殿骑士长",
+        stageIndex = stageIndex,
+        isElite = true,
+        isBoss = false,
+        element = ElementType.LIGHT,
+        secondaryElement = ElementType.METAL,
+        baseYears = (8_500 + stageIndex * 7_000).coerceAtMost(55_000),
+        hpScale = 1.50f,
+        atkScale = 1.32f,
+        defScale = 1.28f,
+        spdBase = 23,
+        spriteKey = "human_spirit_knight",
+        specialSkillName = "圣枪裁决",
+        introQuote = "“奉武魂殿长老院之令，即刻就擒！”",
+        isSpiritMaster = true,
+        martialSoulId = "six_winged_angel",
+        presetRingYears = listOf(550, 950, 3_000, 8_500, 18_000)
+    )
+
+    fun eventEnemySlaughterContra(stageIndex: Int): EnemyTemplate = EnemyTemplate(
+        id = "event_slaughter_contra",
+        name = "地狱杀戮场 · 疯魔魂斗罗",
+        stageIndex = stageIndex,
+        isElite = true,
+        isBoss = false,
+        element = ElementType.DARK,
+        secondaryElement = ElementType.METAL,
+        baseYears = (45_000 + stageIndex * 14_000).coerceAtMost(95_000),
+        hpScale = 1.64f,
+        atkScale = 1.48f,
+        defScale = 1.24f,
+        spdBase = 27,
+        spriteKey = "human_slaughter_contra",
+        specialSkillName = "修罗血镰",
+        introQuote = "“哈哈哈！九十九胜之后，便用你的头颅铺路！”",
+        isSpiritMaster = true,
+        martialSoulId = "clear_sky_hammer",
+        presetRingYears = listOf(600, 980, 3_400, 8_800, 19_000, 34_000, 52_000, 74_000)
+    )
+
+    fun eventEnemyBanditRogue(stageIndex: Int, title: String = "劫道魂师悍匪"): EnemyTemplate {
+        val ringCount = (2 + stageIndex).coerceIn(2, 6)
+        val years = listOf(380, 780, 2_100, 6_500, 16_000, 32_000).take(ringCount)
+        return EnemyTemplate(
+            id = "event_bandit_$stageIndex",
+            name = title,
+            stageIndex = stageIndex,
+            isElite = true,
+            isBoss = false,
+            element = ElementType.DARK,
+            secondaryElement = ElementType.POISON,
+            baseYears = years.last(),
+            hpScale = 1.36f,
+            atkScale = 1.24f,
+            defScale = 1.06f,
+            spdBase = 22 + stageIndex,
+            spriteKey = "human_bandit_rogue",
+            specialSkillName = "淬毒影袭",
+            introQuote = "“留下金魂币和魂骨，饶你一条活路！”",
+            isSpiritMaster = true,
+            martialSoulId = "swift_swallow",
+            presetRingYears = years
+        )
+    }
+
+    fun eventEnemyAbyssBeast(stageIndex: Int): EnemyTemplate = EnemyTemplate(
+        id = "event_abyss_beast",
+        name = "沧溟暗潮魔鲨",
+        stageIndex = stageIndex,
+        isElite = true,
+        isBoss = false,
+        element = ElementType.ICE,
+        secondaryElement = ElementType.DARK,
+        baseYears = (65_000 + stageIndex * 24_000).coerceAtMost(220_000),
+        hpScale = 1.66f,
+        atkScale = 1.48f,
+        defScale = 1.34f,
+        spdBase = 27,
+        spriteKey = "dragon",
+        specialSkillName = "沧溟漩涡噬",
+        introQuote = "暗流漩涡中翻起血色巨鳍，深海凶兽破浪扑来！"
+    )
+
     fun generateSkillForElement(
         element: ElementType,
         years: Int,
         slotIndex: Int,
         isBonus: Boolean = false,
-        excludeBaseNames: Set<String> = emptySet()
+        excludeBaseNames: Set<String> = emptySet(),
+        avoidEffectType: SkillEffectType? = null
     ): SpiritSkill = GameEventsAndSkills.generateUniqueSkillForElement(
         element = element,
         years = years,
         slotIndex = slotIndex,
         isBonus = isBonus,
-        excludeBaseNames = excludeBaseNames
+        excludeBaseNames = excludeBaseNames,
+        avoidEffectType = avoidEffectType
     )
 
     fun generateSpiritBone(

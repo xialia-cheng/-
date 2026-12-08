@@ -350,28 +350,36 @@ fun HeroLiveStatusHud(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            val hpText = if (player.shield > 0) {
+                "HP ${formatCombatNumber(player.hp)}/${formatCombatNumber(stats.maxHp)}(+${formatCombatNumber(player.shield)})"
+            } else {
+                "HP ${formatCombatNumber(player.hp)}/${formatCombatNumber(stats.maxHp)}"
+            }
             Text(
-                text = if (player.shield > 0) "HP ${player.hp}/${stats.maxHp}(+${player.shield})" else "HP ${player.hp}/${stats.maxHp}",
+                text = hpText,
                 color = if (player.hp < stats.maxHp * 0.30f) DangerRedBright else HpGreen,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
                 fontFamily = PixelMonoFont,
+                style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
                 maxLines = 1
             )
             Text(
-                text = "魂 ${player.mp}/${stats.maxMp}",
+                text = "魂 ${formatCombatNumber(player.mp)}/${formatCombatNumber(stats.maxMp)}",
                 color = MpAzure,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
                 fontFamily = PixelMonoFont,
+                style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
                 maxLines = 1
             )
             Text(
-                text = "攻${stats.atk}",
+                text = "攻${formatCombatNumber(stats.atk)} 防${formatCombatNumber(stats.def)} 暴${(stats.critChance * 100).toInt()}%",
                 color = ElemFire,
-                fontSize = 9.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = PixelMonoFont,
+                style = TextStyle(shadow = Shadow(color = Color(0xEA03050D), offset = Offset(1f, 1f), blurRadius = 2.5f)),
                 maxLines = 1
             )
             if (shatterBuffTurns > 0) {
@@ -525,12 +533,24 @@ fun PixelSegmentedBar(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(4.dp))
+                val labelText = if (shieldValue > 0) {
+                    "${formatCombatNumber(current)}/${formatCombatNumber(max)} (+${formatCombatNumber(shieldValue)})"
+                } else {
+                    "${formatCombatNumber(current)}/${formatCombatNumber(max)}"
+                }
                 Text(
-                    text = if (shieldValue > 0) "$current/$max (+$shieldValue)" else "$current/$max",
+                    text = labelText,
                     color = if (isLowVital) DangerRedBright else ParchmentWhite,
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                     fontFamily = PixelMonoFont,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold,
+                    style = TextStyle(
+                        shadow = Shadow(
+                            color = Color(0xF003050D),
+                            offset = Offset(1.2f, 1.4f),
+                            blurRadius = 3f
+                        )
+                    )
                 )
             }
             Spacer(Modifier.height(3.dp))
@@ -1027,3 +1047,7 @@ fun AppUpdateDialog(
         }
     )
 }
+
+fun formatCombatNumber(value: Int): String =
+    String.format(java.util.Locale.US, "%,d", value)
+
