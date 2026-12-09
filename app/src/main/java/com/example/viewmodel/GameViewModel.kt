@@ -36,7 +36,7 @@ data class UiState(
     val isBgmEnabled: Boolean = true,
     val bgmVolume: Float = 0.75f,
     val sfxVolume: Float = 0.90f,
-    val audioStyle: AudioStyle = AudioStyle.XIANXIA_HYBRID,
+    val audioStyle: AudioStyle = AudioStyle.SYMPHONIC_CINEMATIC,
     val updateState: AppUpdateUiState = AppUpdateUiState(),
     val hasSavedRun: Boolean = false,
     val talents: ReincarnationTalents = ReincarnationTalents(),
@@ -46,12 +46,14 @@ data class UiState(
     val combatEnemy: CombatEnemy? = null,
     val isPlayerTurn: Boolean = true,
     val shatterBuffTurns: Int = 0,
+    val shatterCooldown: Int = 0,
     val shatteredRingSlots: Set<Int> = emptySet(),
     val signatureArtCooldown: Int = 0,
     val luanPiFengStacks: Int = 0,
     val evasionBoostTurns: Int = 0,
     val avatarTurns: Int = 0,
     val avatarRingTier: RingTier? = null,
+    val armorCheatDeathUsed: Boolean = false,
     val ringSkillCooldowns: Map<Int, Int> = emptyMap(),
     val pendingCombatBonusGold: Int = 0,
     val huntingTargets: List<EnemyTemplate> = emptyList(),
@@ -67,6 +69,7 @@ data class UiState(
     val pendingBoneDrop: SpiritBone? = null,
     val lastBannerNotice: String? = null,
     val isGodTrialCombat: Boolean = false,
+    val isDualGodTrialCombat: Boolean = false,
     val endlessRun: EndlessRunState = EndlessRunState(),
     val hasEndlessRun: Boolean = false,
     val fastCombatSpeed: Boolean = false,
@@ -95,6 +98,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var enemyTurnJob: Job? = null
     private var updateJob: Job? = null
     private var leaderboardFetchJob: Job? = null
+    private var leaderboardSubmitJob: Job? = null
 
     init {
         val loadedTalents = storage.loadTalents()
@@ -103,17 +107,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val loadedPlayer = storage.loadPlayer()
         val storedAudio = storage.loadAudioSettings()
         val restoredStyle = runCatching { AudioStyle.valueOf(storedAudio.styleName) }
-            .getOrDefault(AudioStyle.XIANXIA_HYBRID)
+            .getOrDefault(AudioStyle.SYMPHONIC_CINEMATIC)
         val installedVersion = AppUpdateManager.getInstalledVersionName(appContext)
         val savedNick = leaderboardRepo.getSavedNickname()
         val localPid = leaderboardRepo.getOrCreatePlayerId()
         val cachedTop = leaderboardRepo.loadCachedTop50(EndlessModeType.ROGUELIKE_CLIMB)
 
+        // Set isMuted BEFORE isBgmEnabled so cold-start muted sessions never briefly start BGM
         audio.bgmVolume = storedAudio.bgmVolume
         audio.sfxVolume = storedAudio.sfxVolume
         audio.audioStyle = restoredStyle
-        audio.isBgmEnabled = storedAudio.isBgmEnabled
         audio.isMuted = storedAudio.isMuted
+        audio.isBgmEnabled = storedAudio.isBgmEnabled
 
         _uiState.update {
             it.copy(
@@ -141,7 +146,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     GameScreen.VICTORY_GOD_KING, GameScreen.DEFEAT,
                     GameScreen.LEADERBOARD -> BgmMood.TITLE_PEACE
                     GameScreen.COMBAT -> {
-                        val isBoss = st.isGodTrialCombat || (st.combatEnemy?.template?.isBoss == true)
+                        val isBoss = st.isGodTrialCombat || st.isDualGodTrialCombat || (st.combatEnemy?.template?.isBoss == true)
                         if (isBoss) BgmMood.BOSS_EPIC else BgmMood.COMBAT
                     }
                     GameScreen.GOD_TRIAL_SELECT, GameScreen.DIVINE_REALM, GameScreen.ENDLESS_BLESSING -> BgmMood.BOSS_EPIC
@@ -150,7 +155,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 audio.setBgmMood(mood)
             }
         }
-        audio.startBgm()
+        if (!storedAudio.isMuted && storedAudio.isBgmEnabled) {
+            audio.startBgm()
+        }
         // Silent background auto-update check on launch
         checkForAppUpdates(silent = true)
     }
@@ -160,6 +167,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         enemyTurnJob?.cancel()
         updateJob?.cancel()
         leaderboardFetchJob?.cancel()
+        leaderboardSubmitJob?.cancel()
         audio.release()
     }
 
@@ -336,9 +344,61 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audio.onAppForeground()
     }
 
+    fun onAudioBecomingNoisy() {
+        audio.onBecomingNoisy()
+    }
+
     private fun cancelEnemyTurnJob() {
         enemyTurnJob?.cancel()
         enemyTurnJob = null
+    }
+
+    private fun resetGodhoodCombatState(g: GodhoodState): GodhoodState {
+        if (!g.unlocked) return g
+        return g.copy(
+            divinePower = max(g.divinePower, 45),
+            positionSwapCooldown = 0,
+            divineSkillCooldown = 0,
+            artifactSkillCooldown = 0,
+            activeDomainPosition = null,
+            domainTurnsLeft = 0,
+            artifactSkillCounter = 0
+        )
+    }
+
+    private fun normalizePlayerOnCombatExit(
+        p: PlayerState,
+        talents: ReincarnationTalents = _uiState.value.talents,
+        endless: EndlessRunState? = if (_uiState.value.endlessRun.active) _uiState.value.endlessRun else null,
+        avatarWasActive: Boolean = _uiState.value.avatarTurns > 0
+    ): PlayerState {
+        val clearedGod = if (p.godhood.unlocked) {
+            p.godhood.copy(
+                positionSwapCooldown = 0,
+                divineSkillCooldown = 0,
+                artifactSkillCooldown = 0,
+                activeDomainPosition = null,
+                domainTurnsLeft = 0,
+                artifactSkillCounter = 0
+            )
+        } else p.godhood
+        val basePlayer = p.copy(shield = 0, godhood = clearedGod)
+        val nonAvatarStats = CombatEngine.computeDerivedStats(basePlayer, talents, endless = endless, avatarActive = false)
+        val scaledHp = if (avatarWasActive && p.hp > 0) {
+            val avStats = CombatEngine.computeDerivedStats(basePlayer, talents, endless = endless, avatarActive = true)
+            (p.hp.toFloat() * nonAvatarStats.maxHp / avStats.maxHp.coerceAtLeast(1))
+                .roundToInt()
+                .coerceIn(1, nonAvatarStats.maxHp)
+        } else {
+            if (p.hp <= 0) 0 else p.hp.coerceIn(1, nonAvatarStats.maxHp)
+        }
+        val clampedMp = p.mp.coerceIn(0, nonAvatarStats.maxMp)
+        return basePlayer.copy(hp = scaledHp, mp = clampedMp)
+    }
+
+    private fun hasDivineArmor(player: PlayerState, armor: DivineArmor): Boolean {
+        val g = player.godhood
+        return g.unlocked && (g.divineArmor == armor || g.secondaryDivineArmor == armor)
     }
 
     private fun persistCurrentMode(
@@ -378,12 +438,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         endless: EndlessRunState = _uiState.value.endlessRun
     ): Pair<PlayerState, Int> {
         val formMult = if (GameData.soulById(player.activeSoulId).form == SoulForm.PLANT) 1.12f else 1f
+        val vitalMult = if (SynergyId.VITAL_SPRING in stats.activeSynergies) 1.30f else 1f
         val ruleMult = 1f + endless.godRuleHealShieldBonus
         val affixMult = if (endless.active && endless.affixImmuneFloors <= 0 && AbyssAffix.HEAL_REDUCED in endless.activeAffixes) 0.75f else 1f
-        val gain = (rawHp * formMult * ruleMult * affixMult).roundToInt().coerceAtLeast(0)
-        val newHp = (player.hp + gain).coerceIn(player.hp.coerceAtMost(stats.maxHp), stats.maxHp)
-        val actual = (newHp - player.hp).coerceAtLeast(0)
-        return player.copy(hp = newHp) to actual
+        val gain = (rawHp * formMult * vitalMult * ruleMult * affixMult).roundToInt().coerceAtLeast(0)
+        val startHp = player.hp.coerceAtMost(stats.maxHp)
+        val newHp = (startHp + gain).coerceIn(startHp, stats.maxHp)
+        val actual = (newHp - startHp).coerceAtLeast(0)
+        var outPlayer = player.copy(hp = newHp)
+        // Life Armor passive: 80% of overheal converts into shield (cap 40% maxHp)
+        val overheal = (gain - actual).coerceAtLeast(0)
+        if (overheal > 0 && hasDivineArmor(outPlayer, DivineArmor.LIFE_ARMOR)) {
+            val shieldFromOverheal = (overheal * 0.80f).roundToInt().coerceAtLeast(1)
+            val lifeCap = (stats.maxHp * 0.40f).roundToInt().coerceAtLeast(1)
+            val nextSh = (outPlayer.shield + shieldFromOverheal).coerceAtMost(maxOf(outPlayer.shield, lifeCap))
+            outPlayer = outPlayer.copy(shield = nextSh)
+        }
+        return outPlayer to actual
     }
 
     private fun equipBoneWithInheritance(player: PlayerState, newBone: SpiritBone): Pair<PlayerState, String> {
@@ -841,13 +912,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         maxGainPerRing: Int = Int.MAX_VALUE,
         lowestOnly: Boolean = false
     ): PlayerState {
-        if (p.activeRings.isEmpty()) return p
+        val baseList = if (p.usingTwinSoul && p.twinSoulId != null) p.twinRings else p.rings
+        val mutableCandidates = baseList.indices.filter { !baseList[it].isGodRing && baseList[it].years < 1_500_000 }
+        if (mutableCandidates.isEmpty()) return p
         val activeSoul = GameData.soulById(p.activeSoulId)
         val usedNames = p.ownedSkillBaseNames.toMutableSet()
         val targetIndex = if (lowestOnly) {
-            p.activeRings.indices.minByOrNull { p.activeRings[it].years } ?: 0
+            mutableCandidates.minByOrNull { baseList[it].years } ?: mutableCandidates.first()
         } else -1
-        val upgraded = p.activeRings.mapIndexed { idx, r ->
+        val upgraded = baseList.mapIndexed { idx, r ->
+            if (r.isGodRing || r.years >= 1_500_000) return@mapIndexed r
             if (lowestOnly && idx != targetIndex) return@mapIndexed r
             val rawGain = if (flatYears > 0) flatYears else (r.years * boostPct).roundToInt().coerceAtLeast(1)
             val clampedGain = rawGain.coerceAtMost(maxGainPerRing)
@@ -952,6 +1026,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         boss: Boolean,
         customEnemy: CombatEnemy? = null,
         godTrial: Boolean = false,
+        dualGodTrial: Boolean = false,
         audioMode: String = "STANDARD",
         bonusGold: Int = 0
     ) {
@@ -967,16 +1042,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         when (audioMode) {
             "GOD_TRIAL" -> audio.playGodTrialStart()
             "AMBUSH" -> audio.playAmbushAlarm()
-            else -> audio.playEncounterStart(isBoss = boss || godTrial)
+            else -> audio.playEncounterStart(isBoss = boss || godTrial || dualGodTrial)
         }
-        val soul = GameData.soulById(state.player.activeSoulId)
-        val derived = CombatEngine.computeDerivedStats(state.player, state.talents)
+        val basePlayer = state.player.copy(
+            shield = 0,
+            godhood = resetGodhoodCombatState(state.player.godhood)
+        )
+        val soul = GameData.soulById(basePlayer.activeSoulId)
+        val derived = CombatEngine.computeDerivedStats(basePlayer, state.talents)
         val angelPct = if (soul.id == "six_winged_angel") 0.12f else 0f
-        val openingPct = angelPct + derived.openingShieldPct
+        val seaArmorPct = if (hasDivineArmor(basePlayer, DivineArmor.SEA_GOD_ARMOR)) 0.18f else 0f
+        val openingPct = angelPct + seaArmorPct + derived.openingShieldPct
         val rawStarting = (derived.maxHp * openingPct * (1f + derived.shieldBoostPct)).roundToInt()
         val (combatPlayer, startingShield) = if (rawStarting > 0) {
-            grantPlayerShield(state.player.copy(shield = 0), derived, rawStarting, state.endlessRun)
-        } else state.player.copy(shield = 0) to 0
+            grantPlayerShield(basePlayer, derived, rawStarting, state.endlessRun)
+        } else basePlayer to 0
 
         val updatedNodes = if (node != null) markCleared(state.dungeonNodes, node.id) else state.dungeonNodes
         val enemyYrStr = CraftsmanAndGearEngine.formatYearsChinese(enemy.ringYears)
@@ -988,7 +1068,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val logs = buildList {
             add(openingLine)
             if (startingShield > 0) {
-                val shieldTitle = if (angelPct > 0f) "天使神辉" else "金身罡气"
+                val shieldTitle = when {
+                    seaArmorPct > 0f -> "海神神装·沧澜水壁"
+                    angelPct > 0f -> "天使神辉"
+                    else -> "金身罡气"
+                }
                 add("【$shieldTitle】开战自动凝结 $startingShield 点护身护盾！")
             }
             if (enemy.shield > 0) add("【兽王护盾】${enemy.template.name} 周身浮现 ${enemy.shield} 点厚重护盾！")
@@ -1001,6 +1085,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 combatEnemy = enemy,
                 isPlayerTurn = true,
                 shatterBuffTurns = 0,
+                shatterCooldown = 0,
                 shatteredRingSlots = emptySet(),
                 signatureArtCooldown = 0,
                 ringSkillCooldowns = emptyMap(),
@@ -1008,8 +1093,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 evasionBoostTurns = 0,
                 avatarTurns = 0,
                 avatarRingTier = null,
+                armorCheatDeathUsed = false,
                 pendingCombatBonusGold = bonusGold,
                 isGodTrialCombat = godTrial,
+                isDualGodTrialCombat = dualGodTrial,
                 activeEvent = null,
                 eventOutcomeText = null,
                 combatLogs = logs,
@@ -1024,8 +1111,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (state.screen != GameScreen.GOD_TRIAL_SELECT) return
         if (state.player.ascendedGodKing || state.player.godTrialStage >= 9) return
         if (state.player.godTrialPath != null && state.player.godTrialPath != path) return
+        if (state.player.godhood.primaryLocked && state.player.godhood.primaryPosition != path.toGodPosition()) return
         val nextTrial = (state.player.godTrialStage + 1).coerceIn(1, 9)
-        val p = state.player.copy(godTrialPath = path)
+        val lockedPos = path.toGodPosition()
+        val p = state.player.copy(
+            godTrialPath = path,
+            godhood = state.player.godhood.copy(
+                primaryPosition = lockedPos,
+                primaryLocked = true,
+                unlockedPositions = state.player.godhood.unlockedPositions + lockedPos
+            )
+        )
         val template = GameData.godTrialBoss(path, nextTrial)
         val enemy = CombatEngine.spawnEnemy(
             template = template,
@@ -1033,6 +1129,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             stageIndex = GameData.dungeonStages.lastIndex,
             difficulty = p.difficulty
         )
+        storage.saveAll(p, state.talents)
         _uiState.update { it.copy(player = p) }
         startCombat(null, elite = true, boss = true, customEnemy = enemy, godTrial = true, audioMode = "GOD_TRIAL")
     }
@@ -1041,7 +1138,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         enemy: CombatEnemy,
         rawDmg: Int,
         ringTier: RingTier? = null,
-        extraShieldBreakMult: Float = 1f
+        extraShieldBreakMult: Float = 1f,
+        ignoreShield: Boolean = false
     ): Pair<CombatEnemy, Int> {
         val state = _uiState.value
         val (outMult, _) = EndlessAndGodhoodEngine.planarSuppressionMultipliers(state.player, enemy)
@@ -1050,13 +1148,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             state.player.godhood.activeDomainPosition == GodPosition.ASURA_GOD &&
             enemy.hp < enemy.maxHp * 0.40f
         ) 1.25f else 1f
-        val suppressShield = state.player.godhood.unlocked &&
-            state.player.godhood.activeDomainPosition == GodPosition.ASURA_GOD
-        var remaining = (rawDmg * outMult * endlessMult * executeMult).roundToInt().coerceAtLeast(1)
+        val vulnMult = if (enemy.vulnerableTurns > 0) 1.18f else 1f
+        val rakshasaArmorMult = if (hasDivineArmor(state.player, DivineArmor.RAKSHASA_ARMOR) && enemy.status.poisonStacks > 0) {
+            1f + (enemy.status.poisonStacks * 0.05f).coerceAtMost(0.35f)
+        } else 1f
+        val suppressShield = ignoreShield || (state.player.godhood.unlocked &&
+            state.player.godhood.activeDomainPosition == GodPosition.ASURA_GOD)
+        var remaining = (rawDmg * outMult * endlessMult * executeMult * vulnMult * rakshasaArmorMult)
+            .roundToInt()
+            .coerceAtLeast(1)
         var newShield = enemy.shield
         var totalDealt = 0
         if (newShield > 0 && !suppressShield) {
-            val shieldMult = (if (ringTier == RingTier.MILLION_YEAR) 1.50f else 1f) * extraShieldBreakMult
+            val tierBreak = when (ringTier) {
+                RingTier.GOD_RING -> 1.75f
+                RingTier.MILLION_YEAR -> 1.50f
+                else -> 1f
+            }
+            val shieldMult = tierBreak * extraShieldBreakMult
             val shieldHit = (remaining * shieldMult).roundToInt()
             val absorbed = minOf(newShield, shieldHit)
             newShield -= absorbed
@@ -1069,6 +1178,36 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             hp = (enemy.hp - hpLoss).coerceAtLeast(0),
             shield = newShield
         ) to totalDealt
+    }
+
+    /** Destruction Divine Armor passive: critical hits unleash 65% ATK true purple lightning damage. */
+    private fun applyDestructionCritProc(
+        player: PlayerState,
+        stats: DerivedStats,
+        enemy: CombatEnemy,
+        didCrit: Boolean
+    ): Pair<CombatEnemy, Int> {
+        if (!didCrit || enemy.hp <= 0 || !hasDivineArmor(player, DivineArmor.DESTRUCTION_ARMOR)) {
+            return enemy to 0
+        }
+        val trueBolt = (stats.atk * 0.65f).roundToInt().coerceAtLeast(18)
+        val (eAfter, boltDealt) = applyDamageToEnemy(enemy, trueBolt, ignoreShield = true)
+        emitPopup("毁灭神雷 -$boltDealt", isOnEnemy = true, isCrit = true, colorHex = 0xFFD066FF)
+        appendLog("【毁灭神装 · 破灭雷殛】暴击引动紫霄真雷，穿透追加 $boltDealt 真实雷伤！")
+        return eAfter to boltDealt
+    }
+
+    /** Endless Bloody Mary buff: 10% combat lifesteal on direct hits. */
+    private fun applyBloodyMaryVamp(
+        player: PlayerState,
+        stats: DerivedStats,
+        dealt: Int,
+        endless: EndlessRunState
+    ): PlayerState {
+        if (!endless.active || endless.bloodyMaryFloors <= 0 || dealt <= 0) return player
+        val vamp = (dealt * 0.10f).roundToInt().coerceAtLeast(4).coerceAtMost((stats.maxHp * 0.18f).roundToInt().coerceAtLeast(8))
+        val (healedP, _) = healPlayer(player, stats, vamp, endless)
+        return healedP
     }
 
     private enum class ControlKind { FREEZE, STUN, ROOT }
@@ -1109,20 +1248,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             avatarActive = state.avatarTurns > 0
         )
 
-        val spdCritBonus = if (stats.spd > enemy.spd) 0.05f else 0f
+        val spdThresholdMet = stats.spd >= (enemy.spd * 0.9f).roundToInt()
+        val spdCritBonus = (if (stats.spd > enemy.spd) 0.05f else 0f) +
+            (if (soul.id == "swift_swallow" && spdThresholdMet) 0.10f else 0f)
         val turn0Crit = if (enemy.turnCounter == 0) stats.firstStrikeCritBonus else 0f
+        val angelBonus = if (soul.id == "six_winged_angel") {
+            if (enemy.template.element == ElementType.DARK || enemy.template.element == ElementType.POISON) 0.24f else 0.12f
+        } else 0f
+        val swallowFirstBonus = if (soul.id == "swift_swallow" && spdThresholdMet && enemy.turnCounter == 0) 0.15f else 0f
         val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(
             atk = stats.atk,
             skillMultiplier = 1.0f,
             ringYears = 0,
             isSameElement = false,
-            skillBonusPct = if (soul.id == "six_winged_angel" && (enemy.template.element == ElementType.DARK || enemy.template.element == ElementType.POISON)) 0.25f else 0f,
+            skillBonusPct = angelBonus + swallowFirstBonus,
             enemyDef = enemy.def,
-            armorPenPct = (if (soul.id == "clear_sky_hammer") 0.18f else if (soul.form == SoulForm.TOOL) 0.12f else 0f) + stats.extraArmorPen,
+            armorPenPct = (when {
+                soul.id == "clear_sky_hammer" -> 0.18f
+                soul.form == SoulForm.TOOL -> 0.12f
+                else -> 0f
+            }) + stats.extraArmorPen,
             enemyArmorShred = enemy.status.armorShredTurns > 0,
             critChance = stats.critChance + spdCritBonus + turn0Crit,
             critMult = stats.critMultiplier,
-            affinityBonusPct = stats.elemAffinityBonus
+            affinityBonusPct = stats.elemAffinityBonus,
+            enemyLevel = enemy.level
         )
 
         audio.playBasicAttack(soul.element, isCrit)
@@ -1148,11 +1298,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val asuraBreakBonus = if (player.godhood.unlocked && player.godhood.primaryPosition == GodPosition.ASURA_GOD) 0.35f else 0f
-        val (damagedEnemy, dealt) = applyDamageToEnemy(
+        var (damagedEnemy, dealt) = applyDamageToEnemy(
             enemy.copy(status = newStatus),
             rawDmg,
             extraShieldBreakMult = 1f + stats.shieldBreakBonus + asuraBreakBonus
         )
+        val (eAfterBolt, _) = applyDestructionCritProc(workingPlayer, stats, damagedEnemy, isCrit)
+        damagedEnemy = eAfterBolt
+        workingPlayer = applyBloodyMaryVamp(workingPlayer, stats, dealt, state.endlessRun)
         if (nextStacks != state.luanPiFengStacks) {
             _uiState.update { it.copy(luanPiFengStacks = nextStacks) }
         }
@@ -1191,8 +1344,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        val hits = if (soul.id == "swift_swallow") 2 else 1
+        val hits = if (soul.id == "swift_swallow" || soul.id == "blue_lightning_dragon") 2 else 1
         val mult = if (hits == 2) 0.72f else 1.32f
+        val spdThresholdMet = stats.spd >= (enemy.spd * 0.9f).roundToInt()
+        val swallowCrit = if (soul.id == "swift_swallow" && spdThresholdMet) 0.10f else 0f
+        val swallowFirstBonus = if (soul.id == "swift_swallow" && spdThresholdMet && enemy.turnCounter == 0) 0.15f else 0f
+        val angelBonus = if (soul.id == "six_winged_angel") {
+            if (enemy.template.element == ElementType.DARK || enemy.template.element == ElementType.POISON) 0.24f else 0.12f
+        } else 0f
         val turn0Crit = if (enemy.turnCounter == 0) stats.firstStrikeCritBonus else 0f
         var totalDmg = 0
         var anyCrit = false
@@ -1202,13 +1361,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 skillMultiplier = mult,
                 ringYears = 0,
                 isSameElement = true,
-                skillBonusPct = stats.skillDmgBonus,
+                skillBonusPct = stats.skillDmgBonus + angelBonus + swallowFirstBonus,
                 enemyDef = enemy.def,
                 armorPenPct = (if (soul.id == "clear_sky_hammer") 0.22f else 0.06f) + stats.extraArmorPen,
                 enemyArmorShred = enemy.status.armorShredTurns > 0,
-                critChance = stats.critChance + (if (soul.id == "spirit_eyes") 0.12f else 0f) + turn0Crit,
+                critChance = stats.critChance + (if (soul.id == "spirit_eyes") 0.12f else 0f) + swallowCrit + turn0Crit,
                 critMult = stats.critMultiplier,
-                affinityBonusPct = stats.elemAffinityBonus
+                affinityBonusPct = stats.elemAffinityBonus,
+                enemyLevel = enemy.level
             )
             totalDmg += hitDmg
             if (crit) anyCrit = true
@@ -1238,6 +1398,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 newStatus = ctrlSt
                 if (ctrlTag != null) extra = ctrlTag
             }
+            "blue_lightning_dragon" -> {
+                val (ctrlSt, ctrlTag) = tryApplyHardControl(enemy, newStatus, ControlKind.STUN, 0.30f)
+                newStatus = ctrlSt
+                if (ctrlTag != null) extra = ctrlTag
+            }
             "jade_phosphor_serpent" -> {
                 newStatus = newStatus.copy(poisonStacks = (newStatus.poisonStacks + 2).coerceAtMost(9))
                 extra = " [剧毒×2]"
@@ -1255,11 +1420,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val asuraBreakBonus = if (player.godhood.unlocked && player.godhood.primaryPosition == GodPosition.ASURA_GOD) 0.35f else 0f
-        val (damagedEnemy, dealt) = applyDamageToEnemy(
+        val dragonBreakBonus = if (soul.id == "blue_lightning_dragon") 0.35f else 0f
+        var (damagedEnemy, dealt) = applyDamageToEnemy(
             enemy.copy(status = newStatus),
             totalDmg,
-            extraShieldBreakMult = 1f + stats.shieldBreakBonus + asuraBreakBonus
+            extraShieldBreakMult = 1f + stats.shieldBreakBonus + asuraBreakBonus + dragonBreakBonus
         )
+        val (eAfterBolt, _) = applyDestructionCritProc(workingPlayer, stats, damagedEnemy, anyCrit)
+        damagedEnemy = eAfterBolt
+        workingPlayer = applyBloodyMaryVamp(workingPlayer, stats, dealt, state.endlessRun)
         if (nextStacks != state.luanPiFengStacks) {
             _uiState.update { it.copy(luanPiFengStacks = nextStacks) }
         }
@@ -1337,7 +1506,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 enemyArmorShred = enemy.status.armorShredTurns > 0,
                 critChance = stats.critChance + turn0Crit,
                 critMult = stats.critMultiplier,
-                affinityBonusPct = stats.elemAffinityBonus
+                affinityBonusPct = stats.elemAffinityBonus,
+                enemyLevel = enemy.level,
+                isGodRing = ring.isGodRing
             )
             audio.playRingSkillCast(ring.tier, skill.element, true)
             val paidPlayer = player.copy(mp = (player.mp - mpCost).coerceAtLeast(0))
@@ -1354,6 +1525,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 .roundToInt()
                 .coerceIn(1, newStats.maxHp)
             val shieldPct = when (ring.tier) {
+                RingTier.GOD_RING -> 0.34f
                 RingTier.MILLION_YEAR -> 0.30f
                 RingTier.HUNDRED_THOUSAND_YEAR -> 0.24f
                 else -> 0.18f
@@ -1366,12 +1538,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 endless = state.endlessRun,
                 isAvatar = true
             )
-            val (damagedEnemy, dealt) = applyDamageToEnemy(
+            var (damagedEnemy, dealt) = applyDamageToEnemy(
                 enemy,
                 waveRaw,
                 ring.tier,
                 extraShieldBreakMult = 1.25f + stats.shieldBreakBonus + asuraBreakBonus
             )
+            val (eAfterBolt, _) = applyDestructionCritProc(shieldedPlayer, newStats, damagedEnemy, waveCrit)
+            damagedEnemy = eAfterBolt
 
             _uiState.update {
                 it.copy(
@@ -1405,20 +1579,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // ==================== STANDARD & DUAL RING SKILLS ====================
+        val spdThresholdMet = stats.spd >= (enemy.spd * 0.9f).roundToInt()
         var soulTraitDmgBonus = 0f
         if (soul.id == "ice_scorpion" && (enemy.status.frozenTurns > 0 || enemy.status.armorShredTurns > 0)) {
             soulTraitDmgBonus += 0.30f
         }
-        if (soul.id == "six_winged_angel" && (enemy.template.element == ElementType.DARK || enemy.template.element == ElementType.POISON)) {
-            soulTraitDmgBonus += 0.25f
+        if (soul.id == "six_winged_angel") {
+            soulTraitDmgBonus += if (enemy.template.element == ElementType.DARK || enemy.template.element == ElementType.POISON) 0.24f else 0.12f
         }
-        if (soul.id == "swift_swallow" && stats.spd > enemy.spd) {
+        if (soul.id == "swift_swallow" && spdThresholdMet) {
             soulTraitDmgBonus += 0.15f
         }
 
         var totalDmg = 0
         var anyCrit = false
         val hits = skill.hitCount.coerceAtLeast(1)
+        val swallowCritBonus = if (soul.id == "swift_swallow" && spdThresholdMet) 0.10f else 0f
 
         repeat(hits) {
             val (hitDmg, crit) = CombatEngine.calculateSkillHitDamage(
@@ -1432,9 +1608,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 enemyArmorShred = enemy.status.armorShredTurns > 0,
                 critChance = stats.critChance +
                     (if (skill.effectType == SkillEffectType.STUN_THUNDER) 0.12f else 0f) +
-                    (if (stats.spd > enemy.spd) 0.05f else 0f) + turn0Crit,
+                    (if (stats.spd > enemy.spd) 0.05f else 0f) + swallowCritBonus + turn0Crit,
                 critMult = stats.critMultiplier,
-                affinityBonusPct = stats.elemAffinityBonus
+                affinityBonusPct = stats.elemAffinityBonus,
+                enemyLevel = enemy.level,
+                isGodRing = ring.isGodRing
             )
             totalDmg += hitDmg
             if (crit) anyCrit = true
@@ -1446,9 +1624,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         var extraLog = ""
         if (SynergyId.ICE_FIRE_DUAL in stats.activeSynergies && (skill.element == ElementType.ICE || skill.element == ElementType.FIRE)) {
-            val trueDmg = (totalDmg * 0.18f).roundToInt().coerceAtLeast(5)
-            totalDmg += trueDmg
-            extraLog += " [冰火双极+${trueDmg}真伤]"
+            // Pre-defense true damage based on ATK & skill multiplier
+            val preDefTrueDmg = (stats.atk * skill.multiplier * hits * 0.16f).roundToInt().coerceAtLeast(10)
+            totalDmg += preDefTrueDmg
+            extraLog += " [冰火双极+${preDefTrueDmg}真伤]"
         }
 
         var workingPlayer = player.copy(mp = (player.mp - mpCost).coerceAtLeast(0))
@@ -1638,12 +1817,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(ringSkillCooldowns = it.ringSkillCooldowns + (cdKey to cdTurns)) }
         }
 
-        val (updatedEnemy, dealt) = applyDamageToEnemy(
+        var (updatedEnemy, dealt) = applyDamageToEnemy(
             enemy.copy(status = newEnemyStatus),
             totalDmg,
             ring.tier,
             extraShieldBreakMult = 1f + stats.shieldBreakBonus + asuraBreakBonus
         )
+        val (eAfterBolt, _) = applyDestructionCritProc(workingPlayer, stats, updatedEnemy, anyCrit)
+        updatedEnemy = eAfterBolt
+        workingPlayer = applyBloodyMaryVamp(workingPlayer, stats, dealt, state.endlessRun)
 
         emitVfx(
             kind = VfxKind.RING_CAST_RISE,
@@ -1652,13 +1834,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             ringTier = ring.tier,
             toEnemy = true,
             intensity = when {
+                ring.tier == RingTier.GOD_RING -> 2.0f
                 ring.tier == RingTier.MILLION_YEAR -> 1.85f
                 ring.tier == RingTier.HUNDRED_THOUSAND_YEAR -> 1.55f
                 anyCrit -> 1.35f
                 else -> 1.05f
             },
             soulId = player.activeSoulId,
-            skillLabel = skill.name
+            skillLabel = skill.name,
+            godPosition = ring.godPosition
         )
         emitPopup(
             text = if (anyCrit) "CRIT -$dealt!" else "-$dealt",
@@ -1680,7 +1864,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Unique Martial Soul Signature Art:
-     * - ONLY Clear Sky Hammer (昊天锤) can perform 大须弥炸环 (Ring Shatter)!
+     * - ONLY Clear Sky Hammer (昊天锤) can perform 大须弥炸环 (Ring Shatter, 1T CD, cannot shatter 10th God Ring)!
      * - The other 9 martial souls each unleash their own canon-faithful active ultimate with cooldown.
      */
     fun playerUseSignatureArt() {
@@ -1691,12 +1875,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val soul = GameData.soulById(player.activeSoulId)
 
         if (soul.canShatterRings) {
-            // EXCLUSIVE TO CLEAR SKY HAMMER (昊天锤): 大须弥炸环
-            val available = player.activeRings.filter { it.slotIndex !in state.shatteredRingSlots }
+            if (state.shatterCooldown > 0) {
+                audio.playSkillCooldownDenied()
+                appendLog("【大须弥炸环】经脉回气中（还剩 ${state.shatterCooldown} 回合）！")
+                return
+            }
+            // EXCLUSIVE TO CLEAR SKY HAMMER (昊天锤): 大须弥炸环 (10th Innate God Ring cannot be shattered)
+            val available = player.activeRings.filter { !it.isGodRing && it.slotIndex !in state.shatteredRingSlots }
             val targetRing = available.maxByOrNull { it.years }
             if (targetRing == null) {
                 audio.playFail()
-                appendLog("尚无可震碎的魂环！需至少拥有 1 枚未碎魂环方可施展【大须弥炸环】。")
+                appendLog("尚无可震碎的凡界魂环！需至少拥有 1 枚未碎魂环方可施展【大须弥炸环】。")
                 return
             }
             val endlessOrNull = if (state.endlessRun.active) state.endlessRun else null
@@ -1722,6 +1911,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     shatterBuffTurns = 2,
+                    shatterCooldown = 1,
                     shatteredRingSlots = it.shatteredRingSlots + targetRing.slotIndex
                 )
             }
@@ -1736,8 +1926,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 skillLabel = "大须弥炸环"
             )
             emitPopup("大须弥炸环 -$dealt!", isOnEnemy = true, isCrit = true, colorHex = 0xFFFF4D6A)
-            appendLog("【昊天锤 · 大须弥炸环】强行震碎第${targetRing.slotIndex + 1}环(${targetRing.tier.displayName})！轰出 $dealt 毁灭伤，2回合攻击+85%！")
-            finalizePlayerAction(player, updatedEnemy, justSetShatter = true)
+            appendLog("【昊天锤 · 大须弥炸环】强行震碎第${targetRing.slotIndex + 1}环(${targetRing.tier.displayName})！轰出 $dealt 毁灭伤，2回合攻击+65%！")
+            finalizePlayerAction(
+                updatedPlayer = player,
+                updatedEnemy = updatedEnemy,
+                justSetShatter = true,
+                justSetShatterCd = true,
+                forceActiveSkill = true
+            )
             return
         }
 
@@ -1774,37 +1970,43 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var setEvasion = false
 
         audio.playSignatureArt(soul.id, RingTier.fromYears(topYears))
+        var didAnyCrit = false
+        var dealtSig = 0
         when (soul.id) {
             "blue_silver_grass" -> {
                 val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(
                     stats.atk, 1.55f, topYears, true, stats.skillDmgBonus, enemy.def,
                     0.10f + stats.extraArmorPen, enemy.status.armorShredTurns > 0,
-                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus
+                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus,
+                    enemyLevel = enemy.level
                 )
+                didAnyCrit = isCrit
                 val (ctrlSt, ctrlTag) = tryApplyHardControl(enemy, newStatus, ControlKind.ROOT, 1.0f)
                 newStatus = ctrlSt
                 val (healedP, heal) = healPlayer(workingPlayer, stats, (stats.maxHp * 0.14f).roundToInt(), state.endlessRun)
                 val mpGain = (stats.maxMp * 0.14f).roundToInt()
                 workingPlayer = healedP.copy(mp = (healedP.mp + mpGain).coerceAtMost(stats.maxMp))
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg, extraShieldBreakMult = 1f + stats.shieldBreakBonus)
-                updatedEnemy = e2
+                updatedEnemy = e2; dealtSig = dealt
                 emitVfx(VfxKind.SIGNATURE_ART, ElementType.GRASS, toEnemy = true, intensity = 1.5f, soulId = soul.id, skillLabel = soul.signatureArtName)
                 emitPopup("蓝银领域 -$dealt", isOnEnemy = true, isCrit = isCrit, colorHex = 0xFF47D967)
                 val ccNote = if (ctrlTag == " [免控抵御]") "（目标免控）" else "并定身敌人"
                 appendLog("【蓝银领域 · 寄生缚杀】展开！消耗 $sigMpCost 魂力造成 $dealt 伤害$ccNote，回复 $heal 生命与 $mpGain 魂力！")
             }
             "titan_ape" -> {
-                val rawShield = (stats.maxHp * 0.28f * (1f + stats.shieldBoostPct)).roundToInt()
+                val rawShield = (stats.maxHp * 0.32f * (1f + stats.shieldBoostPct)).roundToInt()
                 val (shieldP, addedSh) = grantPlayerShield(workingPlayer, stats, rawShield, state.endlessRun)
                 workingPlayer = shieldP
                 newStatus = newStatus.copy(armorShredTurns = 2)
                 val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(
                     stats.atk, 1.85f, topYears, true, stats.skillDmgBonus, enemy.def,
                     0.25f + stats.extraArmorPen, true,
-                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus
+                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus,
+                    enemyLevel = enemy.level
                 )
+                didAnyCrit = isCrit
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg, extraShieldBreakMult = 1.4f + stats.shieldBreakBonus)
-                updatedEnemy = e2
+                updatedEnemy = e2; dealtSig = dealt
                 emitVfx(VfxKind.SIGNATURE_ART, ElementType.EARTH, toEnemy = true, intensity = 1.6f, soulId = soul.id, skillLabel = soul.signatureArtName)
                 emitPopup("苍穹破 -$dealt", isOnEnemy = true, isCrit = isCrit, colorHex = 0xFFFFB74D)
                 appendLog("【泰坦苍穹破】凝结 $addedSh 点厚盾并重力砸出 $dealt 伤害，附加 2 回合破甲！")
@@ -1820,11 +2022,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(
                     stats.atk, 1.75f, topYears, true, stats.skillDmgBonus, enemy.def,
                     0.15f + stats.extraArmorPen, enemy.status.armorShredTurns > 0,
-                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus
+                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus,
+                    enemyLevel = enemy.level
                 )
+                didAnyCrit = isCrit
                 newStatus = newStatus.copy(burnStacks = 2, burnAtkSnapshot = stats.baseNonBurstAtk)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg + detonateTrueDmg, extraShieldBreakMult = 1f + stats.shieldBreakBonus)
-                updatedEnemy = e2
+                updatedEnemy = e2; dealtSig = dealt
                 emitVfx(VfxKind.SIGNATURE_ART, ElementType.FIRE, toEnemy = true, intensity = 1.7f, soulId = soul.id, skillLabel = soul.signatureArtName)
                 emitPopup("凤凰啸天 -$dealt!", isOnEnemy = true, isCrit = true, colorHex = 0xFFFF5729)
                 appendLog("【凤凰啸天击】引爆 $stacks 层灼烧（+$detonateTrueDmg 真伤）并轰出总计 $dealt 伤害，重燃 2 层邪火！")
@@ -1835,10 +2039,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(
                     stats.atk, 1.95f, topYears, true, stats.skillDmgBonus + 0.30f, enemy.def,
                     0.30f + stats.extraArmorPen, true,
-                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus
+                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus,
+                    enemyLevel = enemy.level
                 )
+                didAnyCrit = isCrit
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg, extraShieldBreakMult = 1f + stats.shieldBreakBonus)
-                updatedEnemy = e2
+                updatedEnemy = e2; dealtSig = dealt
                 emitVfx(VfxKind.SIGNATURE_ART, ElementType.ICE, toEnemy = true, intensity = 1.6f, soulId = soul.id, skillLabel = soul.signatureArtName)
                 emitPopup("永冻之域 -$dealt", isOnEnemy = true, isCrit = isCrit, colorHex = 0xFF64E8FF)
                 val ccNote = when (ctrlTag) {
@@ -1855,15 +2061,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     val (hit, c) = CombatEngine.calculateSkillHitDamage(
                         stats.atk, 0.80f, topYears, true, stats.skillDmgBonus, enemy.def,
                         0.25f + stats.extraArmorPen, enemy.status.armorShredTurns > 0,
-                        stats.critChance + 0.15f + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus
+                        stats.critChance + 0.15f + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus,
+                        enemyLevel = enemy.level
                     )
                     sum += hit
                     if (c) critAny = true
                 }
+                didAnyCrit = critAny
                 val (ctrlSt, ctrlTag) = tryApplyHardControl(enemy, newStatus, ControlKind.STUN, 0.70f)
                 newStatus = ctrlSt
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), sum, extraShieldBreakMult = 1.75f + stats.shieldBreakBonus)
-                updatedEnemy = e2
+                updatedEnemy = e2; dealtSig = dealt
                 emitVfx(VfxKind.SIGNATURE_ART, ElementType.THUNDER, toEnemy = true, intensity = 1.7f, soulId = soul.id, skillLabel = soul.signatureArtName)
                 emitPopup("真龙怒雷 -$dealt!", isOnEnemy = true, isCrit = critAny, colorHex = 0xFFB388FF)
                 val ccNote = when (ctrlTag) {
@@ -1876,19 +2084,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             "swift_swallow" -> {
                 var sum = 0
                 var critAny = false
+                val spdThresholdMet = stats.spd >= (enemy.spd * 0.9f).roundToInt()
                 repeat(3) {
                     val (hit, c) = CombatEngine.calculateSkillHitDamage(
                         stats.atk, 0.72f, topYears, true, stats.skillDmgBonus + 0.15f, enemy.def,
                         0.15f + stats.extraArmorPen, enemy.status.armorShredTurns > 0,
-                        stats.critChance + 0.12f + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus
+                        stats.critChance + 0.12f + (if (spdThresholdMet) 0.10f else 0f) + turn0Crit,
+                        stats.critMultiplier, stats.elemAffinityBonus,
+                        enemyLevel = enemy.level
                     )
                     sum += hit
                     if (c) critAny = true
                 }
+                didAnyCrit = critAny
                 extraEvasionTurns = 1
                 setEvasion = true
                 val (e2, dealt) = applyDamageToEnemy(enemy, sum, extraShieldBreakMult = 1f + stats.shieldBreakBonus)
-                updatedEnemy = e2
+                updatedEnemy = e2; dealtSig = dealt
                 emitVfx(VfxKind.SIGNATURE_ART, ElementType.WIND, toEnemy = true, intensity = 1.55f, soulId = soul.id, skillLabel = soul.signatureArtName)
                 emitPopup("疾风残影 -$dealt", isOnEnemy = true, isCrit = critAny, colorHex = 0xFF45E6C8)
                 appendLog("【疾风残影 · 瞬影连斩】消耗 $sigMpCost 魂力极速 3 连斩出 $dealt 伤害，本回合闪避大幅提升！")
@@ -1904,22 +2116,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val poisonBurst = uncappedBurst.coerceAtMost(bossCap.coerceAtLeast(stats.atk)).coerceAtLeast(stats.atk)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), poisonBurst, extraShieldBreakMult = 1f + stats.shieldBreakBonus)
-                updatedEnemy = e2
+                updatedEnemy = e2; dealtSig = dealt
                 emitVfx(VfxKind.SIGNATURE_ART, ElementType.POISON, toEnemy = true, intensity = 1.6f, soulId = soul.id, skillLabel = soul.signatureArtName)
                 emitPopup("万毒蚀骨 -$dealt", isOnEnemy = true, isCrit = true, colorHex = 0xFFB566FF)
                 appendLog("【碧磷毒阵 · 万毒蚀骨】剧毒飙升至 $stacks 层并立刻引爆 $dealt 猛毒爆伤！")
             }
             "six_winged_angel" -> {
-                val (healedP, heal) = healPlayer(workingPlayer, stats, (stats.maxHp * 0.20f).roundToInt(), state.endlessRun)
+                val (healedP, heal) = healPlayer(workingPlayer, stats, (stats.maxHp * 0.22f).roundToInt(), state.endlessRun)
                 workingPlayer = healedP
                 newStatus = newStatus.copy(blindTurns = 2)
+                val angelTrait = if (enemy.template.element == ElementType.DARK || enemy.template.element == ElementType.POISON) 0.24f else 0.12f
                 val (rawDmg, isCrit) = CombatEngine.calculateSkillHitDamage(
-                    stats.atk, 1.80f, topYears, true, stats.skillDmgBonus + 0.25f, enemy.def,
+                    stats.atk, 1.80f, topYears, true, stats.skillDmgBonus + angelTrait, enemy.def,
                     0.20f + stats.extraArmorPen, enemy.status.armorShredTurns > 0,
-                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus
+                    stats.critChance + turn0Crit, stats.critMultiplier, stats.elemAffinityBonus,
+                    enemyLevel = enemy.level
                 )
+                didAnyCrit = isCrit
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg, extraShieldBreakMult = 1f + stats.shieldBreakBonus)
-                updatedEnemy = e2
+                updatedEnemy = e2; dealtSig = dealt
                 emitVfx(VfxKind.SIGNATURE_ART, ElementType.LIGHT, toEnemy = true, intensity = 1.65f, soulId = soul.id, skillLabel = soul.signatureArtName)
                 emitPopup("天使裁决 -$dealt", isOnEnemy = true, isCrit = isCrit, colorHex = 0xFFFFF59D)
                 appendLog("【天使领域 · 圣裁净化】圣辉回复 $heal 生命，降下 $dealt 神圣裁决并令敌方致盲 2 回合！")
@@ -1927,16 +2142,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             else -> { // spirit_eyes
                 val (rawDmg, _) = CombatEngine.calculateSkillHitDamage(
                     stats.atk, 1.95f, topYears, true, stats.skillDmgBonus, enemy.def,
-                    0.70f + stats.extraArmorPen, true, 1.0f, stats.critMultiplier, stats.elemAffinityBonus
+                    0.70f + stats.extraArmorPen, true, 1.0f, stats.critMultiplier, stats.elemAffinityBonus,
+                    enemyLevel = enemy.level
                 )
+                didAnyCrit = true
                 newStatus = newStatus.copy(blindTurns = 2, curseTurns = 2)
                 val (e2, dealt) = applyDamageToEnemy(enemy.copy(status = newStatus), rawDmg, extraShieldBreakMult = 1f + stats.shieldBreakBonus)
-                updatedEnemy = e2
+                updatedEnemy = e2; dealtSig = dealt
                 emitVfx(VfxKind.SIGNATURE_ART, ElementType.DARK, toEnemy = true, intensity = 1.65f, soulId = soul.id, skillLabel = soul.signatureArtName)
                 emitPopup("灵魂冲击 -$dealt!", isOnEnemy = true, isCrit = true, colorHex = 0xFFDFB8FF)
                 appendLog("【灵魂冲击 · 命运洞穿】穿透护甲精神必暴 $dealt 伤害，令敌方致盲并诅咒 2 回合！")
             }
         }
+        val (eAfterBolt, _) = applyDestructionCritProc(workingPlayer, stats, updatedEnemy, didAnyCrit)
+        updatedEnemy = eAfterBolt
+        workingPlayer = applyBloodyMaryVamp(workingPlayer, stats, dealtSig, state.endlessRun)
 
         _uiState.update {
             it.copy(
@@ -1944,7 +2164,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 evasionBoostTurns = extraEvasionTurns
             )
         }
-        finalizePlayerAction(workingPlayer, updatedEnemy, justSetEvasion = setEvasion)
+        finalizePlayerAction(
+            updatedPlayer = workingPlayer,
+            updatedEnemy = updatedEnemy,
+            justSetEvasion = setEvasion,
+            justSetSigCd = true,
+            forceActiveSkill = true
+        )
     }
 
     fun playerUsePotion() {
@@ -1986,13 +2212,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         allowArtifactFollowup: Boolean = true,
         justSetAvatar: Boolean = false,
         justSetShatter: Boolean = false,
-        justSetEvasion: Boolean = false
+        justSetShatterCd: Boolean = false,
+        justSetEvasion: Boolean = false,
+        justSetSigCd: Boolean = false,
+        justSetDivineSkillCd: Boolean = false,
+        justSetArtifactCd: Boolean = false,
+        forceActiveSkill: Boolean = false
     ) {
         val preState = _uiState.value
         val usedPotion = updatedPlayer.potions < preState.player.potions
         val prevTotal = preState.combatEnemy?.let { it.hp + it.shield } ?: 0
         val dealtToEnemy = (prevTotal - (updatedEnemy.hp + updatedEnemy.shield)).coerceAtLeast(0)
-        val isActiveSkill = !usedPotion && (justSetRingCdKey != null || updatedPlayer.mp < preState.player.mp)
+        val isActiveSkill = forceActiveSkill || (!usedPotion && (justSetRingCdKey != null || updatedPlayer.mp < preState.player.mp))
 
         var pNext = updatedPlayer
         var eNext = updatedEnemy
@@ -2000,6 +2231,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val affixes = if (endlessActive && preState.endlessRun.affixImmuneFloors == 0) {
             preState.endlessRun.activeAffixes
         } else emptyList()
+
+        // Rakshasa Domain passive: 15% vamp on all direct damage dealt
+        if (dealtToEnemy > 0 && pNext.godhood.unlocked && pNext.godhood.activeDomainPosition == GodPosition.RAKSHASA_GOD) {
+            val curStats = CombatEngine.computeDerivedStats(
+                player = pNext,
+                talents = preState.talents,
+                shatterBuffTurns = preState.shatterBuffTurns,
+                luanPiFengStacks = preState.luanPiFengStacks,
+                evasionBoostTurns = preState.evasionBoostTurns,
+                endless = if (endlessActive) preState.endlessRun else null,
+                avatarActive = preState.avatarTurns > 0
+            )
+            val rakVamp = (dealtToEnemy * 0.15f).roundToInt().coerceIn(8, (curStats.maxHp * 0.20f).roundToInt().coerceAtLeast(12))
+            val (hpP, _) = healPlayer(pNext, curStats, rakVamp, preState.endlessRun)
+            pNext = hpP
+        }
 
         if (AbyssAffix.THORNS_CARAPACE in affixes &&
             dealtToEnemy > 0 &&
@@ -2053,8 +2300,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             pNext = hpP
                             eNext = eNext.copy(status = eNext.status.copy(poisonStacks = (eNext.status.poisonStacks + 1).coerceAtMost(9)))
                         }
+                        SuperArtifact.LIFE_ANCIENT_TREE -> {
+                            val (hpP, _) = healPlayer(pNext, curStats, (curStats.maxHp * 0.12f).roundToInt(), preState.endlessRun)
+                            val (sp, _) = grantPlayerShield(hpP, curStats, (curStats.maxHp * 0.08f).roundToInt(), preState.endlessRun)
+                            pNext = sp
+                        }
+                        SuperArtifact.DESTRUCTION_SCEPTER -> {
+                            val shCut = (eNext.shield * 0.25f).roundToInt()
+                            eNext = eNext.copy(
+                                shield = (eNext.shield - shCut).coerceAtLeast(0),
+                                status = eNext.status.copy(armorShredTurns = 2)
+                            )
+                        }
                     }
-                    emitVfx(VfxKind.SUPER_ARTIFACT_FOLLOWUP, artifact.element, toEnemy = true, intensity = 1.25f, skillLabel = artifact.displayName)
+                    emitVfx(
+                        kind = VfxKind.SUPER_ARTIFACT_FOLLOWUP,
+                        element = artifact.element,
+                        toEnemy = true,
+                        intensity = 1.25f,
+                        skillLabel = artifact.displayName,
+                        godPosition = g.primaryPosition,
+                        superArtifact = artifact
+                    )
                     emitPopup("${artifact.displayName} -$fuDealt", isOnEnemy = true, isCrit = true, colorHex = 0xFFFFD859)
                     appendLog("【超神器连携 · ${artifact.displayName}】器灵自主追击，爆斩 $fuDealt 神伤！")
                 } else {
@@ -2085,7 +2352,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 justSetRingCdKey = justSetRingCdKey,
                 justSetAvatar = justSetAvatar,
                 justSetShatter = justSetShatter,
-                justSetEvasion = justSetEvasion
+                justSetShatterCd = justSetShatterCd,
+                justSetEvasion = justSetEvasion,
+                justSetSigCd = justSetSigCd,
+                justSetDivineSkillCd = justSetDivineSkillCd,
+                justSetArtifactCd = justSetArtifactCd
             )
         }
     }
@@ -2094,7 +2365,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         justSetRingCdKey: Int? = null,
         justSetAvatar: Boolean = false,
         justSetShatter: Boolean = false,
-        justSetEvasion: Boolean = false
+        justSetShatterCd: Boolean = false,
+        justSetEvasion: Boolean = false,
+        justSetSigCd: Boolean = false,
+        justSetDivineSkillCd: Boolean = false,
+        justSetArtifactCd: Boolean = false
     ) {
         val state = _uiState.value
         if (state.screen != GameScreen.COMBAT || state.isPlayerTurn) return
@@ -2116,13 +2391,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         } else emptyList()
         var enemy = enemy0
         var st = enemy.status
+        var cheatDeathUsedNow = state.armorCheatDeathUsed
+        val asuraBlocksShield = player.godhood.unlocked && player.godhood.activeDomainPosition == GodPosition.ASURA_GOD
 
         // Timed endless encounter guard (e.g. Xiaobai 6-turn escort)
         if (enemy.isEndlessFloor && enemy.endlessTimeLimitTurns > 0 && enemy.turnCounter >= enemy.endlessTimeLimitTurns) {
             cancelEnemyTurnJob()
             audio.setCombatTension(false, false)
             audio.playFail()
-            val clearedP = player.copy(shield = 0, hp = player.hp.coerceAtLeast(1))
+            val clearedP = normalizePlayerOnCombatExit(player, state.talents, state.endlessRun, state.avatarTurns > 0)
             val curE = state.endlessRun.copy(eventExploredThisFloor = true)
             storage.saveEndlessRun(clearedP, curE)
             _uiState.update {
@@ -2132,6 +2409,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     combatEnemy = null,
                     avatarTurns = 0,
                     avatarRingTier = null,
+                    shatterCooldown = 0,
+                    armorCheatDeathUsed = false,
                     pendingCombatBonusGold = 0,
                     lastBannerNotice = "未能于 ${enemy.endlessTimeLimitTurns} 回合内突围，护送目标暂避撤离（保留当前进度）。",
                     screen = GameScreen.ENDLESS_HUB
@@ -2147,7 +2426,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val rawPoison = (enemy.maxHp * 0.025f * st.poisonStacks * poisonMult).roundToInt().coerceAtLeast(4)
             val poisonDmg = if (enemy.template.isBoss) {
                 rawPoison.coerceAtMost((enemy.maxHp * 0.12f).roundToInt().coerceAtMost((stats.atk * 4.0f * poisonMult).roundToInt().coerceAtLeast(40)))
-            } else rawPoison
+            } else {
+                val nonBossCap = minOf(
+                    (enemy.maxHp * 0.14f).roundToInt().coerceAtLeast(16),
+                    (stats.atk * 5.0f * poisonMult).roundToInt().coerceAtLeast(40)
+                )
+                rawPoison.coerceAtMost(nonBossCap)
+            }
             val (ePoisoned, actualPoison) = applyDamageToEnemy(enemy, poisonDmg)
             enemy = ePoisoned
             audio.playStatusTick(ElementType.POISON)
@@ -2162,7 +2447,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (st.burnStacks > 0) {
             val angelBurnMult = if (player.godhood.unlocked && player.godhood.activeDomainPosition == GodPosition.ANGEL_GOD) 2.0f else 1f
             val phoenixBurnMult = (if (soul.id == "evil_phoenix") 1.25f else 1f) * (1f + stats.dotDmgBonus) * angelBurnMult
-            val burnCap = (stats.baseNonBurstAtk * 3.8f).roundToInt().coerceAtLeast(16)
+            val burnCap = (stats.baseNonBurstAtk * 3.8f * phoenixBurnMult).roundToInt().coerceAtLeast(16)
             val burnBase = (max(stats.baseNonBurstAtk, st.burnAtkSnapshot) * 0.24f * st.burnStacks * phoenixBurnMult)
                 .roundToInt()
                 .coerceIn(4, burnCap)
@@ -2181,9 +2466,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Boss Enrage trigger at < 40% HP!
+        // Boss Enrage trigger at < 40% HP (Asura domain suppresses enemy shields)
         if (enemy.template.isBoss && !enemy.isEnraged && enemy.hp < (enemy.maxHp * 0.40f)) {
-            val rageShield = (enemy.maxHp * 0.22f).roundToInt()
+            val rageShield = if (asuraBlocksShield) 0 else (enemy.maxHp * 0.22f).roundToInt()
             enemy = enemy.copy(
                 isEnraged = true,
                 shield = enemy.shield + rageShield,
@@ -2191,7 +2476,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             )
             audio.playBossEnrage()
             emitPopup("兽皇狂怒!", isOnEnemy = true, isCrit = true, colorHex = 0xFFFF4D6A)
-            appendLog("【兽皇狂怒】${enemy.template.name} 陷入狂暴！攻击永久+25%，并凝聚 $rageShield 点护体兽盾！")
+            val shMsg = if (rageShield > 0) "，并凝聚 $rageShield 点护体兽盾！" else "（修罗神域封锁了敌方护盾）！"
+            appendLog("【兽皇狂怒】${enemy.template.name} 陷入狂暴！攻击永久+25%$shMsg")
         }
 
         // Endless 15-Turn Boss神威狂暴: tracked via stacks without mutating enemy.atk permanently
@@ -2206,22 +2492,131 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             appendLog("【深渊Boss · 神威狂暴×$nextEnrage】第${enemy.turnCounter + 1}回合触发深渊神威暴走，攻击威胁暴增！")
         }
 
-        // Bespoke Divine Realm Boss mechanics every 3 turns
+        // All 8 Divine Realm Boss Mechanics + Dual-God Trial Boss Phase 2
         val mech = enemy.template.divineBossMechanic
-        if (mech != null && enemy.turnCounter % 3 == 2) {
+        var mechanicAtkMult = 1f
+        var asuraSunderActive = false
+        if (mech != null) {
             when (mech) {
-                "SEA_ILLUSION_SHIELD", "SOLAR_AEGIS" -> {
+                "THUNDER_OVERCHARGE" -> if (enemy.turnCounter % 3 == 2) {
+                    mechanicAtkMult *= 1.35f
+                    emitPopup("雷神超载!", isOnEnemy = true, isCrit = true, colorHex = 0xFFB388FF)
+                    appendLog("【雷神超载】九天雷霆灌注，${enemy.template.name} 本回合雷击威力提升 35%！")
+                }
+                "ICE_FIRE_PHASE" -> if (enemy.turnCounter % 2 == 0) {
+                    if (!asuraBlocksShield) {
+                        val addSh = (enemy.maxHp * 0.12f).roundToInt()
+                        enemy = enemy.copy(shield = enemy.shield + addSh, maxShield = max(enemy.maxShield, enemy.shield + addSh))
+                        appendLog("【冰火双相 · 极寒霜壁】${enemy.template.name} 凝结 $addSh 点寒冰护盾！")
+                    }
+                } else {
+                    mechanicAtkMult *= 1.25f
+                    appendLog("【冰火双相 · 炽炎焚天】${enemy.template.name} 切换烈焰形态，本回合伤害 +25%！")
+                }
+                "TIDAL_PRESSURE" -> {
+                    val mpDrain = (stats.maxMp * 0.08f).roundToInt().coerceAtLeast(10)
+                    player = player.copy(mp = (player.mp - mpDrain).coerceAtLeast(0))
+                    if (enemy.hp < enemy.maxHp * 0.55f && !asuraBlocksShield && enemy.turnCounter % 2 == 0) {
+                        val addSh = (enemy.maxHp * 0.12f).roundToInt()
+                        enemy = enemy.copy(shield = enemy.shield + addSh, maxShield = max(enemy.maxShield, enemy.shield + addSh))
+                        appendLog("【怒海潮压】海威抽离 $mpDrain 魂力并聚起 $addSh 点海渊神盾！")
+                    } else {
+                        appendLog("【怒海潮压】无尽海压席卷，抽离你 $mpDrain 点魂力！")
+                    }
+                }
+                "SOLAR_PURGE" -> if (enemy.turnCounter % 2 == 1) {
+                    st = st.copy(
+                        blindTurns = 0,
+                        curseTurns = if (st.curseTurns > 0) 0 else st.curseTurns,
+                        armorShredTurns = if (st.curseTurns == 0 && st.armorShredTurns > 0) 0 else st.armorShredTurns
+                    )
+                    enemy = enemy.copy(status = st)
+                    appendLog("【炽阳净世】太阳神火燃尽负面印记，令攻击更显凌厉！")
+                }
+                "LIFE_DESTRUCTION_CYCLE" -> if (enemy.turnCounter % 2 == 1) {
+                    val regen = (enemy.maxHp * 0.05f).roundToInt()
+                    enemy = enemy.copy(hp = (enemy.hp + regen).coerceAtMost(enemy.maxHp))
+                    emitPopup("+$regen", isOnEnemy = true, colorHex = 0xFF55E88A)
+                    appendLog("【生死轮转 · 生机潮汐】${enemy.template.name} 沐浴生命神泉回复 $regen 生命！")
+                } else {
+                    mechanicAtkMult *= 1.30f
+                    appendLog("【生死轮转 · 紫霄毁灭】毁灭雷云降临，本回合神罚伤害 +30%！")
+                }
+                "ASURA_SHIELD_SUNDER" -> {
+                    asuraSunderActive = true
+                }
+                "DRAGON_MULTIAURA" -> if (enemy.turnCounter % 2 == 0) {
+                    if (!asuraBlocksShield) {
+                        val addSh = (enemy.maxHp * 0.12f).roundToInt()
+                        enemy = enemy.copy(shield = enemy.shield + addSh, maxShield = max(enemy.maxShield, enemy.shield + addSh))
+                        appendLog("【九彩龙鳞】龙神古鳞折射神辉，再聚 $addSh 点龙御神盾！")
+                    }
+                } else {
+                    mechanicAtkMult *= 1.25f
+                    appendLog("【龙神吐息】九大元素龙息齐鸣，本回合攻击威力 +25%！")
+                }
+                "GENESIS_PHASE2" -> {
+                    if (!enemy.genesisPhase2Triggered && enemy.hp < enemy.maxHp * 0.50f) {
+                        st = StatusState()
+                        val voidSh = if (asuraBlocksShield) 0 else (enemy.maxHp * 0.25f).roundToInt()
+                        enemy = enemy.copy(
+                            status = st,
+                            genesisPhase2Triggered = true,
+                            isEnraged = true,
+                            shield = enemy.shield + voidSh,
+                            maxShield = max(enemy.maxShield, enemy.shield + voidSh)
+                        )
+                        audio.playBossEnrage()
+                        emitPopup("创世二阶段!", isOnEnemy = true, isCrit = true, colorHex = 0xFFFFD859)
+                        appendLog("【创世二阶段 · 万界归元】${enemy.template.name} 彻底净化所有异常，凝结 $voidSh 点虚空神盾进入狂暴形态！")
+                    } else if (enemy.turnCounter % 3 == 2) {
+                        val regen = (enemy.maxHp * 0.04f).roundToInt()
+                        enemy = enemy.copy(hp = (enemy.hp + regen).coerceAtMost(enemy.maxHp))
+                        emitPopup("+$regen", isOnEnemy = true, colorHex = 0xFF55E88A)
+                        appendLog("【创世余韵】时空法则回溯，恢复 $regen 生命！")
+                    }
+                }
+                "DUAL_GOD_TRIAL_BOSS" -> {
+                    val pGod = enemy.template.dualGodPrimary
+                    val sGod = enemy.template.dualGodSecondary
+                    if (!enemy.dualGodPhase2Triggered && enemy.hp < enemy.maxHp * 0.50f) {
+                        st = StatusState()
+                        val dualSh = if (asuraBlocksShield) 0 else (enemy.maxHp * 0.18f).roundToInt()
+                        enemy = enemy.copy(
+                            status = st,
+                            dualGodPhase2Triggered = true,
+                            isEnraged = true,
+                            shield = enemy.shield + dualSh,
+                            maxShield = max(enemy.maxShield, enemy.shield + dualSh)
+                        )
+                        audio.playBossEnrage()
+                        emitPopup("双神融合·二阶段!", isOnEnemy = true, isCrit = true, colorHex = 0xFFFFD859)
+                        appendLog("【双神终极考核 · 二阶段】${pGod?.displayName ?: "主神"}与${sGod?.displayName ?: "副神"}神威合流！净化异常并凝结 $dualSh 点双神护盾！")
+                    } else if (enemy.turnCounter % 2 == 1) {
+                        mechanicAtkMult *= 1.22f
+                        if ((pGod == GodPosition.LIFE_GOD || sGod == GodPosition.LIFE_GOD) && enemy.hp < enemy.maxHp) {
+                            val regen = (enemy.maxHp * 0.04f).roundToInt()
+                            enemy = enemy.copy(hp = (enemy.hp + regen).coerceAtMost(enemy.maxHp))
+                        }
+                        if (pGod == GodPosition.ASURA_GOD || sGod == GodPosition.ASURA_GOD) {
+                            asuraSunderActive = true
+                        }
+                        appendLog("【双神融合神威】${pGod?.displayName ?: ""}×${sGod?.displayName ?: ""}神技交织，本回合神罚威力 +22%！")
+                    }
+                }
+                // Legacy aliases kept safe
+                "SEA_ILLUSION_SHIELD", "SOLAR_AEGIS" -> if (enemy.turnCounter % 3 == 2 && !asuraBlocksShield) {
                     val addSh = (enemy.maxHp * 0.14f).roundToInt()
                     enemy = enemy.copy(shield = enemy.shield + addSh, maxShield = max(enemy.maxShield, enemy.shield + addSh))
                     appendLog("【神界律动】${enemy.template.name} 神域回流，再聚 $addSh 点神护之盾！")
                 }
-                "LIFE_REGEN_AURA" -> {
+                "LIFE_REGEN_AURA" -> if (enemy.turnCounter % 3 == 2) {
                     val regen = (enemy.maxHp * 0.06f).roundToInt()
                     enemy = enemy.copy(hp = (enemy.hp + regen).coerceAtMost(enemy.maxHp))
                     emitPopup("+$regen", isOnEnemy = true, colorHex = 0xFF55E88A)
                     appendLog("【生命神光】${enemy.template.name} 沐浴生命神泉回复 $regen 生命！")
                 }
-                "DRAGON_GENESIS" -> {
+                "DRAGON_GENESIS" -> if (enemy.turnCounter % 3 == 2) {
                     st = st.copy(curseTurns = 0, armorShredTurns = 0, blindTurns = 0)
                     val regen = (enemy.maxHp * 0.04f).roundToInt()
                     enemy = enemy.copy(status = st, hp = (enemy.hp + regen).coerceAtMost(enemy.maxHp))
@@ -2231,9 +2626,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // Endless Turn-Shield Affix
-        if (AbyssAffix.ENEMY_TURN_SHIELD in affixes &&
-            player.godhood.activeDomainPosition != GodPosition.ASURA_GOD
-        ) {
+        if (AbyssAffix.ENEMY_TURN_SHIELD in affixes && !asuraBlocksShield) {
             val affShield = (enemy.maxHp * 0.05f).roundToInt().coerceAtLeast(10)
             enemy = enemy.copy(
                 shield = enemy.shield + affShield,
@@ -2276,8 +2669,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 enemy = enemy.copy(ccImmunityTurns = (enemy.ccImmunityTurns - 1).coerceAtLeast(0))
             }
 
-            // Periodic Elite/Boss shield refresh (only for non-SpiritMaster beasts)
-            if (!enemy.isSpiritMaster && ((enemy.template.isBoss && enemy.turnCounter % 3 == 1) || (enemy.template.isElite && !enemy.template.isBoss && enemy.turnCounter % 4 == 2))) {
+            // Periodic Elite/Boss shield refresh (blocked by Asura Domain)
+            if (!asuraBlocksShield && !enemy.isSpiritMaster &&
+                ((enemy.template.isBoss && enemy.turnCounter % 3 == 1) ||
+                    (enemy.template.isElite && !enemy.template.isBoss && enemy.turnCounter % 4 == 2))
+            ) {
                 val addSh = (enemy.maxHp * if (enemy.template.isBoss) 0.18f else 0.14f).roundToInt()
                 enemy = enemy.copy(shield = enemy.shield + addSh, maxShield = max(enemy.maxShield, enemy.shield + addSh))
                 appendLog("${enemy.template.name} 运转妖力凝聚了 $addSh 点护盾！")
@@ -2285,15 +2681,106 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
             val spdDodgeBonus = ((stats.spd - enemy.spd).coerceAtLeast(0) * 0.004f).coerceAtMost(0.08f)
             val isBlindMiss = st.blindTurns > 0 && Random.nextFloat() < 0.55f
-            val asuraNoDodge = player.godhood.unlocked && player.godhood.activeDomainPosition == GodPosition.ASURA_GOD
             val isDodge = Random.nextFloat() < (stats.dodgeChance + spdDodgeBonus).coerceAtMost(0.68f)
             val (_, planarTakenMult) = EndlessAndGodhoodEngine.planarSuppressionMultipliers(player, enemy)
             val frenzyMult = if (AbyssAffix.BLOOD_FRENZY in affixes && enemy.hp < enemy.maxHp * 0.40f) 1.15f else 1f
             val bossEnrageMult = if (enemy.endlessBossEnrageStacks > 0) (1f + enemy.endlessBossEnrageStacks * 0.12f).coerceAtMost(2.8f) else 1f
             val domainRuleTakenMult = if (state.endlessRun.active) state.endlessRun.godRuleTakenDmgMult else 1f
-            val takenScale = planarTakenMult * frenzyMult * bossEnrageMult * domainRuleTakenMult
+            val takenScale = planarTakenMult * frenzyMult * bossEnrageMult * domainRuleTakenMult * mechanicAtkMult
             val shieldDecayMult = if (AbyssAffix.SHIELD_DECAY in affixes) 1.12f else 1f
             val botAvatarScale = if (enemy.avatarTurns > 0) 1.35f else 1f
+
+            // Shared incoming-hit resolution: handles Shields, Sea/Asura/Rakshasa/Angel/Life Divine Armors, Titan Ape reflect, Phoenix rebirth
+            fun resolveIncomingHit(rawIncoming: Int, heavyHit: Boolean, hitLogText: String) {
+                var remaining = rawIncoming
+                var newShield = player.shield
+                if (asuraSunderActive && newShield > 0) {
+                    val sundered = (newShield * 0.35f).roundToInt().coerceAtLeast(1)
+                    newShield = (newShield - sundered).coerceAtLeast(0)
+                    appendLog("【修罗裂盾】血剑斩碎你 $sundered 点护盾！")
+                }
+                if (newShield > 0) {
+                    val effHit = (remaining * shieldDecayMult).roundToInt().coerceAtLeast(1)
+                    val absorbed = minOf(newShield, effHit)
+                    newShield -= absorbed
+                    remaining = if (effHit > absorbed) ((effHit - absorbed) / shieldDecayMult).roundToInt() else 0
+                    audio.playShieldBlock()
+                    if (newShield == 0 && SynergyId.MAGMA_CRUSH in stats.activeSynergies) {
+                        val blastCap = (stats.atk * 0.75f).roundToInt().coerceAtLeast(12)
+                        val rawBlast = (absorbed * 0.45f).roundToInt().coerceIn(8, blastCap)
+                        val (e2, actualBlast) = applyDamageToEnemy(enemy, rawBlast)
+                        enemy = e2
+                        emitPopup("熔岩 -$actualBlast", isOnEnemy = true, colorHex = 0xFFFF5729)
+                        appendLog("【熔岩重压】护盾碎裂反震 $actualBlast 烈焰反伤！")
+                    }
+                    if (newShield == 0 && hasDivineArmor(player, DivineArmor.SEA_GOD_ARMOR)) {
+                        val seaCounter = (stats.def * 1.20f).roundToInt().coerceAtLeast(24)
+                        val (eSea, seaDealt) = applyDamageToEnemy(enemy, seaCounter)
+                        enemy = eSea
+                        emitPopup("瀚海反震 -$seaDealt", isOnEnemy = true, colorHex = 0xFF38D4FF)
+                        appendLog("【海神神装 · 破浪反击】神盾碎裂激荡怒涛，反震 $seaDealt 神伤！")
+                    }
+                } else {
+                    audio.playEnemyHit(heavyHit)
+                }
+
+                // Titan Ape passive: reflect (16% DEF + 12% rawDmg <= 95% ATK)
+                if (soul.id == "titan_ape") {
+                    val reflectCap = (stats.atk * 0.95f).roundToInt().coerceAtLeast(12)
+                    val rawReflect = (stats.def * 0.16f + rawIncoming * 0.12f).roundToInt().coerceIn(5, reflectCap)
+                    val (eRef, actualReflect) = applyDamageToEnemy(enemy, rawReflect)
+                    enemy = eRef
+                    emitPopup("反震 -$actualReflect", isOnEnemy = true, colorHex = 0xFFFFB74D)
+                }
+
+                // Asura Divine Armor passive: 18% thorns capped at 80% ATK
+                if (hasDivineArmor(player, DivineArmor.ASURA_ARMOR) && enemy.hp > 0) {
+                    val asuraThornsCap = (stats.atk * 0.80f).roundToInt().coerceAtLeast(16)
+                    val asuraThorns = (rawIncoming * 0.18f).roundToInt().coerceIn(8, asuraThornsCap)
+                    val (eAsura, thornsDealt) = applyDamageToEnemy(enemy, asuraThorns)
+                    enemy = eAsura
+                    emitPopup("血甲反伤 -$thornsDealt", isOnEnemy = true, colorHex = 0xFFFF4D6A)
+                }
+
+                // Rakshasa Divine Armor passive: counter-apply 2 poison + 1T curse when struck
+                if (hasDivineArmor(player, DivineArmor.RAKSHASA_ARMOR) && enemy.hp > 0) {
+                    st = st.copy(
+                        poisonStacks = (st.poisonStacks + 2).coerceAtMost(9),
+                        curseTurns = maxOf(st.curseTurns, 1)
+                    )
+                    enemy = enemy.copy(status = st)
+                    appendLog("【罗刹神装 · 魔怨反噬】反手蚀染 2 层剧毒与 1 回合诅咒！")
+                }
+
+                var newHp = (player.hp - remaining).coerceAtLeast(0)
+                if (newHp <= 0 && soul.id == "evil_phoenix" && !player.phoenixRebirthUsed) {
+                    newHp = (stats.maxHp * 0.50f).roundToInt()
+                    player = player.copy(hp = newHp, shield = newShield, phoenixRebirthUsed = true)
+                    audio.playHeal()
+                    emitVfx(VfxKind.HEAL_BURST, ElementType.FIRE, toEnemy = false)
+                    emitPopup("浴火重生!", isOnEnemy = false, isCrit = true, colorHex = 0xFFFF5729)
+                    appendLog("【邪火凤凰 · 浴火重生】凤鸣九霄！于绝境烈焰中涅槃回复 50% 生命！")
+                } else if (newHp <= 0 && !cheatDeathUsedNow &&
+                    (hasDivineArmor(player, DivineArmor.LIFE_ARMOR) || hasDivineArmor(player, DivineArmor.ANGEL_ARMOR))
+                ) {
+                    cheatDeathUsedNow = true
+                    val isLife = hasDivineArmor(player, DivineArmor.LIFE_ARMOR)
+                    val reviveRatio = if (isLife) 0.50f else 0.45f
+                    newHp = (stats.maxHp * reviveRatio).roundToInt().coerceAtLeast(1)
+                    player = player.copy(hp = newHp, shield = newShield)
+                    audio.playHeal()
+                    emitVfx(VfxKind.HEAL_BURST, if (isLife) ElementType.GRASS else ElementType.LIGHT, toEnemy = false)
+                    emitPopup(if (isLife) "生命不灭!" else "天使不朽!", isOnEnemy = false, isCrit = true, colorHex = if (isLife) 0xFF55E88A else 0xFFFFE57F)
+                    appendLog(
+                        if (isLife) "【生命神装 · 永恒古树庇护】抵御致命一击，重焕 50% 生命！"
+                        else "【天使神装 · 炽翼神光护体】抵御致命一击，圣辉重燃 45% 生命！"
+                    )
+                } else {
+                    player = player.copy(hp = newHp, shield = newShield)
+                    emitPopup("-$rawIncoming", isOnEnemy = false, isCrit = heavyHit, colorHex = 0xFFFF3855)
+                    appendLog(hitLogText)
+                }
+            }
 
             if (EndlessAndGodhoodEngine.tryDivineSenseInterrupt(player, enemy)) {
                 audio.playControlLocked()
@@ -2332,19 +2819,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         if (bSkill.effectType == SkillEffectType.MARTIAL_SOUL_AVATAR) {
                             val boostMaxHp = (enemy.maxHp * 1.35f).roundToInt()
                             val boostHp = (enemy.hp * 1.35f).roundToInt().coerceIn(1, boostMaxHp)
-                            val avShield = (boostMaxHp * 0.16f).roundToInt()
+                            val avShield = if (asuraBlocksShield) 0 else (boostMaxHp * 0.16f).roundToInt()
                             enemy = enemy.copy(
                                 maxHp = boostMaxHp,
                                 hp = boostHp,
                                 avatarTurns = 2,
-                                shield = if (!asuraNoDodge) enemy.shield + avShield else enemy.shield,
+                                shield = enemy.shield + avShield,
                                 maxShield = max(enemy.maxShield, enemy.shield + avShield)
                             )
                             justSetBotAvatar = true
                             emitPopup("武魂真身!", isOnEnemy = true, isCrit = true, colorHex = bRing.tier.glowColor.value.toLong())
                             supportNote += " [武魂真身·属性暴涨 & +${avShield}盾]"
                         } else {
-                            if (bSkill.shieldPct > 0f && !asuraNoDodge) {
+                            if (bSkill.shieldPct > 0f && !asuraBlocksShield) {
                                 val addSh = (enemy.maxHp * (bSkill.shieldPct * 0.50f).coerceAtMost(0.16f)).roundToInt().coerceAtLeast(18)
                                 enemy = enemy.copy(shield = enemy.shield + addSh, maxShield = max(enemy.maxShield, enemy.shield + addSh))
                                 emitVfx(VfxKind.SHIELD_UP, bSkill.element, toEnemy = true, intensity = 0.85f)
@@ -2374,50 +2861,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                                 isEnraged = enemy.isEnraged,
                                 enemyLevel = enemy.level
                             )
-                            if (soul.id == "titan_ape") {
-                                rawDmg = (rawDmg * 0.90f).roundToInt().coerceAtLeast(1)
-                            }
+                            if (soul.id == "titan_ape") rawDmg = (rawDmg * 0.90f).roundToInt().coerceAtLeast(1)
                             rawDmg = (rawDmg * takenScale).roundToInt().coerceAtLeast(1)
                             emitVfx(VfxKind.ENEMY_ATTACK, bSkill.element, toEnemy = false, intensity = if (is100k) 1.45f else 1.15f)
-                            var remaining = rawDmg
-                            var newShield = player.shield
-                            if (newShield > 0) {
-                                val effHit = (remaining * shieldDecayMult).roundToInt().coerceAtLeast(1)
-                                val absorbed = minOf(newShield, effHit)
-                                newShield -= absorbed
-                                remaining = if (effHit > absorbed) ((effHit - absorbed) / shieldDecayMult).roundToInt() else 0
-                                audio.playShieldBlock()
-                                if (newShield == 0 && SynergyId.MAGMA_CRUSH in stats.activeSynergies) {
-                                    val blastCap = (stats.atk * 0.75f).roundToInt().coerceAtLeast(12)
-                                    val rawBlast = (absorbed * 0.45f).roundToInt().coerceIn(8, blastCap)
-                                    val (e2, actualBlast) = applyDamageToEnemy(enemy, rawBlast)
-                                    enemy = e2
-                                    emitPopup("熔岩 -$actualBlast", isOnEnemy = true, colorHex = 0xFFFF5729)
-                                    appendLog("【熔岩重压】护盾碎裂反震 $actualBlast 烈焰反伤！")
-                                }
-                            } else {
-                                audio.playEnemyHit(is100k || bRing.years >= 10_000)
-                            }
-                            if (soul.id == "titan_ape") {
-                                val reflectCap = (stats.atk * 0.65f).roundToInt().coerceAtLeast(10)
-                                val rawReflect = (stats.def * 0.16f + rawDmg * 0.12f).roundToInt().coerceIn(5, reflectCap)
-                                val (eRef, actualReflect) = applyDamageToEnemy(enemy, rawReflect)
-                                enemy = eRef
-                                emitPopup("反震 -$actualReflect", isOnEnemy = true, colorHex = 0xFFFFB74D)
-                            }
-                            var newHp = (player.hp - remaining).coerceAtLeast(0)
-                            if (newHp <= 0 && soul.id == "evil_phoenix" && !player.phoenixRebirthUsed) {
-                                newHp = (stats.maxHp * 0.50f).roundToInt()
-                                player = player.copy(hp = newHp, shield = newShield, phoenixRebirthUsed = true)
-                                audio.playHeal()
-                                emitVfx(VfxKind.HEAL_BURST, ElementType.FIRE, toEnemy = false)
-                                emitPopup("浴火重生!", isOnEnemy = false, isCrit = true, colorHex = 0xFFFF5729)
-                                appendLog("【邪火凤凰 · 浴火重生】抵御了 ${enemy.template.name} 的【${bSkill.name}】并涅槃回复 50% 生命！")
-                            } else {
-                                player = player.copy(hp = newHp, shield = newShield)
-                                emitPopup("-$rawDmg", isOnEnemy = false, isCrit = is100k, colorHex = 0xFFFF3855)
-                                appendLog("${enemy.template.name} 第${bRing.slotIndex + 1}魂环闪耀！施放【${bSkill.name}】造成 $rawDmg 伤害！$supportNote")
-                            }
+                            resolveIncomingHit(
+                                rawIncoming = rawDmg,
+                                heavyHit = is100k || bRing.years >= 10_000,
+                                hitLogText = "${enemy.template.name} 第${bRing.slotIndex + 1}魂环闪耀！施放【${bSkill.name}】造成 $rawDmg 伤害！$supportNote"
+                            )
                         }
                     }
                     is BotDecision.BasicAttack -> {
@@ -2447,45 +2898,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             if (soul.id == "titan_ape") rawDmg = (rawDmg * 0.90f).roundToInt().coerceAtLeast(1)
                             rawDmg = (rawDmg * takenScale).roundToInt().coerceAtLeast(1)
                             emitVfx(VfxKind.ENEMY_ATTACK, enemy.template.element, toEnemy = false, intensity = 0.85f)
-                            var remaining = rawDmg
-                            var newShield = player.shield
-                            if (newShield > 0) {
-                                val effHit = (remaining * shieldDecayMult).roundToInt().coerceAtLeast(1)
-                                val absorbed = minOf(newShield, effHit)
-                                newShield -= absorbed
-                                remaining = if (effHit > absorbed) ((effHit - absorbed) / shieldDecayMult).roundToInt() else 0
-                                audio.playShieldBlock()
-                                if (newShield == 0 && SynergyId.MAGMA_CRUSH in stats.activeSynergies) {
-                                    val blastCap = (stats.atk * 0.75f).roundToInt().coerceAtLeast(12)
-                                    val rawBlast = (absorbed * 0.45f).roundToInt().coerceIn(8, blastCap)
-                                    val (e2, actualBlast) = applyDamageToEnemy(enemy, rawBlast)
-                                    enemy = e2
-                                    emitPopup("熔岩 -$actualBlast", isOnEnemy = true, colorHex = 0xFFFF5729)
-                                    appendLog("【熔岩重压】护盾碎裂反震 $actualBlast 烈焰反伤！")
-                                }
-                            } else {
-                                audio.playEnemyHit(false)
-                            }
-                            if (soul.id == "titan_ape") {
-                                val reflectCap = (stats.atk * 0.65f).roundToInt().coerceAtLeast(10)
-                                val rawReflect = (stats.def * 0.16f + rawDmg * 0.12f).roundToInt().coerceIn(5, reflectCap)
-                                val (eRef, actualReflect) = applyDamageToEnemy(enemy, rawReflect)
-                                enemy = eRef
-                                emitPopup("反震 -$actualReflect", isOnEnemy = true, colorHex = 0xFFFFB74D)
-                            }
-                            var newHp = (player.hp - remaining).coerceAtLeast(0)
-                            if (newHp <= 0 && soul.id == "evil_phoenix" && !player.phoenixRebirthUsed) {
-                                newHp = (stats.maxHp * 0.50f).roundToInt()
-                                player = player.copy(hp = newHp, shield = newShield, phoenixRebirthUsed = true)
-                                audio.playHeal()
-                                emitVfx(VfxKind.HEAL_BURST, ElementType.FIRE, toEnemy = false)
-                                emitPopup("浴火重生!", isOnEnemy = false, isCrit = true, colorHex = 0xFFFF5729)
-                                appendLog("【邪火凤凰 · 浴火重生】抵御致命打击并涅槃回复 50% 生命！")
-                            } else {
-                                player = player.copy(hp = newHp, shield = newShield)
-                                emitPopup("-$rawDmg", isOnEnemy = false, colorHex = 0xFFFF3855)
-                                appendLog("${enemy.template.name} 武魂平击造成 $rawDmg 伤害，同时凝聚魂力 +${decision.mpRegen} MP！")
-                            }
+                            resolveIncomingHit(
+                                rawIncoming = rawDmg,
+                                heavyHit = false,
+                                hitLogText = "${enemy.template.name} 武魂平击造成 $rawDmg 伤害，同时凝聚魂力 +${decision.mpRegen} MP！"
+                            )
                         }
                     }
                 }
@@ -2506,62 +2923,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     enemyRingYears = enemy.ringYears,
                     isBoss = enemy.template.isBoss
                 )
-                if (soul.id == "titan_ape") {
-                    rawDmg = (rawDmg * 0.90f).roundToInt().coerceAtLeast(1)
-                }
+                if (soul.id == "titan_ape") rawDmg = (rawDmg * 0.90f).roundToInt().coerceAtLeast(1)
                 rawDmg = (rawDmg * takenScale).roundToInt().coerceAtLeast(1)
                 emitVfx(VfxKind.ENEMY_ATTACK, enemy.template.element, toEnemy = false, intensity = if (isSpecial) 1.35f else 0.9f)
-
-                var remaining = rawDmg
-                var newShield = player.shield
-                if (newShield > 0) {
-                    val effHit = (remaining * shieldDecayMult).roundToInt().coerceAtLeast(1)
-                    val absorbed = minOf(newShield, effHit)
-                    newShield -= absorbed
-                    remaining = if (effHit > absorbed) ((effHit - absorbed) / shieldDecayMult).roundToInt() else 0
-                    audio.playShieldBlock()
-                    if (newShield == 0 && SynergyId.MAGMA_CRUSH in stats.activeSynergies) {
-                        val blastCap = (stats.atk * 0.75f).roundToInt().coerceAtLeast(12)
-                        val rawBlast = (absorbed * 0.45f).roundToInt().coerceIn(8, blastCap)
-                        val (e2, actualBlast) = applyDamageToEnemy(enemy, rawBlast)
-                        enemy = e2
-                        emitPopup("熔岩 -$actualBlast", isOnEnemy = true, colorHex = 0xFFFF5729)
-                        appendLog("【熔岩重压】护盾碎裂反震 $actualBlast 烈焰反伤！")
-                    }
-                } else {
-                    audio.playEnemyHit(isSpecial)
+                val moveName = if (isSpecial) "【${enemy.template.specialSkillName}】" else "猛扑"
+                val dmgRatio = rawDmg.toFloat() / stats.maxHp.coerceAtLeast(1).toFloat()
+                val logMsg = when {
+                    dmgRatio < 0.02f -> "${enemy.template.name} 以 $moveName 试探轻擦，仅对你造成 $rawDmg 点伤害。"
+                    dmgRatio <= 0.15f -> "${enemy.template.name} 发动 $moveName 击中你，造成 $rawDmg 点伤害！"
+                    dmgRatio <= 0.20f -> "${enemy.template.name} 倾力挥出 $moveName 猛击你，造成 $rawDmg 点伤害！"
+                    else -> "${enemy.template.name} 爆发 $moveName，重创你 $rawDmg 点生命！"
                 }
-
-                // Titan Ape passive: reflect (16% DEF + 12% rawDmg <= 65% ATK) through applyDamageToEnemy
-                if (soul.id == "titan_ape") {
-                    val reflectCap = (stats.atk * 0.65f).roundToInt().coerceAtLeast(10)
-                    val rawReflect = (stats.def * 0.16f + rawDmg * 0.12f).roundToInt().coerceIn(5, reflectCap)
-                    val (eRef, actualReflect) = applyDamageToEnemy(enemy, rawReflect)
-                    enemy = eRef
-                    emitPopup("反震 -$actualReflect", isOnEnemy = true, colorHex = 0xFFFFB74D)
-                }
-
-                var newHp = (player.hp - remaining).coerceAtLeast(0)
-                if (newHp <= 0 && soul.id == "evil_phoenix" && !player.phoenixRebirthUsed) {
-                    newHp = (stats.maxHp * 0.50f).roundToInt()
-                    player = player.copy(hp = newHp, shield = newShield, phoenixRebirthUsed = true)
-                    audio.playHeal()
-                    emitVfx(VfxKind.HEAL_BURST, ElementType.FIRE, toEnemy = false)
-                    emitPopup("浴火重生!", isOnEnemy = false, isCrit = true, colorHex = 0xFFFF5729)
-                    appendLog("【邪火凤凰 · 浴火重生】凤鸣九霄！于绝境烈焰中涅槃回复 50% 生命！")
-                } else {
-                    player = player.copy(hp = newHp, shield = newShield)
-                    emitPopup("-$rawDmg", isOnEnemy = false, colorHex = 0xFFFF3855)
-                    val moveName = if (isSpecial) "【${enemy.template.specialSkillName}】" else "猛扑"
-                    val dmgRatio = rawDmg.toFloat() / stats.maxHp.coerceAtLeast(1).toFloat()
-                    val logMsg = when {
-                        dmgRatio < 0.02f -> "${enemy.template.name} 以 $moveName 试探轻擦，仅对你造成 $rawDmg 点伤害。"
-                        dmgRatio <= 0.15f -> "${enemy.template.name} 发动 $moveName 击中你，造成 $rawDmg 点伤害！"
-                        dmgRatio <= 0.20f -> "${enemy.template.name} 倾力挥出 $moveName 猛击你，造成 $rawDmg 点伤害！"
-                        else -> "${enemy.template.name} 爆发 $moveName，重创你 $rawDmg 点生命！"
-                    }
-                    appendLog(logMsg)
-                }
+                resolveIncomingHit(rawIncoming = rawDmg, heavyHit = isSpecial, hitLogText = logMsg)
                 enemy = enemy.copy(isChargingSpecial = false)
             }
         }
@@ -2572,10 +2945,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Endless Xiangsi DuanChangHong lethal revive protection BEFORE defeat
-        var consumedReviveTalisman = false
+        // Endless Xiangsi DuanChangHong lethal revive protection — consume IMMEDIATELY before any early return!
         if (player.hp <= 0 && state.endlessRun.active && state.endlessRun.reviveTalismanActive) {
-            consumedReviveTalisman = true
+            _uiState.update { it.copy(endlessRun = it.endlessRun.copy(reviveTalismanActive = false)) }
             player = player.copy(
                 hp = (stats.maxHp * 0.65f).roundToInt().coerceAtLeast(1),
                 mp = (player.mp + (stats.maxMp * 0.50f).roundToInt()).coerceAtMost(stats.maxMp)
@@ -2615,6 +2987,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             armorShredTurns = (st.armorShredTurns - 1).coerceAtLeast(0)
         )
         val nextTurn = enemy.turnCounter + 1
+
+        // Destruction Armor end-turn passive: every 2 turns shatter 30% of enemy shield
+        if (hasDivineArmor(player, DivineArmor.DESTRUCTION_ARMOR) && nextTurn % 2 == 0 && enemy.shield > 0) {
+            val shCut = (enemy.shield * 0.30f).roundToInt().coerceAtLeast(1)
+            enemy = enemy.copy(shield = (enemy.shield - shCut).coerceAtLeast(0))
+            emitPopup("毁灭破盾 -$shCut", isOnEnemy = true, colorHex = 0xFFD066FF)
+            appendLog("【毁灭神装 · 破盾雷网】每 2 回合击碎敌方 $shCut 点护盾！")
+        }
+
         val nextBotMp = if (enemy.isSpiritMaster) {
             (enemy.mp + (enemy.maxMp * 0.04f).roundToInt().coerceAtLeast(4)).coerceAtMost(enemy.maxMp)
         } else enemy.mp
@@ -2630,7 +3011,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             turnCounter = nextTurn,
             mp = nextBotMp,
             isChargingSpecial = willCharge,
-            avatarTurns = nextBotAvatarTurns
+            avatarTurns = nextBotAvatarTurns,
+            vulnerableTurns = (enemy.vulnerableTurns - 1).coerceAtLeast(0)
         )
         val nextIntent = if (enemy.isSpiritMaster) {
             SpiritMasterBotAi.predictNextIntent(updatedForIntent, player.shield)
@@ -2643,7 +3025,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         enemy = updatedForIntent.copy(intentText = nextIntent)
 
-        // End-of-turn shield decay (-20%) + heals/regens
+        // End-of-turn shield decay (-20%) + heals/regens + Divine Armor passives
         val decayedShield = (player.shield * 0.80f).roundToInt()
         player = player.copy(shield = decayedShield)
 
@@ -2651,24 +3033,34 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val grassHpRegen = if (soul.id == "blue_silver_grass") (stats.maxHp * 0.035f).roundToInt() else 0
         val grassMpRegen = if (soul.id == "blue_silver_grass") (stats.maxMp * 0.025f).roundToInt() else 0
         val bijiHeal = if (state.endlessRun.active && state.endlessRun.bijiRegenFloors > 0) (stats.maxHp * 0.08f).roundToInt() else 0
+        val angelArmorHeal = if (hasDivineArmor(player, DivineArmor.ANGEL_ARMOR)) (stats.maxHp * 0.06f).roundToInt() else 0
         val domainHpHeal = if (player.godhood.unlocked && player.godhood.activeDomainPosition == GodPosition.LIFE_GOD) {
             (stats.maxHp * 0.10f).roundToInt()
         } else 0
+        // Calibrated Sea God Domain: 6% MP + 4 bonus Divine Power/turn
         val domainMpHeal = if (player.godhood.unlocked && player.godhood.activeDomainPosition == GodPosition.SEA_GOD) {
-            (stats.maxMp * 0.10f).roundToInt()
+            (stats.maxMp * 0.06f).roundToInt()
         } else 0
+        val seaDomainDivineBonus = if (player.godhood.unlocked && player.godhood.activeDomainPosition == GodPosition.SEA_GOD) 4 else 0
         val domainShieldGain = if (player.godhood.unlocked && player.godhood.activeDomainPosition == GodPosition.ANGEL_GOD) {
             (stats.maxHp * 0.10f).roundToInt()
         } else 0
+        val seaArmorTurnShield = if (hasDivineArmor(player, DivineArmor.SEA_GOD_ARMOR) && nextTurn % 3 == 0) {
+            (stats.maxHp * 0.18f).roundToInt()
+        } else 0
 
-        val totalRawTurnHeal = grassHpRegen + bijiHeal + domainHpHeal
+        val totalRawTurnHeal = grassHpRegen + bijiHeal + angelArmorHeal + domainHpHeal
         if (totalRawTurnHeal > 0) {
             val (hpP, _) = healPlayer(player, stats, totalRawTurnHeal, state.endlessRun)
             player = hpP
         }
-        if (domainShieldGain > 0) {
-            val (shP, _) = grantPlayerShield(player, stats, domainShieldGain, state.endlessRun)
+        val totalTurnShield = domainShieldGain + seaArmorTurnShield
+        if (totalTurnShield > 0) {
+            val (shP, addedSh) = grantPlayerShield(player, stats, totalTurnShield, state.endlessRun)
             player = shP
+            if (seaArmorTurnShield > 0 && addedSh > 0) {
+                appendLog("【海神神装 · 潮汐壁垒】每 3 回合自动刷新 $addedSh 点海神护盾！")
+            }
         }
         var nextHp = player.hp
         var nextMp = (player.mp + baseMpRegen + grassMpRegen + domainMpHeal).coerceAtMost(stats.maxMp)
@@ -2678,16 +3070,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val nextGodhood = if (curGod.unlocked) {
             val nextDomainTurns = (curGod.domainTurnsLeft - 1).coerceAtLeast(0)
             curGod.copy(
-                divinePower = EndlessAndGodhoodEngine.gainDivinePower(curGod.divinePower, 8),
+                divinePower = EndlessAndGodhoodEngine.gainDivinePower(curGod.divinePower, 8 + seaDomainDivineBonus),
                 positionSwapCooldown = (curGod.positionSwapCooldown - 1).coerceAtLeast(0),
-                divineSkillCooldown = (curGod.divineSkillCooldown - 1).coerceAtLeast(0),
+                divineSkillCooldown = if (justSetDivineSkillCd) curGod.divineSkillCooldown else (curGod.divineSkillCooldown - 1).coerceAtLeast(0),
+                artifactSkillCooldown = if (justSetArtifactCd) curGod.artifactSkillCooldown else (curGod.artifactSkillCooldown - 1).coerceAtLeast(0),
                 domainTurnsLeft = nextDomainTurns,
                 activeDomainPosition = if (nextDomainTurns > 0) curGod.activeDomainPosition else null
             )
         } else curGod
 
         val nextShatter = if (justSetShatter) state.shatterBuffTurns else (state.shatterBuffTurns - 1).coerceAtLeast(0)
-        val nextSigCd = (state.signatureArtCooldown - 1).coerceAtLeast(0)
+        val nextShatterCd = if (justSetShatterCd) state.shatterCooldown else (state.shatterCooldown - 1).coerceAtLeast(0)
+        val nextSigCd = if (justSetSigCd) state.signatureArtCooldown else (state.signatureArtCooldown - 1).coerceAtLeast(0)
         val nextEva = if (justSetEvasion) state.evasionBoostTurns else (state.evasionBoostTurns - 1).coerceAtLeast(0)
         val nextAvatar = if (justSetAvatar) state.avatarTurns else (state.avatarTurns - 1).coerceAtLeast(0)
 
@@ -2720,13 +3114,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 player = player.copy(hp = nextHp, mp = nextMp, shield = nextShield, godhood = nextGodhood),
                 combatEnemy = enemy,
-                endlessRun = if (consumedReviveTalisman) it.endlessRun.copy(reviveTalismanActive = false) else it.endlessRun,
                 shatterBuffTurns = nextShatter,
+                shatterCooldown = nextShatterCd,
                 signatureArtCooldown = nextSigCd,
                 ringSkillCooldowns = nextRingCds,
                 evasionBoostTurns = nextEva,
                 avatarTurns = nextAvatar,
                 avatarRingTier = expiredAvatarTier,
+                armorCheatDeathUsed = cheatDeathUsedNow,
                 isPlayerTurn = true
             )
         }
@@ -2739,14 +3134,56 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             handleEndlessCombatVictory(player0, enemy)
             return
         }
-        var p = player0.copy(shield = 0)
         val state = _uiState.value
         val talents = state.talents
+        var p = normalizePlayerOnCombatExit(player0, talents, null, state.avatarTurns > 0)
         val maxStageIdx = GameData.dungeonStages.lastIndex
         val fortuneMult = 1f + talents.fortuneHunterLv * 0.08f
         val yearsBonusMult = 1f + talents.fortuneHunterLv * 0.06f
         val bonusGold = state.pendingCombatBonusGold
         val activeSoul = GameData.soulById(p.activeSoulId)
+
+        val storyRivalId = enemy.template.storyRivalId
+        val isFirstStoryClear = storyRivalId != null && storyRivalId !in p.defeatedStoryRivals
+        val isRepeatStorySpar = storyRivalId != null && !isFirstStoryClear
+
+        // Dual-God Trial Victory ("双神同堂 · 终极对战考核")
+        if (state.isDualGodTrialCombat) {
+            val targetGod = p.godhood.pendingDualGodTarget
+            if (targetGod != null) {
+                p = EndlessAndGodhoodEngine.completeDualGodTrial(p, targetGod)
+            }
+            val postStats = CombatEngine.computeDerivedStats(p, talents)
+            p = p.copy(
+                hp = postStats.maxHp,
+                mp = postStats.maxMp,
+                gold = p.gold + 3_500 + bonusGold,
+                heritageYears = p.heritageYears + 12_000,
+                bossesSlain = p.bossesSlain + 1
+            )
+            audio.playGodAscension()
+            storage.saveAll(p, talents)
+            val secName = targetGod?.displayName ?: p.godhood.secondaryPosition?.displayName ?: "第二神位"
+            val priName = p.godhood.primaryPosition.displayName
+            _uiState.update {
+                it.copy(
+                    player = p,
+                    hasSavedRun = true,
+                    combatEnemy = null,
+                    ringSkillCooldowns = emptyMap(),
+                    shatterCooldown = 0,
+                    avatarTurns = 0,
+                    avatarRingTier = null,
+                    armorCheatDeathUsed = false,
+                    isGodTrialCombat = false,
+                    isDualGodTrialCombat = false,
+                    pendingCombatBonusGold = 0,
+                    screen = GameScreen.DIVINE_REALM,
+                    lastBannerNotice = "✦ 双神同堂考核功成！已永久贯通【$priName × $secName】双神位共鸣，第十先天神环升华为双神双色圣辉，并获赠 +3,500 金魂币与 +12,000 底蕴！"
+                )
+            }
+            return
+        }
 
         // Calibrated gold economy matching Craftsman forging & +1..+10 enhancement curves
         val stageIdx = p.currentStageIndex
@@ -2756,8 +3193,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             enemy.template.isElite -> 125 + stageIdx * 82
             else -> 68 + stageIdx * 46
         }
-        val goldGain = (baseGoldGain * p.difficulty.goldMult).roundToInt()
-        val totalGoldAwarded = goldGain + bonusGold
+        val goldGain = if (isRepeatStorySpar) 0 else (baseGoldGain * p.difficulty.goldMult).roundToInt()
+        val totalGoldAwarded = if (isRepeatStorySpar) 0 else (goldGain + bonusGold)
 
         val expGain = when {
             enemy.template.isBoss -> 380 + p.currentStageIndex * 540
@@ -2765,22 +3202,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             else -> 155 + p.currentStageIndex * 255
         }
         val innateExpMult = 1f + (p.innatePower - 7).coerceAtLeast(0) * 0.14f
-        var totalExp = (expGain * innateExpMult * p.difficulty.expMult * fortuneMult).roundToInt()
+        var totalExp = if (isRepeatStorySpar) 0 else (expGain * innateExpMult * p.difficulty.expMult * fortuneMult).roundToInt()
 
         p = p.copy(
             gold = p.gold + totalGoldAwarded,
-            elitesSlain = p.elitesSlain + if (enemy.template.isElite) 1 else 0,
-            bossesSlain = p.bossesSlain + if (enemy.template.isBoss) 1 else 0
+            elitesSlain = p.elitesSlain + if (!isRepeatStorySpar && enemy.template.isElite) 1 else 0,
+            bossesSlain = p.bossesSlain + if (!isRepeatStorySpar && enemy.template.isBoss) 1 else 0
         )
 
-        if (enemy.template.isElite || enemy.template.isBoss) {
+        if (!isRepeatStorySpar && (enemy.template.isElite || enemy.template.isBoss)) {
             p.externalBone?.let { eb ->
                 p = p.copy(externalBone = eb.copy(years = (eb.years + 500).coerceAtMost(200_000)))
             }
         }
 
         // Apply base EXP first so hitting a 10-level bottleneck during this kill immediately unlocks ring drop!
-        p = applyExpWithLevelLock(p, totalExp, talents)
+        if (totalExp > 0) {
+            p = applyExpWithLevelLock(p, totalExp, talents)
+        }
 
         // God Trial Victory progression -> preserves save & enters Post-Godhood Divine Realm!
         if (state.isGodTrialCombat) {
@@ -2801,6 +3240,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 p = p.copy(hp = godDerived.maxHp, mp = godDerived.maxMp)
                 audio.playGodAscension()
                 storage.saveAll(p, newTalents)
+                val primaryName = p.godhood.primaryPosition.displayName
+                val armorName = (p.godhood.divineArmor ?: DivineArmor.forPosition(p.godhood.primaryPosition)).displayName
                 _uiState.update {
                     it.copy(
                         player = p,
@@ -2808,11 +3249,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         hasSavedRun = true,
                         combatEnemy = null,
                         ringSkillCooldowns = emptyMap(),
+                        shatterCooldown = 0,
                         avatarTurns = 0,
                         avatarRingTier = null,
+                        armorCheatDeathUsed = false,
+                        isGodTrialCombat = false,
+                        isDualGodTrialCombat = false,
                         pendingCombatBonusGold = 0,
                         screen = GameScreen.DIVINE_REALM,
-                        lastBannerNotice = "九考功成！晋升【${p.godhood.divineRank.displayName}】解锁神界征途，已赐予 +$earnedDivinity 神格点并保留当前神祇存档！"
+                        lastBannerNotice = "九考功成！继承唯一主神位【$primaryName】，凝聚第十先天神环与【$armorName】，晋升【${p.godhood.divineRank.displayName}】并获 +$earnedDivinity 神格点！"
                     )
                 }
                 return
@@ -2833,8 +3278,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             player = p,
                             combatEnemy = null,
                             ringSkillCooldowns = emptyMap(),
+                            shatterCooldown = 0,
                             avatarTurns = 0,
                             avatarRingTier = null,
+                            armorCheatDeathUsed = false,
+                            isGodTrialCombat = false,
+                            isDualGodTrialCombat = false,
                             pendingCombatBonusGold = 0,
                             pendingRingDrop = drop,
                             lastAbsorbMessage = null,
@@ -2852,8 +3301,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             player = p,
                             combatEnemy = null,
                             ringSkillCooldowns = emptyMap(),
+                            shatterCooldown = 0,
                             avatarTurns = 0,
                             avatarRingTier = null,
+                            armorCheatDeathUsed = false,
+                            isGodTrialCombat = false,
+                            isDualGodTrialCombat = false,
                             pendingCombatBonusGold = 0,
                             screen = GameScreen.GOD_TRIAL_SELECT,
                             lastBannerNotice = "通过${p.godTrialPath?.displayName}第${nextTrialStage}考！神赐威压令全魂环 +2,500 年并获 +$bonusHeritage 底蕴！"
@@ -2864,7 +3317,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Post-Godhood Divine Realm Boss Victory (五重神阶主线征途)
+        // Post-Godhood Divine Realm Boss Victory (五重神阶主线征途 — 单一主神位严格锁定，至一级主神开放双神终极考核)
         val divineBoss = GameData.divineBossById(enemy.template.id)
         if (divineBoss != null) {
             audio.playGodAscension()
@@ -2893,11 +3346,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     updatedTalents = updatedTalents.copy(divinityPoints = updatedTalents.divinityPoints + divReward)
                     curSense += r.divineSenseBonus
                     promoNote += " 【神阶晋升→${r.displayName}！+${divReward}神格点 · 神识+${r.divineSenseBonus}】"
+                    if (r == DivineRank.TIER_1_MAIN_GOD && !p.godhood.secondaryLocked) {
+                        promoNote += " 【已解锁「双神同堂 · 终极对战考核」！】"
+                    }
                 }
             }
-            val nextPositions = if (nextRank.ordinal >= DivineRank.TIER_2_GOD.ordinal) {
-                GodPosition.entries.toSet()
-            } else p.godhood.unlockedPositions
+            // Strictly preserve single primary god lock (do NOT auto-unlock all 6 gods)
+            val nextPositions = p.godhood.unlockedPositions
 
             p = p.copy(
                 heritageYears = p.heritageYears + heritageGain,
@@ -2910,6 +3365,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     divineSense = curSense
                 )
             )
+            p = p.copy(
+                rings = EndlessAndGodhoodEngine.ensureInnateGodRing(
+                    p.rings, p.godhood.primaryPosition, p.godhood.secondaryPosition
+                )
+            )
+
             var lootNote = ""
             if (Random.nextFloat() < 0.85f) {
                 val gDrop = CraftsmanAndGearEngine.generateSoulGuide(GameData.dungeonStages.lastIndex)
@@ -2933,8 +3394,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     talents = updatedTalents,
                     combatEnemy = null,
                     ringSkillCooldowns = emptyMap(),
+                    shatterCooldown = 0,
                     avatarTurns = 0,
                     avatarRingTier = null,
+                    armorCheatDeathUsed = false,
+                    isGodTrialCombat = false,
+                    isDualGodTrialCombat = false,
                     pendingCombatBonusGold = 0,
                     lastBannerNotice = divineNotice,
                     screen = GameScreen.DIVINE_REALM
@@ -2944,10 +3409,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         audio.playVictory()
-
-        val storyRivalId = enemy.template.storyRivalId
-        val isFirstStoryClear = storyRivalId != null && storyRivalId !in p.defeatedStoryRivals
-        val isRepeatStorySpar = storyRivalId != null && !isFirstStoryClear
 
         var boneDrop: SpiritBone? = null
         var boneMsgNote = ""
@@ -2999,8 +3460,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             )
             extraRefineNote = " 【剧情首胜】额外获赠 +$rivalBonusGold 金魂币与 +${rivalHeritage}年魂环底蕴！"
         } else if (isRepeatStorySpar) {
-            p = p.copy(gold = (p.gold - totalGoldAwarded).coerceAtLeast(0))
-            extraRefineNote = " （演武复战切磋：精进实战心得，不再重复发放首胜赏金与魂导器掉落）"
+            extraRefineNote = " （演武复战切磋：精进实战心得，不再重复发放经验、外附魂骨年限、赏金与装备掉落）"
         } else if (!shouldDropRing) {
             val bonusExp = (totalExp * 0.25f).roundToInt().coerceAtLeast(15)
             val heritageGain = (enemy.ringYears * 0.08f * fortuneMult).roundToInt().coerceAtLeast(20)
@@ -3017,8 +3477,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var nextNodeId = state.currentNodeId
         val verb = if (enemy.isSpiritMaster) "击败魂师" else "斩杀"
         var stageNotice = "${verb}【${enemy.template.name}】！" +
-            (if (!isRepeatStorySpar) "收获 +$totalGoldAwarded 金魂币" + (if (bonusGold > 0) "（含悬赏+$bonusGold）" else "") + "、" else "演武胜利！") +
-            "+$totalExp 经验。" +
+            (if (!isRepeatStorySpar) "收获 +$totalGoldAwarded 金魂币" + (if (bonusGold > 0) "（含悬赏+$bonusGold）" else "") + "、+$totalExp 经验。" else "演武胜利！") +
             boneMsgNote +
             guideDropNote +
             extraRefineNote
@@ -3031,7 +3490,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 nextNodeId = null
                 stageNotice += " 前路豁然开朗——已解锁第${nextStage + 1}章【${GameData.dungeonStages[nextStage].name}】！"
             } else {
-                stageNotice += " 终极海神岛魔鲸王已伏诛！神界大门洞开，即刻开启【四大神考】登顶神王！"
+                stageNotice += " 终极海神岛魔鲸王已伏诛！神界大门洞开，即刻开启【六大神考】登顶神王！"
             }
         }
 
@@ -3053,8 +3512,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     currentNodeId = nextNodeId,
                     combatEnemy = null,
                     ringSkillCooldowns = emptyMap(),
+                    shatterCooldown = 0,
                     avatarTurns = 0,
                     avatarRingTier = null,
+                    armorCheatDeathUsed = false,
+                    isGodTrialCombat = false,
+                    isDualGodTrialCombat = false,
                     pendingCombatBonusGold = 0,
                     pendingRingDrop = drop,
                     pendingBoneDrop = boneDrop,
@@ -3074,8 +3537,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     currentNodeId = nextNodeId,
                     combatEnemy = null,
                     ringSkillCooldowns = emptyMap(),
+                    shatterCooldown = 0,
                     avatarTurns = 0,
                     avatarRingTier = null,
+                    armorCheatDeathUsed = false,
+                    isGodTrialCombat = false,
+                    isDualGodTrialCombat = false,
                     pendingCombatBonusGold = 0,
                     pendingBoneDrop = boneDrop,
                     lastBannerNotice = stageNotice,
@@ -3284,9 +3751,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun nurtureRingWithHeritage(ringIndex: Int) {
         val state = _uiState.value
         val p0 = state.player
-        val list = p0.activeRings.toMutableList()
-        if (ringIndex !in list.indices) return
-        val target = list[ringIndex]
+        val baseList = (if (p0.usingTwinSoul && p0.twinSoulId != null) p0.twinRings else p0.rings).toMutableList()
+        if (ringIndex !in baseList.indices) return
+        val target = baseList[ringIndex]
+        if (target.isGodRing) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "第十先天神环随神阶自然升华，无需消耗底蕴温养！") }
+            return
+        }
+        if (target.years >= 1_500_000) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "该魂环已达凡界年限上限（150 万年），无法继续温养！") }
+            return
+        }
         val cost = (target.years * 0.25f).roundToInt().coerceIn(200, 15_000)
         if (p0.heritageYears < cost) {
             audio.playFail()
@@ -3315,8 +3792,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             activeSoulElement = activeSoul.element,
             activeSoulName = activeSoul.name
         )
-        list[ringIndex] = upgradedRing
-        val updated = (if (p0.usingTwinSoul && p0.twinSoulId != null) p0.copy(twinRings = list) else p0.copy(rings = list))
+        baseList[ringIndex] = upgradedRing
+        val updated = (if (p0.usingTwinSoul && p0.twinSoulId != null) p0.copy(twinRings = baseList) else p0.copy(rings = baseList))
             .copy(heritageYears = p0.heritageYears - cost)
         audio.playRingForge()
         persistCurrentMode(updated, state.talents, state.endlessRun)
@@ -3885,7 +4362,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             "exp_up" -> {
                 p = applyExpWithLevelLock(p, 145 + p.currentStageIndex * 85, state.talents)
-                p = p.copy(mp = (p.mp + (stats.maxMp * 0.40f).roundToInt()).coerceAtMost(stats.maxMp))
+                val postDerived = CombatEngine.computeDerivedStats(p, state.talents)
+                p = p.copy(mp = (p.mp + (postDerived.maxMp * 0.40f).roundToInt()).coerceAtMost(postDerived.maxMp))
                 outcome = "经脉通明如镜，修为精进一大截，魂力充盈回复 40%！"
                 soundType = "HEAL"
             }
@@ -4697,12 +5175,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (stNow.endlessRun.active) {
             val clearedFloor = stNow.endlessRun.bestFloorThisRun
                 .coerceAtLeast(stNow.endlessRun.currentFloor - 1)
+            val normP = normalizePlayerOnCombatExit(player, stNow.talents, stNow.endlessRun, stNow.avatarTurns > 0)
             val bestUpdatedPlayer = when (stNow.endlessRun.modeType) {
                 EndlessModeType.ROGUELIKE_CLIMB ->
-                    player.copy(endlessBestClimb = maxOf(player.endlessBestClimb, clearedFloor))
+                    normP.copy(endlessBestClimb = maxOf(normP.endlessBestClimb, clearedFloor))
                 EndlessModeType.GOD_KING_APEX ->
-                    player.copy(endlessBestApex = maxOf(player.endlessBestApex, clearedFloor))
+                    normP.copy(endlessBestApex = maxOf(normP.endlessBestApex, clearedFloor))
             }
+            storage.recordEndlessBestFloor(stNow.endlessRun.modeType, clearedFloor)
             if (clearedFloor >= 1) {
                 submitEndlessEntryAsync(bestUpdatedPlayer, stNow.endlessRun.copy(bestFloorThisRun = clearedFloor), clearedFloor)
             }
@@ -4719,8 +5199,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     hasEndlessRun = false,
                     combatEnemy = null,
                     ringSkillCooldowns = emptyMap(),
+                    shatterCooldown = 0,
                     avatarTurns = 0,
                     avatarRingTier = null,
+                    armorCheatDeathUsed = false,
+                    isGodTrialCombat = false,
+                    isDualGodTrialCombat = false,
                     pendingCombatBonusGold = 0,
                     screen = GameScreen.DEFEAT,
                     lastBannerNotice = if (clearedFloor >= 1) {
@@ -4728,6 +5212,44 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         "无尽深渊止步第 ${stNow.endlessRun.currentFloor} 层，调整魂环与策略再战深渊！"
                     }
+                )
+            }
+            return
+        }
+
+        // Story Rival / Divine Realm Boss / Dual-God Trial defeat: preserve save & recover gracefully instead of wiping mainline!
+        val enemy = stNow.combatEnemy
+        val isDivineBossFight = enemy != null && GameData.divineBossById(enemy.template.id) != null
+        val isStoryRivalFight = enemy != null && enemy.template.storyRivalId != null
+        if (stNow.isDualGodTrialCombat || isDivineBossFight || isStoryRivalFight) {
+            val normP = normalizePlayerOnCombatExit(player, stNow.talents, null, stNow.avatarTurns > 0)
+            val derived = CombatEngine.computeDerivedStats(normP, stNow.talents)
+            val recoveredP = normP.copy(
+                hp = (derived.maxHp * 0.50f).roundToInt().coerceAtLeast(1),
+                mp = (derived.maxMp * 0.50f).roundToInt().coerceAtLeast(0),
+                shield = 0
+            )
+            storage.saveAll(recoveredP, stNow.talents)
+            val targetScreen = if (stNow.isDualGodTrialCombat || isDivineBossFight) GameScreen.DIVINE_REALM else GameScreen.DUNGEON_HUB
+            val defeatNote = when {
+                stNow.isDualGodTrialCombat -> "【双神同堂考核】暂未克敌！已保全神祇本源并恢复 50% 气血魂力，重整魂骨与神技后再战！"
+                isDivineBossFight -> "【神界征途】不敌【${enemy?.template?.name ?: "神界强敌"}】！神躯自动归位恢复 50% 状态，存档无损！"
+                else -> "【原著强敌演武】惜败于【${enemy?.template?.name ?: "强敌"}】！已调息恢复 50% 气血魂力，可随时再战！"
+            }
+            _uiState.update {
+                it.copy(
+                    player = recoveredP,
+                    combatEnemy = null,
+                    ringSkillCooldowns = emptyMap(),
+                    shatterCooldown = 0,
+                    avatarTurns = 0,
+                    avatarRingTier = null,
+                    armorCheatDeathUsed = false,
+                    isGodTrialCombat = false,
+                    isDualGodTrialCombat = false,
+                    pendingCombatBonusGold = 0,
+                    screen = targetScreen,
+                    lastBannerNotice = defeatNote
                 )
             }
             return
@@ -4745,8 +5267,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 hasSavedRun = false,
                 combatEnemy = null,
                 ringSkillCooldowns = emptyMap(),
+                shatterCooldown = 0,
                 avatarTurns = 0,
                 avatarRingTier = null,
+                armorCheatDeathUsed = false,
+                isGodTrialCombat = false,
+                isDualGodTrialCombat = false,
                 pendingCombatBonusGold = 0,
                 screen = GameScreen.DEFEAT,
                 lastBannerNotice = "虽败犹荣！在【${player.difficulty.displayName}】下的浴血征途为你沉淀了 $earned 点轮回神格点。"
@@ -4800,7 +5326,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             divineRank = g.divineRank,
             resonanceLv = g.divineResonanceLv
         )
-        audio.playRingSkillCast(RingTier.MILLION_YEAR, pos.element, true)
+        audio.playRingSkillCast(RingTier.GOD_RING, pos.element, true)
 
         var workingPlayer = player
         var newStatus = enemy.status
@@ -4820,12 +5346,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             GodPosition.RAKSHASA_GOD -> {
                 newStatus = newStatus.copy(poisonStacks = (newStatus.poisonStacks + 3).coerceAtMost(9), armorShredTurns = 2)
-                val vampAmt = (rawDmg * 0.15f).roundToInt().coerceIn(20, (stats.maxHp * 0.22f).roundToInt().coerceAtLeast(20))
+                val vampAmt = (rawDmg * 0.25f).roundToInt().coerceIn(25, (stats.maxHp * 0.30f).roundToInt().coerceAtLeast(25))
                 val (healedP, _) = healPlayer(workingPlayer, stats, vampAmt, state.endlessRun)
                 workingPlayer = healedP
             }
             GodPosition.LIFE_GOD -> {
-                val (healedP, _) = healPlayer(workingPlayer, stats, (stats.maxHp * 0.28f).roundToInt(), state.endlessRun)
+                val (healedP, _) = healPlayer(workingPlayer, stats, (stats.maxHp * 0.30f).roundToInt(), state.endlessRun)
                 workingPlayer = healedP
                 val (cs, _) = tryApplyHardControl(enemy, newStatus, ControlKind.ROOT, 0.90f)
                 newStatus = cs
@@ -4837,13 +5363,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        val asuraIgnoreShield = pos == GodPosition.ASURA_GOD
         val asuraBreakBonus = if (pos == GodPosition.ASURA_GOD) 0.35f else 0f
-        val (damagedEnemy, dealt) = applyDamageToEnemy(
-            enemy.copy(status = newStatus),
-            rawDmg,
-            ringTier = RingTier.MILLION_YEAR,
-            extraShieldBreakMult = 1.5f + stats.shieldBreakBonus + asuraBreakBonus
+        var (damagedEnemy, dealt) = applyDamageToEnemy(
+            enemy = enemy.copy(status = newStatus),
+            rawDmg = rawDmg,
+            ringTier = RingTier.GOD_RING,
+            extraShieldBreakMult = 1.5f + stats.shieldBreakBonus + asuraBreakBonus,
+            ignoreShield = asuraIgnoreShield
         )
+        val (destEnemy, _) = applyDestructionCritProc(workingPlayer, stats, damagedEnemy, isCrit)
+        damagedEnemy = destEnemy
+        workingPlayer = applyBloodyMaryVamp(workingPlayer, stats, dealt, state.endlessRun)
         val updatedGod = g.copy(
             divinePower = (g.divinePower - pos.divineCost).coerceAtLeast(0),
             divineSkillCooldown = 2,
@@ -4851,10 +5382,153 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
         val updatedPlayer = workingPlayer.copy(godhood = updatedGod)
 
-        emitVfx(VfxKind.DIVINE_SKILL, pos.element, toEnemy = true, intensity = 1.6f, skillLabel = pos.divineSkillName)
+        emitVfx(
+            kind = VfxKind.DIVINE_SKILL,
+            element = pos.element,
+            toEnemy = true,
+            intensity = 1.65f,
+            skillLabel = pos.divineSkillName,
+            godPosition = pos
+        )
         emitPopup(if (isCrit) "神技暴击 -$dealt!" else "神技 -$dealt", isOnEnemy = true, isCrit = true, colorHex = 0xFFFFE57F)
         appendLog("【${pos.displayName} · ${pos.divineSkillName}】降临神罚，爆斩 $dealt 毁灭神伤！")
-        finalizePlayerAction(updatedPlayer, damagedEnemy, allowArtifactFollowup = false)
+        finalizePlayerAction(updatedPlayer, damagedEnemy, allowArtifactFollowup = false, justSetDivineSkillCd = true)
+    }
+
+    /** Active Super Artifact Ultimate Skill (40 Divine Power, 3T Cooldown, bespoke 6-artifact mechanics & giant phantom VFX). */
+    fun playerCastSuperArtifactSkill() {
+        val state = _uiState.value
+        if (state.screen != GameScreen.COMBAT || !state.isPlayerTurn || state.combatEnemy == null) return
+        val player = state.player
+        val enemy = state.combatEnemy
+        val g = player.godhood
+        val artifact = g.superArtifact
+        if (!g.unlocked || artifact == null) return
+        if (g.artifactSkillCooldown > 0) {
+            audio.playSkillCooldownDenied()
+            appendLog("神器技【${artifact.activeSkillName}】冷却中（剩 ${g.artifactSkillCooldown} 回合）。")
+            return
+        }
+        val cost = artifact.activeDivineCost
+        if (g.divinePower < cost) {
+            audio.playFail()
+            appendLog("神力不足！驱动【${artifact.displayName} · ${artifact.activeSkillName}】需 $cost 点神力。")
+            return
+        }
+
+        val endlessOrNull = if (state.endlessRun.active) state.endlessRun else null
+        val stats = CombatEngine.computeDerivedStats(
+            player = player,
+            talents = state.talents,
+            shatterBuffTurns = state.shatterBuffTurns,
+            luanPiFengStacks = state.luanPiFengStacks,
+            evasionBoostTurns = state.evasionBoostTurns,
+            endless = endlessOrNull,
+            avatarActive = state.avatarTurns > 0
+        )
+        val (baseDmg, rolledCrit) = EndlessAndGodhoodEngine.calculateSuperArtifactActiveSkillDamage(
+            atk = stats.atk,
+            artifact = artifact,
+            enemyDef = enemy.def,
+            critChance = stats.critChance,
+            critMult = stats.critMultiplier,
+            skillDmgBonus = stats.skillDmgBonus,
+            divineRank = g.divineRank,
+            enemyLevel = enemy.level,
+            enemyHpRatio = enemy.hp.toFloat() / enemy.maxHp.coerceAtLeast(1).toFloat()
+        )
+        var rawDmg = baseDmg
+        var isCrit = rolledCrit
+        var workingPlayer = player
+        var workingEnemy = enemy
+        var newStatus = enemy.status
+        var ignoreShield = false
+        var extraNote = ""
+
+        when (artifact) {
+            SuperArtifact.SEA_GOD_TRIDENT -> {
+                val (cs, applied) = tryApplyHardControl(workingEnemy, newStatus, ControlKind.FREEZE, 0.95f)
+                newStatus = cs
+                val (shP, shAdded) = grantPlayerShield(workingPlayer, stats, (stats.maxHp * 0.18f).roundToInt(), state.endlessRun)
+                workingPlayer = shP.copy(mp = (shP.mp + (stats.maxMp * 0.15f).roundToInt()).coerceAtMost(stats.maxMp))
+                extraNote = " 冻结海渊${if (applied != null) "命中" else "遭抗"}，凝盾 +$shAdded 并回蓝 15%！"
+            }
+            SuperArtifact.ASURA_DEMON_SWORD -> {
+                ignoreShield = true
+                if (workingEnemy.hp < (workingEnemy.maxHp * 0.40f)) {
+                    rawDmg = (rawDmg * 1.35f).roundToInt()
+                    extraNote = " 触发修罗斩杀 +35%！"
+                }
+                newStatus = newStatus.copy(armorShredTurns = maxOf(newStatus.armorShredTurns, 2))
+            }
+            SuperArtifact.ANGEL_HOLY_SWORD -> {
+                val (healedP, hGain) = healPlayer(workingPlayer, stats, (stats.maxHp * 0.22f).roundToInt(), state.endlessRun)
+                workingPlayer = healedP
+                workingEnemy = workingEnemy.copy(vulnerableTurns = maxOf(workingEnemy.vulnerableTurns, 2))
+                newStatus = newStatus.copy(burnStacks = (newStatus.burnStacks + 2).coerceAtMost(8), burnAtkSnapshot = stats.baseNonBurstAtk)
+                extraNote = " 圣光自愈 +$hGain，施加 2 回合易伤(+18%)！"
+            }
+            SuperArtifact.RAKSHASA_SCYTHE -> {
+                newStatus = newStatus.copy(
+                    poisonStacks = (newStatus.poisonStacks + 4).coerceAtMost(9),
+                    curseTurns = maxOf(newStatus.curseTurns, 2)
+                )
+                extraNote = " 叠加 4 层罗刹剧毒并诅咒 2 回合！"
+            }
+            SuperArtifact.LIFE_ANCIENT_TREE -> {
+                val (healedP, hGain) = healPlayer(workingPlayer, stats, (stats.maxHp * 0.28f).roundToInt(), state.endlessRun)
+                val (shP, shGain) = grantPlayerShield(healedP, stats, (stats.maxHp * 0.22f).roundToInt(), state.endlessRun)
+                workingPlayer = shP
+                extraNote = " 生命复苏 +$hGain HP，森罗护盾 +$shGain！"
+            }
+            SuperArtifact.DESTRUCTION_SCEPTER -> {
+                val shBreak = (workingEnemy.shield * 0.60f).roundToInt()
+                workingEnemy = workingEnemy.copy(shield = (workingEnemy.shield - shBreak).coerceAtLeast(0))
+                if (!isCrit) {
+                    isCrit = true
+                    rawDmg = (rawDmg * stats.critMultiplier).roundToInt()
+                }
+                newStatus = newStatus.copy(armorShredTurns = maxOf(newStatus.armorShredTurns, 2))
+                extraNote = if (shBreak > 0) " 紫雷碎盾 -$shBreak 并必定暴击！" else " 毁灭紫雷必定暴击并破甲 2 回合！"
+            }
+        }
+
+        audio.playSuperArtifactCast()
+        var (damagedEnemy, dealt) = applyDamageToEnemy(
+            enemy = workingEnemy.copy(status = newStatus),
+            rawDmg = rawDmg,
+            ringTier = RingTier.GOD_RING,
+            extraShieldBreakMult = 1.65f + stats.shieldBreakBonus,
+            ignoreShield = ignoreShield
+        )
+        if (artifact == SuperArtifact.ASURA_DEMON_SWORD || artifact == SuperArtifact.RAKSHASA_SCYTHE) {
+            val vamp = (dealt * 0.20f).roundToInt().coerceIn(20, (stats.maxHp * 0.28f).roundToInt().coerceAtLeast(20))
+            val (vp, _) = healPlayer(workingPlayer, stats, vamp, state.endlessRun)
+            workingPlayer = vp
+        }
+        val (destEnemy, _) = applyDestructionCritProc(workingPlayer, stats, damagedEnemy, isCrit)
+        damagedEnemy = destEnemy
+        workingPlayer = applyBloodyMaryVamp(workingPlayer, stats, dealt, state.endlessRun)
+
+        val updatedGod = g.copy(
+            divinePower = (g.divinePower - cost).coerceAtLeast(0),
+            artifactSkillCooldown = artifact.activeCooldown,
+            positionExp = g.positionExp + 15
+        )
+        val updatedPlayer = workingPlayer.copy(godhood = updatedGod)
+
+        emitVfx(
+            kind = VfxKind.SUPER_ARTIFACT_SKILL,
+            element = g.primaryPosition.element,
+            toEnemy = true,
+            intensity = 1.80f,
+            skillLabel = "${artifact.displayName} · ${artifact.activeSkillName}",
+            godPosition = g.primaryPosition,
+            superArtifact = artifact
+        )
+        emitPopup(if (isCrit) "神器暴击 -$dealt!" else "神器技 -$dealt", isOnEnemy = true, isCrit = true, colorHex = artifact.accentHex)
+        appendLog("【超神器 · ${artifact.displayName}】解放【${artifact.activeSkillName}】轰出 $dealt 伤害！$extraNote")
+        finalizePlayerAction(updatedPlayer, damagedEnemy, allowArtifactFollowup = false, justSetArtifactCd = true)
     }
 
     fun playerExpandDivineDomain() {
@@ -4869,15 +5543,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         val pos = expanded.primaryPosition
         audio.playGodAscension()
-        emitVfx(VfxKind.DOMAIN_EXPAND, pos.element, toEnemy = false, intensity = 1.4f, skillLabel = pos.domainName)
+        emitVfx(
+            kind = VfxKind.DOMAIN_EXPAND,
+            element = pos.element,
+            toEnemy = false,
+            intensity = 1.45f,
+            skillLabel = pos.domainName,
+            godPosition = pos
+        )
         emitPopup("展开 ${pos.domainName}!", isOnEnemy = false, isCrit = true, colorHex = pos.accentHex)
         appendLog("神威扩散——【${pos.domainName}】已展开（持续 4 回合）：${pos.domainDesc}")
         val updatedPlayer = state.player.copy(godhood = expanded)
-        if (state.endlessRun.active) {
-            storage.saveEndlessRun(updatedPlayer, state.endlessRun)
-        } else if (state.hasSavedRun) {
-            storage.saveAll(updatedPlayer, state.talents)
-        }
         _uiState.update { it.copy(player = updatedPlayer) }
     }
 
@@ -4887,21 +5563,68 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val swapped = EndlessAndGodhoodEngine.swapGodPosition(g)
         if (swapped == null) {
             audio.playSkillCooldownDenied()
-            appendLog(if (g.positionSwapCooldown > 0) "神位切换冷却中（剩 ${g.positionSwapCooldown} 回合）！" else "尚未开启双神位切换！")
+            val msg = if (g.positionSwapCooldown > 0) "神位切换冷却中（剩 ${g.positionSwapCooldown} 回合）！" else "尚未通过【双神同堂 · 终极对战考核】解锁第二神位！"
+            if (state.screen == GameScreen.COMBAT) appendLog(msg) else _uiState.update { it.copy(lastBannerNotice = msg) }
             return
         }
         audio.playUiTap()
         val updatedPlayer = state.player.copy(godhood = swapped)
-        val msg = "切换主神位为【${swapped.primaryPosition.displayName}】· 超神器【${swapped.superArtifact?.displayName ?: "神兵"}】随之共鸣！"
+        val msg = "双神流转！切换主神位为【${swapped.primaryPosition.displayName}】· 超神器【${swapped.superArtifact?.displayName ?: "神兵"}】与神装共鸣！"
         if (state.screen == GameScreen.COMBAT) {
             appendLog(msg)
-        }
-        if (state.endlessRun.active) {
-            storage.saveEndlessRun(updatedPlayer, state.endlessRun)
-        } else if (state.hasSavedRun) {
-            storage.saveAll(updatedPlayer, state.talents)
+        } else {
+            persistCurrentMode(updatedPlayer, state.talents, state.endlessRun)
         }
         _uiState.update { it.copy(player = updatedPlayer, lastBannerNotice = msg) }
+    }
+
+    /** Lock the single second GodPosition target for the Dual-God Trial (irreversible once locked). */
+    fun lockDualGodTarget(target: GodPosition) {
+        val state = _uiState.value
+        val newGodhood = EndlessAndGodhoodEngine.lockDualGodTarget(state.player.godhood, target)
+        if (newGodhood == state.player.godhood) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "当前无法锁定【${target.displayName}】作为双神考核目标！") }
+            return
+        }
+        val updated = state.player.copy(godhood = newGodhood)
+        audio.playRingForge()
+        persistCurrentMode(updated, state.talents, state.endlessRun)
+        _uiState.update {
+            it.copy(
+                player = updated,
+                lastBannerNotice = "已永久锁定第二神位考核目标：【${target.displayName}】！击败「双神同堂 · 终极对战考核」即可执掌双神共鸣！"
+            )
+        }
+    }
+
+    /** Launch the 2-phase fused Dual-God Trial Boss fight ("双神同堂 · 终极对战考核"). */
+    fun startDualGodTrialBattle() {
+        val state = _uiState.value
+        val p = state.player
+        val g = p.godhood
+        if (!g.canChallengeDualGodTrial || state.endlessRun.active) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "需晋升至【一级主神】并锁定第二神位目标后，方可开启双神同堂考核！") }
+            return
+        }
+        val target = g.pendingDualGodTarget ?: return
+        val bossTemplate = EndlessAndGodhoodEngine.createDualGodTrialBoss(g.primaryPosition, target)
+        val boss = CombatEngine.spawnEnemy(
+            template = bossTemplate,
+            playerLevel = p.level,
+            stageIndex = GameData.dungeonStages.lastIndex,
+            difficulty = p.difficulty
+        )
+        startCombat(
+            node = null,
+            elite = true,
+            boss = true,
+            customEnemy = boss,
+            godTrial = false,
+            dualGodTrial = true,
+            audioMode = "GOD_TRIAL"
+        )
     }
 
     fun playerUseHiddenWeapon() {
@@ -4948,7 +5671,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             audio.playFail()
             val req = if (state.player.godhood.divineRank.sublimationHalfCost) "2,500" else "5,000"
             _uiState.update {
-                it.copy(lastBannerNotice = "升华百万年神环需神祇解锁、选定十万年魂环并消耗 $req 年魂环底蕴！")
+                it.copy(lastBannerNotice = "升华百万年魂环需神祇解锁、选定十万年普通魂环并消耗 $req 年魂环底蕴！")
             }
             return
         }
@@ -4995,34 +5718,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun selectGodPositions(primary: GodPosition, secondary: GodPosition? = null) {
         val state = _uiState.value
         val g = state.player.godhood
-        if (!g.unlocked || primary !in g.unlockedPositions) {
+        if (!g.unlocked) {
             audio.playFail()
             return
         }
-        val chosenSecondary = secondary?.takeIf { it != primary && it in g.unlockedPositions }
-            ?: g.secondaryPosition?.takeIf { it != primary && it in g.unlockedPositions }
-            ?: g.unlockedPositions.firstOrNull { it != primary }
-        val updatedGod = g.copy(
-            primaryPosition = primary,
-            secondaryPosition = chosenSecondary,
-            superArtifact = EndlessAndGodhoodEngine.artifactForPosition(primary)
-        )
-        val updatedPlayer = state.player.copy(godhood = updatedGod)
-        audio.playUiTap()
-        persistCurrentMode(updatedPlayer, state.talents, state.endlessRun)
-        val secName = chosenSecondary?.displayName ?: "无"
-        _uiState.update {
-            it.copy(
-                player = updatedPlayer,
-                lastBannerNotice = "已执掌主神位【${primary.displayName}】、副神位【$secName】，超神器【${updatedGod.superArtifact?.displayName ?: ""}】共鸣！",
-                screen = GameScreen.DIVINE_REALM
-            )
+        // Respect permanent single primary god lock: only allow swapping between unlocked primary/secondary pair
+        if (g.primaryLocked && primary != g.primaryPosition && primary != g.secondaryPosition) {
+            audio.playFail()
+            _uiState.update { it.copy(lastBannerNotice = "主神位【${g.primaryPosition.displayName}】已永久锁定，无法自由切换至未考核神位！") }
+            return
         }
+        if (primary == g.secondaryPosition && g.secondaryPosition != null) {
+            playerSwapGodPosition()
+            return
+        }
+        if (secondary != null && g.secondaryPosition == null && g.canChallengeDualGodTrial && g.pendingDualGodTarget == null) {
+            lockDualGodTarget(secondary)
+            return
+        }
+        audio.playUiTap()
     }
 
     fun finalizeGodKingReincarnation() {
         cancelEnemyTurnJob()
         val state = _uiState.value
+        if (state.screen != GameScreen.DIVINE_REALM) return
         val p = state.player
         if (!p.godhood.unlocked && !p.ascendedGodKing) return
         val bonusDivinity = when (p.godhood.divineRank) {
@@ -5033,9 +5753,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             else -> 6
         }
         val earned = (bonusDivinity * p.difficulty.divinityMult).roundToInt().coerceAtLeast(4)
+        // totalGodAscensions was already incremented upon completing God Trial #9
         val updatedTalents = state.talents.copy(
-            divinityPoints = state.talents.divinityPoints + earned,
-            totalGodAscensions = state.talents.totalGodAscensions + 1
+            divinityPoints = state.talents.divinityPoints + earned
         )
         audio.setCombatTension(false, false)
         audio.playGodAscension()
@@ -5048,8 +5768,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 hasSavedRun = false,
                 combatEnemy = null,
                 ringSkillCooldowns = emptyMap(),
+                shatterCooldown = 0,
                 avatarTurns = 0,
                 avatarRingTier = null,
+                armorCheatDeathUsed = false,
+                isGodTrialCombat = false,
+                isDualGodTrialCombat = false,
                 pendingCombatBonusGold = 0,
                 screen = GameScreen.VICTORY_GOD_KING,
                 lastBannerNotice = "圆满归位！携【${p.godhood.divineRank.displayName}】神威转世重修，额外铭刻 +$earned 轮回神格点！"
@@ -5117,13 +5841,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         spiritTool = EndlessAndGodhoodEngine.generateSpiritTool(15, ToolRarity.LEGENDARY)
                     )
                 }
-                if (baseCarry.level >= 100 || baseCarry.ascendedGodKing || !baseCarry.godhood.unlocked) {
+                val apexPrepared = if (baseCarry.godhood.unlocked) {
+                    baseCarry.copy(
+                        rings = EndlessAndGodhoodEngine.ensureInnateGodRing(
+                            baseCarry.rings,
+                            baseCarry.godhood.primaryPosition,
+                            baseCarry.godhood.secondaryPosition
+                        )
+                    )
+                } else {
                     EndlessAndGodhoodEngine.activateGodhoodForPlayer(baseCarry, state.talents)
-                } else baseCarry
+                }
+                apexPrepared.copy(phoenixRebirthUsed = false)
             }
         }
 
         endlessPlayer = endlessPlayer.copy(
+            phoenixRebirthUsed = false,
             endlessBestClimb = maxOf(storage.getEndlessBestClimb(), state.player.endlessBestClimb),
             endlessBestApex = maxOf(storage.getEndlessBestApex(), state.player.endlessBestApex)
         )
@@ -5219,30 +5953,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         bonusGold: Int = 0
     ) {
         cancelEnemyTurnJob()
-        val resetP = if (p.godhood.unlocked) {
-            p.copy(
-                shield = 0,
-                godhood = p.godhood.copy(
-                    divinePower = max(p.godhood.divinePower, 45),
-                    positionSwapCooldown = 0,
-                    divineSkillCooldown = 0,
-                    activeDomainPosition = null,
-                    domainTurnsLeft = 0,
-                    artifactSkillCounter = 0
-                )
-            )
-        } else {
-            p.copy(shield = 0)
-        }
+        val resetP = p.copy(
+            shield = 0,
+            godhood = resetGodhoodCombatState(p.godhood)
+        )
         val stats = CombatEngine.computeDerivedStats(resetP, _uiState.value.talents, endless = endless)
         val angelPct = if (resetP.activeSoulId == "six_winged_angel") 0.12f else 0f
-        val rawOpening = (stats.maxHp * (angelPct + stats.openingShieldPct) * (1f + stats.shieldBoostPct)).roundToInt()
+        val seaArmorPct = if (hasDivineArmor(resetP, DivineArmor.SEA_GOD_ARMOR)) 0.18f else 0f
+        val rawOpening = (stats.maxHp * (angelPct + seaArmorPct + stats.openingShieldPct) * (1f + stats.shieldBoostPct)).roundToInt()
         val (updatedP, openingShield) = if (rawOpening > 0) {
             grantPlayerShield(resetP, stats, rawOpening, endless)
         } else resetP to 0
 
-        audio.setCombatTension(enraged = enemy.template.isBoss, lowHp = false)
-        if (enemy.template.isBoss) audio.playBossEnrage() else audio.playUiTap()
+        audio.setCombatTension(enraged = false, lowHp = updatedP.hp < (stats.maxHp * 0.30f))
+        audio.playEncounterStart(isBoss = enemy.template.isBoss)
         val logs = buildList {
             add("踏入无尽深渊第 ${endless.currentFloor} 层，迎战【${enemy.template.name}】(Lv.${enemy.level})！")
             if (openingShield > 0) add("【护身罡气】开战自动凝结 $openingShield 点护盾！")
@@ -5256,6 +5980,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 combatEnemy = enemy,
                 isPlayerTurn = true,
                 shatterBuffTurns = 0,
+                shatterCooldown = 0,
                 shatteredRingSlots = emptySet(),
                 signatureArtCooldown = 0,
                 ringSkillCooldowns = emptyMap(),
@@ -5263,8 +5988,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 evasionBoostTurns = 0,
                 avatarTurns = 0,
                 avatarRingTier = null,
+                armorCheatDeathUsed = false,
                 pendingCombatBonusGold = bonusGold,
                 isGodTrialCombat = false,
+                isDualGodTrialCombat = false,
                 activeEvent = null,
                 eventOutcomeText = null,
                 combatLogs = logs,
@@ -5279,7 +6006,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audio.setCombatTension(false, false)
         audio.playVictory()
         val state = _uiState.value
-        var p = player0.copy(shield = 0)
+        var p = normalizePlayerOnCombatExit(player0, state.talents, state.endlessRun, state.avatarTurns > 0)
         var e = state.endlessRun
         val tag = enemy.onVictoryTag
         val bonusGold = state.pendingCombatBonusGold
@@ -5352,8 +6079,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     "护送小白突围成功！小白携海魂兽群助战 5 层！"
                 }
                 "angel_trial" -> {
-                    val unlocked = p.godhood.unlockedPositions + GodPosition.ANGEL_GOD
-                    p = p.copy(godhood = p.godhood.copy(unlockedPositions = unlocked))
+                    p = p.copy(heritageYears = p.heritageYears + 1_500)
                     val hadAffix = e.activeAffixes.isNotEmpty()
                     if (hadAffix) {
                         e = e.copy(
@@ -5361,7 +6087,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             purifiedAffixCount = e.purifiedAffixCount + 1
                         )
                     }
-                    "通过千仞雪圣殿试炼！净化 1 条深渊词缀并解锁【天使之神】神位！"
+                    "通过千仞雪圣殿试炼！净化 1 条深渊词缀并获圣光赐福 +1,500 底蕴！"
                 }
                 else -> "深渊奇遇捷报！获 +$goldEarned 金魂币与 +$expEarned 经验。"
             } + breakthroughNote
@@ -5371,8 +6097,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     player = p,
                     endlessRun = e,
                     combatEnemy = null,
+                    ringSkillCooldowns = emptyMap(),
+                    shatterCooldown = 0,
                     avatarTurns = 0,
                     avatarRingTier = null,
+                    armorCheatDeathUsed = false,
+                    isGodTrialCombat = false,
+                    isDualGodTrialCombat = false,
                     pendingCombatBonusGold = 0,
                     combatLogs = (it.combatLogs + evtMsg).takeLast(8),
                     lastBannerNotice = evtMsg,
@@ -5433,8 +6164,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 player = p,
                 endlessRun = e,
                 combatEnemy = null,
+                ringSkillCooldowns = emptyMap(),
+                shatterCooldown = 0,
                 avatarTurns = 0,
                 avatarRingTier = null,
+                armorCheatDeathUsed = false,
+                isGodTrialCombat = false,
+                isDualGodTrialCombat = false,
                 pendingCombatBonusGold = 0,
                 combatLogs = (it.combatLogs + winMsg).takeLast(8),
                 lastBannerNotice = winMsg,
@@ -5532,6 +6268,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             EndlessModeType.ROGUELIKE_CLIMB -> state.player.copy(endlessBestClimb = maxOf(state.player.endlessBestClimb, floorCleared))
             EndlessModeType.GOD_KING_APEX -> state.player.copy(endlessBestApex = maxOf(state.player.endlessBestApex, floorCleared))
         }
+        storage.recordEndlessBestFloor(e.modeType, floorCleared)
         storage.clearEndlessRun()
         val targetBoard = e.modeType
         if (floorCleared < 1) {
@@ -5540,8 +6277,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     player = bestP,
                     endlessRun = EndlessRunState(),
                     hasEndlessRun = false,
+                    shatterCooldown = 0,
                     avatarTurns = 0,
                     avatarRingTier = null,
+                    armorCheatDeathUsed = false,
                     leaderboardBoard = targetBoard,
                     leaderboardReturnScreen = GameScreen.TITLE,
                     leaderboardLoading = false,
@@ -5557,25 +6296,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 player = bestP,
                 endlessRun = EndlessRunState(),
                 hasEndlessRun = false,
+                shatterCooldown = 0,
                 avatarTurns = 0,
                 avatarRingTier = null,
+                armorCheatDeathUsed = false,
                 leaderboardBoard = targetBoard,
                 leaderboardReturnScreen = GameScreen.TITLE,
                 screen = GameScreen.LEADERBOARD,
                 leaderboardLoading = true
             )
         }
-        viewModelScope.launch {
+        leaderboardSubmitJob?.cancel()
+        leaderboardSubmitJob = viewModelScope.launch {
             val entry = buildLeaderboardEntry(bestP, e, floorCleared, state.leaderboardNickname)
             val subRes = leaderboardRepo.submitScore(entry)
             _uiState.update {
-                it.copy(
-                    leaderboardEntries = subRes.entries,
-                    leaderboardOnline = subRes.syncedOnline,
-                    leaderboardLoading = false,
-                    leaderboardStatusNote = subRes.message,
-                    leaderboardPendingCount = leaderboardRepo.pendingCount()
-                )
+                if (it.leaderboardBoard != targetBoard) {
+                    it.copy(leaderboardPendingCount = leaderboardRepo.pendingCount())
+                } else {
+                    it.copy(
+                        leaderboardEntries = subRes.entries,
+                        leaderboardOnline = subRes.syncedOnline,
+                        leaderboardLoading = false,
+                        leaderboardStatusNote = subRes.message,
+                        leaderboardPendingCount = leaderboardRepo.pendingCount()
+                    )
+                }
             }
         }
     }
@@ -5647,18 +6393,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         val nick = if (customNickname != null) leaderboardRepo.saveNickname(customNickname) else st.leaderboardNickname
         _uiState.update { it.copy(leaderboardNickname = nick, leaderboardStatusNote = "正在提交战绩...") }
-        viewModelScope.launch {
+        leaderboardSubmitJob?.cancel()
+        leaderboardSubmitJob = viewModelScope.launch {
             val entry = buildLeaderboardEntry(st.player, e, floorCleared, nick)
             val subRes = leaderboardRepo.submitScore(entry)
             _uiState.update {
-                it.copy(
-                    leaderboardBoard = e.modeType,
-                    leaderboardEntries = subRes.entries,
+                val base = it.copy(
                     leaderboardOnline = subRes.syncedOnline,
                     leaderboardStatusNote = subRes.message,
                     leaderboardPendingCount = leaderboardRepo.pendingCount(),
                     combatLogs = (it.combatLogs + subRes.message).takeLast(8)
                 )
+                if (it.leaderboardBoard == entry.boardType) {
+                    base.copy(leaderboardEntries = subRes.entries)
+                } else base
             }
         }
     }
@@ -5697,7 +6445,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun submitEndlessEntryAsync(player: PlayerState, endless: EndlessRunState, floorCleared: Int) {
         if (floorCleared < 1) return
         val nick = _uiState.value.leaderboardNickname
-        viewModelScope.launch {
+        leaderboardSubmitJob?.cancel()
+        leaderboardSubmitJob = viewModelScope.launch {
             val entry = buildLeaderboardEntry(player, endless, floorCleared, nick)
             leaderboardRepo.submitScore(entry)
             _uiState.update { it.copy(leaderboardPendingCount = leaderboardRepo.pendingCount()) }
@@ -5742,6 +6491,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 eventOutcomeText = null,
                 huntingTargets = emptyList(),
                 shatterBuffTurns = 0,
+                shatterCooldown = 0,
                 shatteredRingSlots = emptySet(),
                 signatureArtCooldown = 0,
                 ringSkillCooldowns = emptyMap(),
@@ -5749,7 +6499,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 evasionBoostTurns = 0,
                 avatarTurns = 0,
                 avatarRingTier = null,
-                pendingCombatBonusGold = 0
+                armorCheatDeathUsed = false,
+                isGodTrialCombat = false,
+                isDualGodTrialCombat = false,
+                pendingCombatBonusGold = 0,
+                screen = if (safeP == null) GameScreen.TITLE else it.screen
             )
         }
         return true
@@ -5770,7 +6524,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         toEnemy: Boolean = true,
         intensity: Float = 1f,
         soulId: String = "",
-        skillLabel: String = ""
+        skillLabel: String = "",
+        godPosition: GodPosition? = null,
+        superArtifact: SuperArtifact? = null
     ) {
         val evt = VfxBurstEvent(
             id = vfxSeq++,
@@ -5781,7 +6537,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             toEnemy = toEnemy,
             intensity = intensity,
             soulId = soulId,
-            skillLabel = skillLabel
+            skillLabel = skillLabel,
+            godPosition = godPosition,
+            superArtifact = superArtifact
         )
         _uiState.update { it.copy(latestVfx = evt) }
     }

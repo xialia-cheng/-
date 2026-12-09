@@ -27,7 +27,10 @@ data class DerivedStats(
     val firstStrikeCritBonus: Float = 0f,
     val shieldBoostPct: Float = 0f,
     val turnMpRegenBonus: Int = 0,
-    val baseNonBurstAtk: Int = atk
+    val baseNonBurstAtk: Int = atk,
+    val divineArmorDmgReduction: Float = 0f,
+    val divineArmorVampPct: Float = 0f,
+    val divineArmorTurnHpRegenPct: Float = 0f
 )
 
 enum class VfxKind {
@@ -42,6 +45,7 @@ enum class VfxKind {
     LEVEL_UP,
     DIVINE_SKILL,
     SUPER_ARTIFACT_FOLLOWUP,
+    SUPER_ARTIFACT_SKILL,
     DOMAIN_EXPAND
 }
 
@@ -62,7 +66,9 @@ data class VfxBurstEvent(
     val toEnemy: Boolean = true,
     val intensity: Float = 1f,
     val soulId: String = "",
-    val skillLabel: String = ""
+    val skillLabel: String = "",
+    val godPosition: GodPosition? = null,
+    val superArtifact: SuperArtifact? = null
 )
 
 object CombatEngine {
@@ -108,8 +114,9 @@ object CombatEngine {
             RingTier.TEN_THOUSAND_YEAR -> 82 + (ring.years / 2_100)
             RingTier.HUNDRED_THOUSAND_YEAR -> 152 + (ring.years / 8_500)
             RingTier.MILLION_YEAR -> 255 + ((ring.years - 1_000_000).coerceAtLeast(0) / 25_000)
+            RingTier.GOD_RING -> 360 + ((ring.years - 1_000_000).coerceAtLeast(0) / 30_000)
         }
-        val slotOffset = ring.slotIndex.coerceIn(0, 8) * 5
+        val slotOffset = ring.slotIndex.coerceIn(0, 9) * 5
         return max(skill.mpCost, yearAnchor + slotOffset).coerceAtLeast(12)
     }
 
@@ -175,7 +182,7 @@ object CombatEngine {
 
     fun ringSkillCooldown(tier: RingTier, isBonusSkill: Boolean = false, isAvatarSkill: Boolean = false): Int {
         if (isAvatarSkill && !isBonusSkill) {
-            return if (tier == RingTier.MILLION_YEAR) 4 else 5
+            return if (tier == RingTier.MILLION_YEAR || tier == RingTier.GOD_RING) 4 else 5
         }
         return if (isBonusSkill) 3 else tier.skillCooldown
     }
@@ -198,9 +205,10 @@ object CombatEngine {
 
     /**
      * Calibrated cross-tier + logarithmic intra-tier power multiplier:
-     * 10y: ~1.0x | 100y: ~1.25-1.52x | 1k: ~1.58-1.93x | 10k: ~2.05-2.50x | 100k: ~2.80-3.42x | 1M: ~3.85-4.70x
+     * 10y: ~1.0x | 100y: ~1.25-1.52x | 1k: ~1.58-1.93x | 10k: ~2.05-2.50x | 100k: ~2.80-3.42x | 1M: ~3.85-4.70x | GOD: ~4.55x
      */
-    fun ringYearPowerMultiplier(ringYears: Int): Float {
+    fun ringYearPowerMultiplier(ringYears: Int, isGodRing: Boolean = false): Float {
+        if (isGodRing) return RingTier.GOD_RING.skillPowerMult * 1.08f
         if (ringYears <= 0) return 1.0f
         val tier = RingTier.fromYears(ringYears)
         val minY = tier.minYears.coerceAtLeast(10).toDouble()
@@ -304,6 +312,21 @@ object CombatEngine {
         val formMpMult = if (soul.form == SoulForm.SPECIAL) 1.12f else 1f
         val formCritBonus = if (soul.form == SoulForm.TOOL) 0.08f else 0f
 
+        // Divine Armor additive budget (100% primary + 30% secondary resonance when Dual-God is unlocked)
+        val primaryArmor = if (player.godhood.unlocked) player.godhood.divineArmor else null
+        val secondaryArmor = if (player.godhood.unlocked && player.godhood.secondaryLocked) player.godhood.secondaryDivineArmor else null
+        val armorHpAdd = (primaryArmor?.hpPct ?: 0f) + (secondaryArmor?.hpPct ?: 0f) * 0.30f
+        val armorAtkAdd = (primaryArmor?.atkPct ?: 0f) + (secondaryArmor?.atkPct ?: 0f) * 0.30f
+        val armorDefAdd = (primaryArmor?.defPct ?: 0f) + (secondaryArmor?.defPct ?: 0f) * 0.30f
+        val armorCritAdd = (primaryArmor?.critBonus ?: 0f) + (secondaryArmor?.critBonus ?: 0f) * 0.30f
+        val armorCritDmgAdd = (primaryArmor?.critDmgBonus ?: 0f) + (secondaryArmor?.critDmgBonus ?: 0f) * 0.30f
+        val armorDodgeAdd = 0f
+        val armorPenAdd = (primaryArmor?.armorPenBonus ?: 0f) + (secondaryArmor?.armorPenBonus ?: 0f) * 0.30f
+        val armorDmgRed = ((primaryArmor?.dmgReductionPct ?: 0f) + (secondaryArmor?.dmgReductionPct ?: 0f) * 0.30f).coerceAtMost(0.32f)
+        val armorVamp = ((primaryArmor?.vampPct ?: 0f) + (secondaryArmor?.vampPct ?: 0f) * 0.30f).coerceAtMost(0.25f)
+        val armorTurnRegen = ((primaryArmor?.turnHpRegenPct ?: 0f) + (secondaryArmor?.turnHpRegenPct ?: 0f) * 0.30f).coerceAtMost(0.15f)
+        val armorSkillDmg = (primaryArmor?.skillDmgBonus ?: 0f) + (secondaryArmor?.skillDmgBonus ?: 0f) * 0.30f
+
         // Unique Martial Soul Passives
         val dragonizationAdd = if (soul.id == "blue_lightning_dragon") {
             when {
@@ -322,8 +345,9 @@ object CombatEngine {
             }
         } else 0f
         val luanPiFengAdd = if (soul.id == "clear_sky_hammer") {
-            luanPiFengStacks.coerceIn(0, 5) * 0.08f
+            luanPiFengStacks.coerceIn(0, 5) * 0.06f
         } else 0f
+        val blueSilverPen = if (soul.id == "blue_silver_grass") 0.06f else 0f
         val spiritEyesCrit = if (soul.id == "spirit_eyes") 0.10f else 0f
         val spiritEyesCritDmg = if (soul.id == "spirit_eyes") 0.20f else 0f
         val swiftSwallowDodge = if (soul.id == "swift_swallow") 0.14f else 0f
@@ -340,10 +364,10 @@ object CombatEngine {
         val endlessAtkAdd = (toolAtkPct + blessAtk + nineTreasureAdd + maryAtk + ruleAtk + slaughterDomainBonus).coerceAtLeast(-0.5f)
         val endlessDefAdd = (toolDefPct + blessDef + nineTreasureAdd + maryDefPenalty + ruleDef).coerceAtLeast(-0.5f)
 
-        // Decoupled Base Additive Pool (applied to hero level stats)
-        val baseHpMult = (1f + effRingBonus * 0.55f + heritageBonus + evoBonus + formHpAdd + talentHpAdd + godRankBonus + godResonanceBonus + endlessHpAdd).coerceAtLeast(0.6f)
-        val baseAtkMult = (1f + effRingBonus * 0.60f + heritageBonus + evoBonus + formAtkAdd + twinAtkBonus + dragonizationAdd + godBaseAtkAdd + godRankBonus + godResonanceBonus + endlessAtkAdd).coerceAtLeast(0.6f)
-        val baseDefMult = (1f + effRingBonus * 0.45f + evoDefBonus + talentDefAdd + godRankBonus + godResonanceBonus * 0.6f + endlessDefAdd).coerceAtLeast(0.55f)
+        // Decoupled Base Additive Pool (applied to hero level stats; Divine Armor stays strictly additive!)
+        val baseHpMult = (1f + effRingBonus * 0.55f + heritageBonus + evoBonus + formHpAdd + talentHpAdd + godRankBonus + godResonanceBonus + armorHpAdd + endlessHpAdd).coerceAtLeast(0.6f)
+        val baseAtkMult = (1f + effRingBonus * 0.60f + heritageBonus + evoBonus + formAtkAdd + twinAtkBonus + dragonizationAdd + godBaseAtkAdd + godRankBonus + godResonanceBonus + armorAtkAdd + endlessAtkAdd).coerceAtLeast(0.6f)
+        val baseDefMult = (1f + effRingBonus * 0.45f + evoDefBonus + talentDefAdd + godRankBonus + godResonanceBonus * 0.6f + armorDefAdd + endlessDefAdd).coerceAtLeast(0.55f)
 
         // Dampened Gear Resonance Multiplier (applied to flat bone/guide/ext bonuses, prevents 400x runaway)
         val gearResonance = (1f + minOf(0.85f, effRingBonus * 0.10f + heritageBonus * 0.25f) + godRankBonus * 0.45f + endlessHpAdd * 0.25f).coerceIn(1f, 2.5f)
@@ -365,16 +389,16 @@ object CombatEngine {
         val spdRaw = player.baseSpd + boneSpd + guideSpd + (player.activeRings.size * 2) + talents.agilityStepLv * 2
         val spd = if (avatarActive) (spdRaw * 1.50f).roundToInt() else spdRaw
 
-        val rawCrit = player.baseCrit + formCritBonus + spiritEyesCrit + boneCrit + guideCrit + toolCrit + blessCrit + godDomainCrit +
+        val rawCrit = player.baseCrit + formCritBonus + spiritEyesCrit + boneCrit + guideCrit + toolCrit + blessCrit + godDomainCrit + armorCritAdd +
             (if (avatarActive) 0.15f else 0f) + talents.critMasteryLv * 0.035f
         val crit = rawCrit.coerceIn(0.05f, 0.92f)
         val critOverflow = (rawCrit - 0.92f).coerceAtLeast(0f)
-        val critMult = 1.65f + spiritEyesCritDmg + asuraCritDmg + godDomainCritDmg +
+        val critMult = 1.65f + spiritEyesCritDmg + asuraCritDmg + godDomainCritDmg + armorCritDmgAdd +
             (if (avatarActive) 0.25f else 0f) + talents.critMasteryLv * 0.08f + critOverflow * 1.20f
 
-        val dodge = (0.05f + boneDodge + extDodge + swiftSwallowDodge + activeEvasionBonus +
+        val dodge = (0.05f + boneDodge + extDodge + swiftSwallowDodge + activeEvasionBonus + armorDodgeAdd +
             (if (avatarActive) 0.08f else 0f) + talents.agilityStepLv * 0.02f).coerceIn(0f, 0.68f)
-        val skillBonus = boneSkillDmg + guideSkillDmg + extDmg + toolSkillDmg + blessSkill + tridentSkill + talents.gearResonanceLv * 0.06f
+        val skillBonus = boneSkillDmg + guideSkillDmg + extDmg + toolSkillDmg + blessSkill + tridentSkill + armorSkillDmg + talents.gearResonanceLv * 0.06f
 
         return DerivedStats(
             maxHp = maxHp,
@@ -387,7 +411,7 @@ object CombatEngine {
             dodgeChance = dodge,
             skillDmgBonus = skillBonus,
             activeSynergies = computeSynergies(player),
-            extraArmorPen = ((talents.armorBreakLv * 0.03f + guideArmorPen).coerceAtMost(0.45f) + (if (activeEndless?.rakshasaPactActive == true) 0.15f else 0f)).coerceAtMost(0.60f),
+            extraArmorPen = ((talents.armorBreakLv * 0.03f + guideArmorPen + armorPenAdd + blueSilverPen).coerceAtMost(0.45f) + (if (activeEndless?.rakshasaPactActive == true) 0.15f else 0f)).coerceAtMost(0.60f),
             shieldBreakBonus = talents.armorBreakLv * 0.10f + dragonShieldBreakAdd,
             elemAffinityBonus = talents.elemAffinityLv * 0.04f,
             dotDmgBonus = talents.elemAffinityLv * 0.06f + (if (activeEndless?.rakshasaPactActive == true) 0.50f else 0f),
@@ -396,7 +420,10 @@ object CombatEngine {
             firstStrikeCritBonus = talents.agilityStepLv * 0.02f,
             shieldBoostPct = guideShieldBoost.coerceAtMost(0.60f),
             turnMpRegenBonus = guideMpRegen,
-            baseNonBurstAtk = nonBurstAtk
+            baseNonBurstAtk = nonBurstAtk,
+            divineArmorDmgReduction = armorDmgRed,
+            divineArmorVampPct = armorVamp,
+            divineArmorTurnHpRegenPct = armorTurnRegen
         )
     }
 
@@ -452,6 +479,7 @@ object CombatEngine {
             RingTier.TEN_THOUSAND_YEAR -> 2.10f
             RingTier.HUNDRED_THOUSAND_YEAR -> 3.15f
             RingTier.MILLION_YEAR -> 4.65f
+            RingTier.GOD_RING -> 5.40f
         }
         val tierAtkMult = when (intendedTier) {
             RingTier.TEN_YEAR -> 1.00f
@@ -460,6 +488,7 @@ object CombatEngine {
             RingTier.TEN_THOUSAND_YEAR -> 1.62f
             RingTier.HUNDRED_THOUSAND_YEAR -> 2.02f
             RingTier.MILLION_YEAR -> 2.52f
+            RingTier.GOD_RING -> 2.85f
         }
         val tierDefMult = when (intendedTier) {
             RingTier.TEN_YEAR -> 1.00f
@@ -468,6 +497,7 @@ object CombatEngine {
             RingTier.TEN_THOUSAND_YEAR -> 1.56f
             RingTier.HUNDRED_THOUSAND_YEAR -> 1.92f
             RingTier.MILLION_YEAR -> 2.35f
+            RingTier.GOD_RING -> 2.65f
         }
 
         val earlyRamp = when (stageIndex) {
@@ -634,16 +664,23 @@ object CombatEngine {
         enemyArmorShred: Boolean,
         critChance: Float,
         critMult: Float,
-        affinityBonusPct: Float = 0f
+        affinityBonusPct: Float = 0f,
+        enemyLevel: Int = 1,
+        isGodRing: Boolean = false
     ): Pair<Int, Boolean> {
-        val tier = if (ringYears > 0) RingTier.fromYears(ringYears) else RingTier.TEN_YEAR
+        val tier = when {
+            isGodRing -> RingTier.GOD_RING
+            ringYears > 0 -> RingTier.fromYears(ringYears)
+            else -> RingTier.TEN_YEAR
+        }
         val affinityMult = if (isSameElement) (1.25f + affinityBonusPct) else 1.0f
-        val yearMult = ringYearPowerMultiplier(ringYears)
+        val yearMult = ringYearPowerMultiplier(ringYears, isGodRing)
         val base = atk * skillMultiplier * yearMult * affinityMult * (1f + skillBonusPct)
 
         val totalPen = (armorPenPct + tier.extraArmorPen + if (enemyArmorShred) 0.25f else 0f).coerceIn(0f, 0.75f)
         val effectiveDef = (enemyDef * (1f - totalPen)).coerceAtLeast(0f)
-        val mitigation = 100f / (100f + effectiveDef)
+        val playerArmorK = max(110f, atk * 0.42f + enemyLevel * 6.5f)
+        val mitigation = (playerArmorK / (playerArmorK + effectiveDef)).coerceIn(0.14f, 1.0f)
 
         val isCrit = Random.nextFloat() < critChance
         val appliedCrit = if (isCrit) critMult + (if (tier.ordinal >= RingTier.THOUSAND_YEAR.ordinal) 0.10f else 0f) else 1f
@@ -681,6 +718,7 @@ object CombatEngine {
             RingTier.TEN_THOUSAND_YEAR -> 0.12f
             RingTier.HUNDRED_THOUSAND_YEAR -> 0.22f
             RingTier.MILLION_YEAR -> 0.30f
+            RingTier.GOD_RING -> 0.34f
         }
         val enemyPen = (tierPen + if (isBoss) 0.10f else 0f).coerceAtMost(0.42f)
         val safeDef = playerDef.coerceAtLeast(0)
@@ -717,6 +755,7 @@ object CombatEngine {
             RingTier.TEN_THOUSAND_YEAR -> 1.56f
             RingTier.HUNDRED_THOUSAND_YEAR -> 1.78f
             RingTier.MILLION_YEAR -> 1.92f
+            RingTier.GOD_RING -> 2.08f
         }
         val hitScale = if (skill.hitCount > 1) skill.multiplier * skill.hitCount else skill.multiplier
         val skillFactor = (0.90f + (hitScale - 1.2f).coerceIn(0f, 0.8f) * 0.22f)
@@ -751,7 +790,7 @@ object SpiritMasterBotAi {
     fun skillCooldown(ring: SpiritRing): Int = when (ring.tier) {
         RingTier.TEN_YEAR, RingTier.HUNDRED_YEAR -> 2
         RingTier.THOUSAND_YEAR, RingTier.TEN_THOUSAND_YEAR -> 3
-        RingTier.HUNDRED_THOUSAND_YEAR, RingTier.MILLION_YEAR -> 4
+        RingTier.HUNDRED_THOUSAND_YEAR, RingTier.MILLION_YEAR, RingTier.GOD_RING -> 4
     }
 
     fun decideAction(

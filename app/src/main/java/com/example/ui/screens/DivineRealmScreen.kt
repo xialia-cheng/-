@@ -10,9 +10,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -36,20 +38,22 @@ import com.example.model.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
 import com.example.ui.vfx.MiniSerratedGearBadge
+import com.example.ui.vfx.SerratedGearShowcaseCanvas
 import com.example.viewmodel.UiState
 import kotlin.math.roundToInt
 
 /**
  * Post-Godhood Mainline Screen: 五重神阶 · 神界征途
- * Preserves the full player run after passing God Trial 9, allowing 5-tier Divine Rank promotion,
- * 6-GodPosition primary/secondary loadout selection, 8 Divine Realm Boss challenges,
- * half-cost 1M Ring Sublimation, and voluntary God King Reincarnation.
+ * Enforces Single Primary God Lock, showcases the Hero wearing their Canon Pixel Divine Armor +
+ * 10th God Ring + Super Artifact, and hosts the "双神同堂 · 终极对战考核" Dual-God Trial at TIER_1_MAIN_GOD.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DivineRealmScreen(
     state: UiState,
-    onSelectGodPositions: (GodPosition, GodPosition?) -> Unit,
+    onLockDualGodTarget: (GodPosition) -> Unit,
+    onStartDualGodTrial: () -> Unit,
+    onSwapGodPosition: () -> Unit = {},
     onChallengeBoss: (String) -> Unit,
     onSublimateRing: (Int) -> Unit,
     onGodKingReincarnate: () -> Unit,
@@ -57,12 +61,48 @@ fun DivineRealmScreen(
 ) {
     val player = state.player
     val godhood = player.godhood
+    val soul = remember(player.activeSoulId) { GameData.soulById(player.activeSoulId) }
     val stats = remember(player, state.talents) {
         CombatEngine.computeDerivedStats(player, state.talents)
     }
-    var pendingPrimary by remember(godhood.primaryPosition) { mutableStateOf(godhood.primaryPosition) }
-    var pendingSecondary by remember(godhood.secondaryPosition) { mutableStateOf(godhood.secondaryPosition) }
+    val primaryArmor = godhood.divineArmor ?: DivineArmor.forPosition(godhood.primaryPosition)
+    var confirmDualGodCandidate by remember { mutableStateOf<GodPosition?>(null) }
     var showReincarnateConfirm by remember { mutableStateOf(false) }
+
+    confirmDualGodCandidate?.let { target ->
+        val targetArmor = DivineArmor.forPosition(target)
+        AlertDialog(
+            onDismissRequest = { confirmDualGodCandidate = null },
+            containerColor = DungeonStoneDark,
+            titleContentColor = DungeonGoldBright,
+            textContentColor = ParchmentWhite,
+            title = { Text("锁定双神第二神位【${target.displayName}】？", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "确认将【${target.displayName}】锁定为本局唯一的双神考核目标吗？锁定后不可更改！\n\n" +
+                        "• 考核内容：击败【${godhood.primaryPosition.displayName} × ${target.displayName}】双神合体二阶段神王虚影。\n" +
+                        "• 通关奖赏：永久开启双神同堂、战斗2回合热切双神位、副神装【${targetArmor.displayName}】30%共鸣加成及第十神环双色辉光！",
+                    color = ParchmentSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDualGodCandidate = null
+                        onLockDualGodTarget(target)
+                    }
+                ) {
+                    Text("永久锁定此神位", color = DungeonGoldBright, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDualGodCandidate = null }) {
+                    Text("再斟酌一番", color = ParchmentSecondary, fontFamily = PixelMonoFont)
+                }
+            }
+        )
+    }
 
     if (showReincarnateConfirm) {
         AlertDialog(
@@ -217,90 +257,296 @@ fun DivineRealmScreen(
             }
         }
 
-        // 3. Dual God Position Loadout Selector (6 God Positions)
-        item(key = "god_position_selector") {
-            PixelPanel(borderColor = Color(godhood.primaryPosition.accentHex), backgroundColor = DungeonStoneMid) {
-                Text("神位战阵配置 · 主副双神位共鸣", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
-                Spacer(Modifier.height(4.dp))
+        // 3. Locked Primary God Position + Canon Pixel Divine Armor + Super Artifact Showcase
+        item(key = "primary_god_armor_showcase") {
+            val posColor = Color(godhood.primaryPosition.accentHex)
+            PixelPanel(borderColor = posColor, backgroundColor = DungeonStoneDark) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Shield, contentDescription = null, tint = posColor, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "本命主神位 · 【${godhood.primaryPosition.displayName}】",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = posColor
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF281D3A))
+                            .border(1.dp, DungeonGold.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (godhood.primaryLocked) "神位已铸定" else "已继承",
+                            color = DungeonGoldBright,
+                            fontSize = 9.5.sp,
+                            fontFamily = PixelMonoFont,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                // Hero wearing Pixel Divine Armor + 10th God Ring live showcase
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(196.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, posColor.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                ) {
+                    SerratedGearShowcaseCanvas(
+                        rings = player.activeRings,
+                        modifier = Modifier.fillMaxSize(),
+                        highlightIndex = player.activeRings.indexOfFirst { it.isGodRing || it.tier == RingTier.GOD_RING },
+                        concentricMode = false,
+                        showFlankSatellites = false,
+                        heroElement = soul.element,
+                        heroSpriteKey = soul.spriteKey,
+                        isHeroEvolved = player.isEvolved,
+                        heroSoulId = soul.id,
+                        divineArmor = primaryArmor
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xCC0A1024))
+                            .border(1.dp, Color(primaryArmor.accentHex).copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "神装 · ${primaryArmor.displayName}",
+                            color = Color(primaryArmor.accentHex),
+                            fontSize = 10.sp,
+                            fontFamily = PixelMonoFont,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(7.dp))
+
+                // Divine Armor stats & passive
+                val armorStats = buildList {
+                    if (primaryArmor.hpPct > 0f) add("生命+${(primaryArmor.hpPct * 100).roundToInt()}%")
+                    if (primaryArmor.atkPct > 0f) add("攻击+${(primaryArmor.atkPct * 100).roundToInt()}%")
+                    if (primaryArmor.defPct > 0f) add("防御+${(primaryArmor.defPct * 100).roundToInt()}%")
+                    if (primaryArmor.mpPct > 0f) add("魂力+${(primaryArmor.mpPct * 100).roundToInt()}%")
+                    if (primaryArmor.spdFlat > 0) add("速度+${primaryArmor.spdFlat}")
+                    if (primaryArmor.critBonus > 0f) add("暴击+${(primaryArmor.critBonus * 100).roundToInt()}%")
+                    if (primaryArmor.critDmgBonus > 0f) add("暴伤+${(primaryArmor.critDmgBonus * 100).roundToInt()}%")
+                    if (primaryArmor.armorPenBonus > 0f) add("穿甲+${(primaryArmor.armorPenBonus * 100).roundToInt()}%")
+                    if (primaryArmor.dmgReductionPct > 0f) add("减伤+${(primaryArmor.dmgReductionPct * 100).roundToInt()}%")
+                    if (primaryArmor.shieldBoostPct > 0f) add("护盾+${(primaryArmor.shieldBoostPct * 100).roundToInt()}%")
+                    if (primaryArmor.dotDmgBonus > 0f) add("毒灼+${(primaryArmor.dotDmgBonus * 100).roundToInt()}%")
+                    if (primaryArmor.skillDmgBonus > 0f) add("技伤+${(primaryArmor.skillDmgBonus * 100).roundToInt()}%")
+                    if (primaryArmor.vampPct > 0f) add("吸血+${(primaryArmor.vampPct * 100).roundToInt()}%")
+                    if (primaryArmor.turnHpRegenPct > 0f) add("回血+${(primaryArmor.turnHpRegenPct * 100).roundToInt()}%/T")
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    armorStats.forEach { statText ->
+                        NonBreakingStatPill(statText, Color(primaryArmor.accentHex))
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
                 Text(
-                    text = "主神位【${godhood.primaryPosition.displayName}】 · 副神位【${godhood.secondaryPosition?.displayName ?: "未配置"}】" +
-                        (godhood.superArtifact?.let { " · 超神器【${it.displayName}】" } ?: ""),
+                    text = "神装被动【${primaryArmor.passiveName}】：${primaryArmor.passiveDesc}",
                     color = ParchmentWhite,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontFamily = PixelMonoFont
                 )
-                Spacer(Modifier.height(7.dp))
-                Text("选择主神位：", color = ParchmentSecondary, fontSize = 10.sp, fontFamily = PixelMonoFont)
-                Spacer(Modifier.height(4.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    GodPosition.entries.forEach { pos ->
-                        val unlocked = pos in godhood.unlockedPositions
-                        val selected = pos == pendingPrimary
-                        val posCol = Color(pos.accentHex)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (selected) lerp(DungeonAbyss, posCol, 0.30f) else DungeonAbyss)
-                                .border(1.2.dp, if (selected) posCol else if (unlocked) posCol.copy(alpha = 0.45f) else DungeonBorderDim.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                                .clickable(enabled = unlocked) {
-                                    pendingPrimary = pos
-                                    if (pendingSecondary == pos) {
-                                        pendingSecondary = godhood.unlockedPositions.firstOrNull { it != pos }
-                                    }
-                                    onSelectGodPositions(pendingPrimary, pendingSecondary)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 5.dp)
-                        ) {
+                godhood.superArtifact?.let { art ->
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF171E3B))
+                            .border(1.dp, art.element.glowColor.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = if (unlocked) pos.displayName else "${pos.displayName}(未解锁)",
-                                color = if (selected) ParchmentWhite else if (unlocked) posCol else ParchmentMuted,
-                                fontSize = 10.sp,
+                                text = "超神器【${art.displayName}】 · 主动技【${art.activeSkillName}】(${art.activeDivineCost}神力 / CD${art.activeCooldown}T)",
+                                color = art.element.glowColor,
+                                fontSize = 10.5.sp,
                                 fontFamily = PixelMonoFont,
                                 fontWeight = FontWeight.Bold
                             )
-                        }
-                    }
-                }
-                if (godhood.unlockedPositions.size > 1) {
-                    Spacer(Modifier.height(6.dp))
-                    Text("选择副神位（战斗中可随时切换）：", color = ParchmentSecondary, fontSize = 10.sp, fontFamily = PixelMonoFont)
-                    Spacer(Modifier.height(4.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        GodPosition.entries.filter { it in godhood.unlockedPositions && it != pendingPrimary }.forEach { pos ->
-                            val selected = pos == pendingSecondary
-                            val posCol = Color(pos.accentHex)
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) lerp(DungeonAbyss, posCol, 0.24f) else DungeonAbyss)
-                                    .border(1.dp, if (selected) posCol else DungeonBorderDim.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        pendingSecondary = pos
-                                        onSelectGodPositions(pendingPrimary, pendingSecondary)
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "副·${pos.displayName}",
-                                    color = if (selected) posCol else ParchmentSecondary,
-                                    fontSize = 10.sp,
-                                    fontFamily = PixelMonoFont,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Text(
+                                text = art.activeSkillDesc,
+                                color = ParchmentSecondary,
+                                fontSize = 10.sp,
+                                fontFamily = PixelMonoFont
+                            )
                         }
                     }
                 }
             }
         }
 
-        // 4. Eight Divine Realm Bosses
+        // 4. Dual-God Trial Section ("双神同堂 · 终极对战考核")
+        item(key = "dual_god_trial_panel") {
+            val sec = godhood.secondaryPosition
+            val lockedTarget = godhood.pendingDualGodTarget
+            val panelBorder = when {
+                godhood.secondaryLocked && sec != null -> RingDivineGold
+                godhood.canChallengeDualGodTrial -> Color(0xFFFF6B9E)
+                else -> DungeonBorderDim
+            }
+            PixelPanel(borderColor = panelBorder, backgroundColor = DungeonStoneMid) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(
+                            imageVector = if (godhood.secondaryLocked) Icons.Default.AutoAwesome else Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = panelBorder,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "双神同堂 · 终极对战考核",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = DungeonGoldBright
+                        )
+                    }
+                    Text(
+                        text = when {
+                            godhood.secondaryLocked && sec != null -> "双神已成 ✦"
+                            godhood.canChallengeDualGodTrial && lockedTarget != null -> "待战融合Boss"
+                            godhood.canChallengeDualGodTrial -> "择定第二神位"
+                            else -> "一级主神解锁"
+                        },
+                        color = if (godhood.secondaryLocked) HpGreen else DungeonGoldBright,
+                        fontSize = 10.sp,
+                        fontFamily = PixelMonoFont,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                when {
+                    godhood.secondaryLocked && sec != null -> {
+                        val secArmor = godhood.secondaryDivineArmor ?: DivineArmor.forPosition(sec)
+                        Text(
+                            text = "双神共鸣已成：【${godhood.primaryPosition.displayName}】 × 【${sec.displayName}】",
+                            color = RingDivineGold,
+                            fontSize = 12.sp,
+                            fontFamily = PixelMonoFont,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "• 战斗中每2回合可无缝热切主副神位与超神器，第十神环绽放双神异色辉光！\n" +
+                                "• 副神装【${secArmor.displayName}】常驻提供 30% 属性共鸣加成。",
+                            color = ParchmentSecondary,
+                            fontSize = 10.5.sp,
+                            fontFamily = PixelMonoFont
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        PixelButton(
+                            text = "立即互换主副神位（主：${sec.displayName} / 副：${godhood.primaryPosition.displayName}）",
+                            leadingIcon = Icons.Default.SwapHoriz,
+                            onClick = onSwapGodPosition,
+                            containerColor = Color(0xFF1F3854),
+                            borderColor = MpAzure,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "divine_swap_positions_btn"
+                        )
+                    }
+
+                    godhood.canChallengeDualGodTrial && lockedTarget != null -> {
+                        val targetCol = Color(lockedTarget.accentHex)
+                        val targetArmor = DivineArmor.forPosition(lockedTarget)
+                        Text(
+                            text = "已永久锁定第二神位目标：【${lockedTarget.displayName}】 · 副神装【${targetArmor.displayName}】",
+                            color = targetCol,
+                            fontSize = 11.5.sp,
+                            fontFamily = PixelMonoFont,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "考核强敌：【${godhood.primaryPosition.displayName} × ${lockedTarget.displayName} · 双神融合虚影】（二阶段狂暴Boss，50%血量切换神位并展开双神领域）。战败无惩罚可随时重战！",
+                            color = ParchmentSecondary,
+                            fontSize = 10.5.sp,
+                            fontFamily = PixelMonoFont
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        PixelButton(
+                            text = "开启双神同堂 · 终极对战考核",
+                            leadingIcon = Icons.Default.Whatshot,
+                            onClick = onStartDualGodTrial,
+                            containerColor = Color(0xFF611632),
+                            borderColor = RingCrimsonGlow,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "start_dual_god_trial_btn"
+                        )
+                    }
+
+                    godhood.canChallengeDualGodTrial -> {
+                        Text(
+                            text = "已达【一级主神】！从其余五大神位中择定唯一第二神位（永久锁定，不可更换），击败双神融合考核Boss后即可成就双神同堂：",
+                            color = ParchmentSecondary,
+                            fontSize = 10.5.sp,
+                            fontFamily = PixelMonoFont
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            GodPosition.entries.filter { it != godhood.primaryPosition }.forEach { candidate ->
+                                val col = Color(candidate.accentHex)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(lerp(DungeonAbyss, col, 0.22f))
+                                        .border(1.2.dp, col.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                                        .testTag("dual_god_candidate_${candidate.name}")
+                                        .clickable { confirmDualGodCandidate = candidate }
+                                        .padding(horizontal = 9.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "择定 · ${candidate.displayName}",
+                                        color = col,
+                                        fontSize = 10.5.sp,
+                                        fontFamily = PixelMonoFont,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        Text(
+                            text = "神位铁律：单周目初始仅承单一本命主神位【${godhood.primaryPosition.displayName}】。讨伐下方神界强敌晋升至【一级主神】后，即可开启「双神同堂 · 终极对战考核」赢取第二神位！",
+                            color = ParchmentMuted,
+                            fontSize = 10.5.sp,
+                            fontFamily = PixelMonoFont
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. Eight Divine Realm Bosses
         item(key = "divine_bosses_header") {
             Text(
                 text = "神界八大强敌镇守关（每阶双Boss齐破自动晋升神阶）",
@@ -391,14 +637,16 @@ fun DivineRealmScreen(
             }
         }
 
-        // 5. Million-Year Ring Sublimation Shortcut
-        val eligibleRings = player.activeRings.withIndex().filter { it.value.years in 100_000 until 1_000_000 }
+        // 6. Million-Year Ring Sublimation Shortcut
+        val eligibleRings = player.activeRings.withIndex().filter {
+            !it.value.isGodRing && it.value.years in 100_000 until 1_000_000
+        }
         if (eligibleRings.isNotEmpty()) {
             val subCost = if (godhood.divineRank.sublimationHalfCost) 2_500 else 5_000
             item(key = "divine_sublimate") {
                 PixelPanel(borderColor = RingDivineGold, backgroundColor = DungeonStoneMid) {
                     Text(
-                        text = "神赐百万年神环升华（消耗 ${formatCombatNumber(subCost)} 年底蕴）",
+                        text = "神赐百万年魂环升华（消耗 ${formatCombatNumber(subCost)} 年底蕴）",
                         color = RingDivineGold,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
@@ -427,7 +675,7 @@ fun DivineRealmScreen(
                                 )
                             }
                             PixelButton(
-                                text = "升华神环",
+                                text = "升华百万年",
                                 onClick = { onSublimateRing(idx) },
                                 enabled = player.heritageYears >= subCost,
                                 containerColor = Color(0xFF5D4211),
@@ -440,7 +688,7 @@ fun DivineRealmScreen(
             }
         }
 
-        // 6. Voluntary God King Reincarnation
+        // 7. Voluntary God King Reincarnation
         item(key = "divine_reincarnation") {
             PixelPanel(borderColor = DungeonGold, backgroundColor = DungeonStoneDark) {
                 Text("神王转世归宗 · 自由结算", style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)

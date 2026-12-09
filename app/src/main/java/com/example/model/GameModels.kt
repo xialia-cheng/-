@@ -110,7 +110,6 @@ enum class RingTier(
     val isDoubleGear: Boolean = false,
     val skillCooldown: Int = 0,
     val baseMpCost: Int = 26,
-    val mpCostPct: Float = 0.15f,
     val visualScale: Float = 1.0f,
     val bandWidthMult: Float = 1.0f
 ) {
@@ -119,32 +118,32 @@ enum class RingTier(
         statBonusPct = 0.05f, skillPowerMult = 1.00f, effectScale = 1.00f,
         extraArmorPen = 0.00f, extraStatusChance = 0.00f, trueDmgPct = 0.00f,
         primaryColor = RingWhite, edgeColor = Color(0xFFA0AEC0), glowColor = RingWhiteGlow,
-        toothCount = 12, baseSpinSpeed = 24f, isDoubleGear = false,
-        skillCooldown = 0, baseMpCost = 26, mpCostPct = 0.15f, visualScale = 0.80f, bandWidthMult = 0.72f
+        toothCount = 0, baseSpinSpeed = 24f, isDoubleGear = false,
+        skillCooldown = 0, baseMpCost = 26, visualScale = 0.62f, bandWidthMult = 0.66f
     ),
     HUNDRED_YEAR(
         displayName = "百年魂环", shortName = "黄", minYears = 100, maxYears = 999,
         statBonusPct = 0.12f, skillPowerMult = 1.25f, effectScale = 1.10f,
         extraArmorPen = 0.03f, extraStatusChance = 0.03f, trueDmgPct = 0.00f,
         primaryColor = RingYellow, edgeColor = Color(0xFFD6B400), glowColor = RingYellowGlow,
-        toothCount = 16, baseSpinSpeed = 34f, isDoubleGear = false,
-        skillCooldown = 1, baseMpCost = 42, mpCostPct = 0.21f, visualScale = 0.90f, bandWidthMult = 0.88f
+        toothCount = 14, baseSpinSpeed = 34f, isDoubleGear = false,
+        skillCooldown = 1, baseMpCost = 42, visualScale = 0.74f, bandWidthMult = 0.82f
     ),
     THOUSAND_YEAR(
         displayName = "千年魂环", shortName = "紫", minYears = 1000, maxYears = 9999,
         statBonusPct = 0.24f, skillPowerMult = 1.58f, effectScale = 1.22f,
         extraArmorPen = 0.06f, extraStatusChance = 0.06f, trueDmgPct = 0.00f,
         primaryColor = RingPurple, edgeColor = Color(0xFF6B1DB8), glowColor = RingPurpleGlow,
-        toothCount = 20, baseSpinSpeed = 44f, isDoubleGear = false,
-        skillCooldown = 2, baseMpCost = 78, mpCostPct = 0.28f, visualScale = 1.00f, bandWidthMult = 1.04f
+        toothCount = 18, baseSpinSpeed = 44f, isDoubleGear = false,
+        skillCooldown = 2, baseMpCost = 78, visualScale = 0.88f, bandWidthMult = 1.00f
     ),
     TEN_THOUSAND_YEAR(
         displayName = "万年魂环", shortName = "黑", minYears = 10000, maxYears = 99999,
         statBonusPct = 0.45f, skillPowerMult = 2.05f, effectScale = 1.38f,
         extraArmorPen = 0.12f, extraStatusChance = 0.10f, trueDmgPct = 0.06f,
         primaryColor = RingBlack, edgeColor = RingBlackEdge, glowColor = RingBlackGlow,
-        toothCount = 24, baseSpinSpeed = 56f, isDoubleGear = false,
-        skillCooldown = 2, baseMpCost = 155, mpCostPct = 0.36f, visualScale = 1.11f, bandWidthMult = 1.24f
+        toothCount = 22, baseSpinSpeed = 56f, isDoubleGear = false,
+        skillCooldown = 2, baseMpCost = 155, visualScale = 1.03f, bandWidthMult = 1.22f
     ),
     HUNDRED_THOUSAND_YEAR(
         displayName = "十万年魂环", shortName = "红", minYears = 100000, maxYears = 999999,
@@ -152,19 +151,28 @@ enum class RingTier(
         extraArmorPen = 0.18f, extraStatusChance = 0.14f, trueDmgPct = 0.12f,
         primaryColor = RingCrimson, edgeColor = Color(0xFF9E001A), glowColor = RingCrimsonGlow,
         toothCount = 28, baseSpinSpeed = 70f, isDoubleGear = true,
-        skillCooldown = 3, baseMpCost = 310, mpCostPct = 0.46f, visualScale = 1.22f, bandWidthMult = 1.42f
+        skillCooldown = 3, baseMpCost = 310, visualScale = 1.20f, bandWidthMult = 1.44f
     ),
     MILLION_YEAR(
-        displayName = "百万年神环", shortName = "神", minYears = 1000000, maxYears = 1999999,
+        displayName = "百万年魂环", shortName = "金", minYears = 1000000, maxYears = 1999999,
         statBonusPct = 1.50f, skillPowerMult = 3.85f, effectScale = 1.80f,
         extraArmorPen = 0.25f, extraStatusChance = 0.18f, trueDmgPct = 0.18f,
         primaryColor = RingDivineGold, edgeColor = Color(0xFFB85A00), glowColor = RingDivineGlow,
-        toothCount = 36, baseSpinSpeed = 92f, isDoubleGear = true,
-        skillCooldown = 4, baseMpCost = 520, mpCostPct = 0.58f, visualScale = 1.34f, bandWidthMult = 1.62f
+        toothCount = 34, baseSpinSpeed = 88f, isDoubleGear = true,
+        skillCooldown = 4, baseMpCost = 520, visualScale = 1.38f, bandWidthMult = 1.66f
+    ),
+    GOD_RING(
+        displayName = "神环", shortName = "神", minYears = 10_000_000, maxYears = 99_999_999,
+        statBonusPct = 1.15f, skillPowerMult = 4.25f, effectScale = 1.92f,
+        extraArmorPen = 0.28f, extraStatusChance = 0.20f, trueDmgPct = 0.22f,
+        primaryColor = Color(0xFFFFE57F), edgeColor = Color(0xFFD97706), glowColor = Color(0xFFFFF7D6),
+        toothCount = 42, baseSpinSpeed = 104f, isDoubleGear = true,
+        skillCooldown = 3, baseMpCost = 380, visualScale = 1.54f, bandWidthMult = 1.88f
     );
 
     companion object {
         fun fromYears(years: Int): RingTier = when {
+            years >= 10_000_000 -> GOD_RING
             years >= 1_000_000 -> MILLION_YEAR
             years >= 100_000 -> HUNDRED_THOUSAND_YEAR
             years >= 10_000 -> TEN_THOUSAND_YEAR
@@ -235,15 +243,18 @@ data class SpiritSkill(
 
 data class SpiritRing(
     val id: String,
-    val slotIndex: Int, // 0..8 (1st to 9th ring)
+    val slotIndex: Int, // 0..8 (mortal rings 1..9) or 9 (10th Innate God Ring)
     val years: Int,
     val element: ElementType,
     val secondaryElement: ElementType? = null,
     val sourceBeast: String,
     val skill: SpiritSkill,
-    val bonusSkill: SpiritSkill? = null // 100k+ red/gold rings grant a dual-skill bonus
+    val bonusSkill: SpiritSkill? = null, // 100k+ red / 1M gold / God Ring grant a dual-skill bonus
+    val isGodRing: Boolean = false,
+    val godPosition: GodPosition? = null,
+    val secondaryGodPosition: GodPosition? = null
 ) {
-    val tier: RingTier get() = RingTier.fromYears(years)
+    val tier: RingTier get() = if (isGodRing) RingTier.GOD_RING else RingTier.fromYears(years)
     fun allElements(): List<ElementType> = listOfNotNull(element, secondaryElement)
 }
 
@@ -386,7 +397,18 @@ enum class GodTrialPath(val displayName: String, val godTitle: String, val eleme
     SEA_GOD("海神九考", "海神", ElementType.ICE),
     ASURA_GOD("修罗九考", "修罗神", ElementType.METAL),
     ANGEL_GOD("天使九考", "天使之神", ElementType.LIGHT),
-    RAKSHASA_GOD("罗刹九考", "罗刹神", ElementType.DARK)
+    RAKSHASA_GOD("罗刹九考", "罗刹神", ElementType.DARK),
+    LIFE_GOD("生命九考", "生命女神", ElementType.GRASS),
+    DESTRUCTION_GOD("毁灭九考", "毁灭之神", ElementType.THUNDER);
+
+    fun toGodPosition(): GodPosition = when (this) {
+        SEA_GOD -> GodPosition.SEA_GOD
+        ASURA_GOD -> GodPosition.ASURA_GOD
+        ANGEL_GOD -> GodPosition.ANGEL_GOD
+        RAKSHASA_GOD -> GodPosition.RAKSHASA_GOD
+        LIFE_GOD -> GodPosition.LIFE_GOD
+        DESTRUCTION_GOD -> GodPosition.DESTRUCTION_GOD
+    }
 }
 
 data class EnemyTemplate(
@@ -411,7 +433,9 @@ data class EnemyTemplate(
     val storyRivalId: String? = null,
     val fixedLevel: Int? = null,
     val presetSkills: List<SpiritSkill> = emptyList(),
-    val divineBossMechanic: String? = null
+    val divineBossMechanic: String? = null,
+    val dualGodPrimary: GodPosition? = null,
+    val dualGodSecondary: GodPosition? = null
 )
 
 data class StatusState(
@@ -456,7 +480,10 @@ data class CombatEnemy(
     val endlessTimeLimitTurns: Int = 0,
     val enemyDivineSense: Int = 60,
     val avatarTurns: Int = 0,
-    val onVictoryTag: String? = null
+    val onVictoryTag: String? = null,
+    val vulnerableTurns: Int = 0,
+    val dualGodPhase2Triggered: Boolean = false,
+    val genesisPhase2Triggered: Boolean = false
 )
 
 data class PendingRingDrop(
@@ -499,7 +526,7 @@ data class MerchantItem(
     val name: String,
     val description: String,
     val cost: Int,
-    val type: String, // POTION, HERB_LIMIT, HERB_EVOLVE, BONE, RING_POLISH
+    val type: String, // POTION, HERB_LIMIT, BONE, RING_POLISH
     val purchased: Boolean = false
 )
 
@@ -576,7 +603,21 @@ data class PlayerState(
     val slaughterDomainUnlocked: Boolean = false
 ) {
     val activeRings: List<SpiritRing>
-        get() = if (usingTwinSoul && twinSoulId != null) twinRings else rings
+        get() = if (usingTwinSoul && twinSoulId != null) {
+            val innateGodRing = rings.firstOrNull { it.isGodRing }
+            if (innateGodRing != null && twinRings.none { it.isGodRing }) twinRings + innateGodRing else twinRings
+        } else {
+            rings
+        }
+
+    val mortalRingsCount: Int
+        get() = rings.count { !it.isGodRing }
+
+    val activeMortalRingsCount: Int
+        get() = activeRings.count { !it.isGodRing }
+
+    val godRing: SpiritRing?
+        get() = rings.firstOrNull { it.isGodRing } ?: twinRings.firstOrNull { it.isGodRing }
 
     val activeSoulId: String
         get() = if (usingTwinSoul && twinSoulId != null) twinSoulId else martialSoulId
@@ -591,24 +632,25 @@ data class PlayerState(
 
     /**
      * Strict Douluo Continent canon:
-     * 1-9 = 0 rings, 10-19 = max 1 ring, 20-29 = max 2 rings, ..., 90-100 = max 9 rings.
+     * 1-9 = 0 rings, 10-19 = max 1 ring, 20-29 = max 2 rings, ..., 90-100 = max 9 mortal rings.
+     * The 10th Innate God Ring (isGodRing = true) sits outside mortal slots 0..8.
      */
     val maxUnlockedRingSlots: Int
         get() = (level / 10).coerceAtMost(9)
 
-    /** True only when the currently active martial soul still has an unlocked empty ring slot. */
+    /** True only when the currently active martial soul still has an unlocked empty mortal ring slot. */
     val canUnlockNextRingSlot: Boolean
-        get() = activeRings.size < maxUnlockedRingSlots
+        get() = activeMortalRingsCount < maxUnlockedRingSlots
 
     val nextBreakthroughLevel: Int?
-        get() = if (rings.size >= 9) null else ((rings.size + 1) * 10).coerceAtMost(90)
+        get() = if (mortalRingsCount >= 9) null else ((mortalRingsCount + 1) * 10).coerceAtMost(90)
 
     /**
      * Every 10 levels (10, 20, ..., 90) experience locks until the primary martial soul
-     * fills that breakthrough ring slot. Switching to twin soul does not falsely lock level.
+     * fills that breakthrough mortal ring slot. Switching to twin soul does not falsely lock level.
      */
     val isLevelLocked: Boolean
-        get() = level in 10..90 && level % 10 == 0 && rings.size < (level / 10)
+        get() = level in 10..90 && level % 10 == 0 && mortalRingsCount < (level / 10)
 
     val requiredRingSlotForBreakthrough: Int
         get() = ((level / 10) - 1).coerceAtLeast(0)

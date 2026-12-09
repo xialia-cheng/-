@@ -234,11 +234,54 @@ class SaveStorageCompatTest {
         assertEquals(com.example.model.DivineRank.TIER_1_MAIN_GOD, loaded!!.godhood.divineRank)
         assertEquals(setOf("divine_thunder_enforcer", "divine_poseidon_echo"), loaded.godhood.clearedDivineBossIds)
         assertEquals(3, loaded.godhood.divineResonanceLv)
-        assertEquals(soul.element, loaded.rings.single().element)
-        assertEquals(com.example.model.SkillEffectType.MARTIAL_SOUL_AVATAR, loaded.rings.single().skill.effectType)
+        val ring7 = loaded.rings.first { it.slotIndex == 6 }
+        assertEquals(soul.element, ring7.element)
+        assertEquals(com.example.model.SkillEffectType.MARTIAL_SOUL_AVATAR, ring7.skill.effectType)
+        org.junit.Assert.assertTrue("Godhood player should auto-ensure 10th God Ring", loaded.rings.any { it.isGodRing })
 
         val loadedEndless = storage.loadEndlessRun()
         assertNotNull(loadedEndless)
         assertEquals(2, loadedEndless!!.second.purifiedAffixCount)
+    }
+
+    @Test
+    fun `v11 DLK2 HMAC save code rejects tampering and preserves DivineArmor, 10th God Ring, and endless bests`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val storage = SaveStorage(ctx)
+        val base = com.example.engine.EndlessAndGodhoodEngine.createRoguelikeStartPlayer("clear_sky_hammer")
+            .copy(level = 100, ascendedGodKing = true, endlessBestClimb = 28, endlessBestApex = 41)
+        val godPlayer = com.example.engine.EndlessAndGodhoodEngine.activateGodhoodForPlayer(
+            base,
+            forcedPrimary = com.example.model.GodPosition.ASURA_GOD
+        ).let { p ->
+            val withTarget = p.copy(
+                godhood = p.godhood.copy(
+                    divineRank = com.example.model.DivineRank.TIER_1_MAIN_GOD,
+                    pendingDualGodTarget = com.example.model.GodPosition.SEA_GOD
+                )
+            )
+            withTarget
+        }
+
+        val code = storage.exportSaveCode(godPlayer, ReincarnationTalents(divinityPoints = 18))
+        org.junit.Assert.assertTrue("Expected DLK2 signed prefix", code.startsWith("DLK2:"))
+
+        // Tampered signature must be rejected
+        val tampered = code.dropLast(4) + if (code.endsWith("AAAA")) "BBBB" else "AAAA"
+        org.junit.Assert.assertNull("Tampered DLK2 save must be rejected", storage.importSaveCode(tampered))
+
+        val restored = storage.importSaveCode(code)
+        assertNotNull(restored)
+        val rp = restored!!.first!!
+        assertEquals(com.example.model.GodPosition.ASURA_GOD, rp.godhood.primaryPosition)
+        assertEquals(true, rp.godhood.primaryLocked)
+        assertEquals(com.example.model.DivineArmor.ASURA_ARMOR, rp.godhood.divineArmor)
+        assertEquals(com.example.model.GodPosition.SEA_GOD, rp.godhood.pendingDualGodTarget)
+        assertEquals(28, rp.endlessBestClimb)
+        assertEquals(41, rp.endlessBestApex)
+        val godRing = rp.activeRings.firstOrNull { it.isGodRing }
+        assertNotNull(godRing)
+        assertEquals(9, godRing!!.slotIndex)
+        assertEquals(com.example.model.RingTier.GOD_RING, godRing.tier)
     }
 }

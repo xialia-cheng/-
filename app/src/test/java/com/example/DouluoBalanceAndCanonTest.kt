@@ -89,9 +89,14 @@ class DouluoBalanceAndCanonTest {
         for (i in 0 until tiers.lastIndex) {
             assertTrue("Expected strictly increasing visualScale", tiers[i + 1].visualScale > tiers[i].visualScale)
             assertTrue("Expected strictly increasing bandWidthMult", tiers[i + 1].bandWidthMult > tiers[i].bandWidthMult)
-            assertTrue("Expected non-decreasing skillCooldown", tiers[i + 1].skillCooldown >= tiers[i].skillCooldown)
+            if (tiers[i + 1] != RingTier.GOD_RING) {
+                assertTrue("Expected non-decreasing skillCooldown", tiers[i + 1].skillCooldown >= tiers[i].skillCooldown)
+            }
         }
-        assertEquals(listOf(0, 1, 2, 2, 3, 4), tiers.map { it.skillCooldown })
+        assertEquals(listOf(0, 1, 2, 2, 3, 4, 3), tiers.map { it.skillCooldown })
+        assertEquals("百万年魂环", RingTier.MILLION_YEAR.displayName)
+        assertEquals("神环", RingTier.GOD_RING.displayName)
+        assertEquals(42, RingTier.GOD_RING.toothCount)
         assertEquals(3, CombatEngine.ringSkillCooldown(RingTier.MILLION_YEAR, isBonusSkill = true))
 
         val sk10 = GameEventsAndSkills.generateUniqueSkillForElement(ElementType.FIRE, 50, 0)
@@ -215,8 +220,8 @@ class DouluoBalanceAndCanonTest {
             critChance = 0f,
             critMult = 1.65f
         )
-        // Expected before variance ~927 (without 0.75 cap it would jump near 3850)
-        assertTrue("Expected damage under 75% pen cap + 18% true dmg in 800..1150, was $dmgCap", dmgCap in 800..1150)
+        // With dynamic playerArmorK = max(110, atk*0.42 + lv*6.5) = 426.5 and 75% pen cap, expected ~1496 (without cap ~3850)
+        assertTrue("Expected damage under 75% pen cap + 18% true dmg in 1300..1750, was $dmgCap", dmgCap in 1300..1750)
 
         val (dmg10y, _) = CombatEngine.calculateSkillHitDamage(
             atk = 1000,
@@ -271,7 +276,8 @@ class DouluoBalanceAndCanonTest {
         assertTrue(dMax.critMultiplier > d0.critMultiplier)
         assertTrue(dMax.dodgeChance > d0.dodgeChance)
         assertTrue(dMax.skillDmgBonus > d0.skillDmgBonus)
-        assertEquals(0.15f, dMax.extraArmorPen, 1e-4f)
+        assertEquals(0.06f, d0.extraArmorPen, 1e-4f)
+        assertEquals(0.15f, dMax.extraArmorPen - d0.extraArmorPen, 1e-4f)
         assertEquals(0.50f, dMax.shieldBreakBonus, 1e-4f)
         assertEquals(0.20f, dMax.elemAffinityBonus, 1e-4f)
         assertEquals(0.30f, dMax.dotDmgBonus, 1e-4f)

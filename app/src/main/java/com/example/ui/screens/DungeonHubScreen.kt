@@ -524,7 +524,7 @@ private fun DungeonMapTab(
                 text = if (player.godTrialPath != null) {
                     "继续【${player.godTrialPath.displayName}】(${player.godTrialStage}/9关)"
                 } else {
-                    "开启【四大神考九关试炼】 · 登顶神王"
+                    "开启【六大神考九关试炼】 · 登顶神王"
                 },
                 leadingIcon = Icons.Default.EmojiEvents,
                 onClick = onEnterGodTrials,
@@ -844,7 +844,10 @@ private fun RingHallTab(
                     heroElement = heroSoul.element,
                     heroSpriteKey = heroSoul.spriteKey,
                     isHeroEvolved = player.isEvolved,
-                    heroSoulId = heroSoul.id
+                    heroSoulId = heroSoul.id,
+                    divineArmor = if (player.godhood.unlocked) {
+                        player.godhood.divineArmor ?: DivineArmor.forPosition(player.godhood.primaryPosition)
+                    } else null
                 )
             }
 
@@ -855,8 +858,9 @@ private fun RingHallTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val capStr = if (player.godhood.unlocked || player.activeRings.size > 9) "10(含神环)" else "9"
                 Text(
-                    text = "魂环 ${player.activeRings.size}/${player.maxUnlockedRingSlots}(上限9) | 底蕴:${formatYears(player.heritageYears)}",
+                    text = "魂环 ${player.activeRings.size}/${player.maxUnlockedRingSlots}(上限$capStr) | 底蕴:${formatYears(player.heritageYears)}",
                     color = ParchmentSecondary,
                     fontSize = 10.sp,
                     fontFamily = PixelMonoFont,
@@ -902,8 +906,9 @@ private fun RingHallTab(
             items(player.activeRings.indices.toList(), key = { idx -> player.activeRings[idx].id }) { idx ->
                 val ring = player.activeRings[idx]
                 val isSelected = idx == selectedIdx
+                val isGodRing = ring.isGodRing || ring.tier == RingTier.GOD_RING
                 val nurtureCost = (ring.years * 0.25f).toInt().coerceIn(200, 15_000)
-                val canNurture = player.heritageYears >= nurtureCost && ring.years < 1_500_000
+                val canNurture = !isGodRing && player.heritageYears >= nurtureCost && ring.years < 1_500_000
                 val liveMp = CombatEngine.effectiveMpCost(
                     ring = ring,
                     skill = ring.skill,
@@ -941,7 +946,7 @@ private fun RingHallTab(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "第${idx + 1}环 · ${ring.skill.name}",
+                                text = if (isGodRing) "第十神环 · ${ring.skill.name}" else "第${idx + 1}环 · ${ring.skill.name}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = ring.tier.glowColor,
                                 maxLines = 1,
@@ -985,6 +990,11 @@ private fun RingHallTab(
                         }
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        val nurtureLabel = when {
+                            isGodRing -> "神环自升"
+                            ring.years >= 1_500_000 -> "已满阶"
+                            else -> "温养"
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(7.dp))
@@ -994,14 +1004,14 @@ private fun RingHallTab(
                                 .padding(horizontal = 7.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "温养",
+                                text = nurtureLabel,
                                 color = if (canNurture) HpGreen else ParchmentMuted,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = PixelMonoFont
                             )
                         }
-                        if (player.godhood.unlocked && ring.years in 100_000 until 1_000_000) {
+                        if (player.godhood.unlocked && !isGodRing && ring.years in 100_000 until 1_000_000) {
                             val subCost = if (player.godhood.divineRank.sublimationHalfCost) 2_500 else 5_000
                             PixelButton(
                                 text = "升华百万",

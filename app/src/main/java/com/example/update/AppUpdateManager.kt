@@ -74,6 +74,30 @@ object AppUpdateManager {
         "GitHub 直连" to ""
     )
 
+    private val allowedDownloadHosts = setOf(
+        "api.github.com",
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "gh-proxy.com",
+        "ghproxy.net",
+        "ghfast.top",
+        "github.akams.cn"
+    )
+
+    fun sanitizeTagName(raw: String): String {
+        return raw.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .trim('_')
+            .ifBlank { "latest" }
+    }
+
+    fun isAllowedDownloadUrl(rawUrl: String): Boolean {
+        val parsed = runCatching { URL(rawUrl.trim()) }.getOrNull() ?: return false
+        if (!parsed.protocol.equals("https", ignoreCase = true)) return false
+        val host = parsed.host?.lowercase() ?: return false
+        return host in allowedDownloadHosts
+    }
+
     fun getInstalledVersionName(context: Context): String {
         return runCatching {
             val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -91,7 +115,8 @@ object AppUpdateManager {
 
     /**
      * Semantic version comparator: returns true iff [remoteVersion] is strictly newer than [localVersion].
-     * Handles leading 'v'/'V', multi-segment numbers (e.g. "10.0" > "9.2" > "8.0"), and suffixes.
+     * Handles leading 'v'/'V', multi-segment numbers (e.g. "11.0" > "10.2"), and prerelease suffixes
+     * (e.g. "11.0" > "11.0-beta.1").
      */
     fun isNewerVersion(remoteVersion: String, localVersion: String): Boolean {
         val remoteParts = parseVersionParts(remoteVersion)
@@ -102,14 +127,25 @@ object AppUpdateManager {
             val l = localParts.getOrElse(i) { 0 }
             if (r != l) return r > l
         }
-        return false
+        val remotePre = parsePrereleaseTag(remoteVersion)
+        val localPre = parsePrereleaseTag(localVersion)
+        if (remotePre == localPre) return false
+        if (remotePre == null) return true // stable > prerelease
+        if (localPre == null) return false // prerelease < stable
+        return remotePre > localPre
     }
 
     internal fun parseVersionParts(raw: String): List<Int> {
-        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V").substringBefore("-")
         return cleaned.split(".")
             .map { seg -> seg.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
             .ifEmpty { listOf(0) }
+    }
+
+    private fun parsePrereleaseTag(raw: String): String? {
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
+        val idx = cleaned.indexOf('-')
+        return if (idx >= 0 && idx + 1 < cleaned.length) cleaned.substring(idx + 1).lowercase() else null
     }
 
     fun buildMirrorDownloadUrls(rawGithubUrl: String): List<Pair<String, String>> {
@@ -118,18 +154,49 @@ object AppUpdateManager {
         }
     }
 
+    private fun openValidatedConnection(
+        initialUrl: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        acceptHeader: String? = null
+    ): HttpURLConnection {
+        var currentUrl = initialUrl
+        var redirects = 0
+        while (redirects <= 5) {
+            require(isAllowedDownloadUrl(currentUrl)) { "不受信任的更新地址" }
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "DouluoGodKing-Android")
+                if (acceptHeader != null) setRequestProperty("Accept", acceptHeader)
+            }
+            val code = conn.responseCode
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrBlank()) throw IllegalStateException("重定向缺少目标地址")
+                currentUrl = URL(URL(currentUrl), location).toString()
+                redirects++
+                continue
+            }
+            return conn
+        }
+        throw IllegalStateException("重定向次数过多")
+    }
+
     suspend fun fetchLatestRelease(): Result<ReleaseUpdateInfo> = withContext(Dispatchers.IO) {
         var lastError: Throwable? = null
         for (endpoint in apiCandidates) {
             var conn: HttpURLConnection? = null
             try {
-                conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 6500
-                    readTimeout = 6500
-                    requestMethod = "GET"
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "DouluoGodKing-Android")
-                }
+                conn = openValidatedConnection(
+                    initialUrl = endpoint,
+                    connectTimeoutMs = 6500,
+                    readTimeoutMs = 6500,
+                    acceptHeader = "application/vnd.github+json"
+                )
                 val code = conn.responseCode
                 if (code in 200..299) {
                     val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -155,7 +222,8 @@ object AppUpdateManager {
         val versionName = tag.removePrefix("v").removePrefix("V")
         val title = root.optString("name", "逗罗大陆：神王之路 $tag").ifBlank { "逗罗大陆：神王之路 $tag" }
         val notes = root.optString("body", "").trim()
-        val htmlUrl = root.optString("html_url", "https://github.com/xialia-cheng/-/releases/tag/$tag")
+        val rawHtmlUrl = root.optString("html_url", "https://github.com/xialia-cheng/-/releases/tag/$tag")
+        val htmlUrl = if (isAllowedDownloadUrl(rawHtmlUrl)) rawHtmlUrl else DEFAULT_RELEASES_URL
 
         var apkUrl = ""
         var apkSize = 0L
@@ -171,7 +239,7 @@ object AppUpdateManager {
                 }
             }
         }
-        if (apkUrl.isBlank()) return null
+        if (apkUrl.isBlank() || !isAllowedDownloadUrl(apkUrl)) return null
 
         return ReleaseUpdateInfo(
             versionName = versionName,
@@ -202,8 +270,22 @@ object AppUpdateManager {
         onProgress: (mirrorLabel: String, progress: Float, downloadedBytes: Long, totalBytes: Long) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val targetFile = File(dir, "douluo-${release.tagName}.apk")
-        val tempFile = File(dir, "douluo-${release.tagName}.apk.part")
+        val safeTag = sanitizeTagName(release.tagName)
+        val targetFile = File(dir, "douluo-$safeTag.apk")
+        val tempFile = File(dir, "douluo-$safeTag.apk.part")
+        val canonicalDir = dir.canonicalPath + File.separator
+        if (!targetFile.canonicalPath.startsWith(canonicalDir) || !tempFile.canonicalPath.startsWith(canonicalDir)) {
+            return@withContext Result.failure(IllegalArgumentException("非法更新文件路径"))
+        }
+
+        // Clean stale cached APKs from older releases
+        dir.listFiles()?.forEach { f ->
+            if (f.name != targetFile.name && f.name != tempFile.name &&
+                (f.name.endsWith(".apk") || f.name.endsWith(".part"))
+            ) {
+                runCatching { f.delete() }
+            }
+        }
 
         // Reuse valid already-downloaded APK if size and ZIP/APK magic header match
         if (targetFile.exists() && targetFile.length() > 1_000_000L &&
@@ -223,12 +305,11 @@ object AppUpdateManager {
             var conn: HttpURLConnection? = null
             try {
                 onProgress(label, 0f, 0L, release.apkSizeBytes)
-                conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 9000
-                    readTimeout = 15000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "DouluoGodKing-Android")
-                }
+                conn = openValidatedConnection(
+                    initialUrl = url,
+                    connectTimeoutMs = 9000,
+                    readTimeoutMs = 15000
+                )
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     lastError = IllegalStateException("$label 返回 HTTP $code")
@@ -284,11 +365,25 @@ object AppUpdateManager {
     }
 
     /**
-     * Launches Android's package installer for [apkFile], or opens the "Install unknown apps"
-     * settings page on Android 8.0+ if permission hasn't been granted yet.
-     * Returns true if installer launched, false if user was directed to grant install permission first.
+     * Launches Android's package installer for [apkFile] after verifying packageName matches this app,
+     * or opens the "Install unknown apps" settings page on Android 8.0+ if permission hasn't been granted yet.
      */
     fun installDownloadedApk(context: Context, apkFile: File): Boolean {
+        if (!apkFile.exists() || !isValidApkZipHeader(apkFile)) return false
+        val archiveInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    android.content.pm.PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            }
+        }.getOrNull()
+        if (archiveInfo != null && archiveInfo.packageName != context.packageName) {
+            return false
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -312,7 +407,8 @@ object AppUpdateManager {
     }
 
     fun openReleaseInBrowser(context: Context, release: ReleaseUpdateInfo) {
-        val targetUrl = release.htmlUrl.ifBlank { DEFAULT_RELEASES_URL }
+        val candidate = release.htmlUrl.ifBlank { DEFAULT_RELEASES_URL }
+        val targetUrl = if (isAllowedDownloadUrl(candidate)) candidate else DEFAULT_RELEASES_URL
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }

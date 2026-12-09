@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.Build
 import android.util.Log
@@ -13,8 +14,9 @@ import com.example.model.ElementType
 import com.example.model.GameDifficulty
 import com.example.model.RingTier
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,9 +29,8 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.floor
+import kotlin.math.round
 import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlin.math.tanh
 import kotlin.random.Random
 
@@ -41,21 +42,14 @@ enum class BgmMood {
 }
 
 enum class AudioStyle(val displayName: String) {
+    SYMPHONIC_CINEMATIC("交响史诗 · 混合引擎"),
     XIANXIA_HYBRID("仙侠融合"),
     RETRO_8BIT("复古8-bit")
 }
 
 /**
- * 44.1kHz Persistent Stereo Software Mixer + Hybrid (jsfxr 8-Bit × Douluo Xianxia FM) Audio Engine.
- *
- * Key architectural upgrades over legacy per-SFX MODE_STATIC tracks:
- * - Single persistent 44.1kHz Stereo MODE_STREAM AudioTrack: zero track creation overhead,
- *   zero short-SFX truncation on speakers/Bluetooth A2DP, automatic recovery on audio route switch.
- * - Up to 16 concurrent stereo SFX voices mixed in real-time with Auto-Ducking & tanh soft limiter.
- * - Native Kotlin jsfxr 8-bit synthesis (duty sweep, pitch slide, arpeggio, bitcrushed explosions)
- *   blended with Xianxia FM-Bell / Guzheng stereo synthesis + optional res/raw SoundPool override.
- * - Anti-fatigue system: 3-variant pools + 0.94..1.06 random pitch jitter + stereo pan jitter.
- * - 4 dynamic scene-aware stereo BGM moods with smooth crossfading.
+ * 44.1kHz Persistent Stereo Software Mixer + Hybrid Symphonic (External OGG MediaPlayer/SoundPool
+ * with automatic Xianxia FM / jsfxr 8-Bit fallback) Audio Engine.
  */
 class ChiptuneAudioEngine(private val context: Context? = null) {
 
@@ -65,10 +59,23 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         private const val MIX_BLOCK_FRAMES = 1024
         private const val MAX_CONCURRENT_SFX = 16
         private const val TWO_PI = 2.0 * PI
+        private const val EXTERNAL_BGM_BUS_TRIM = 0.32f
+        private const val EXTERNAL_SFX_BUS_TRIM = 0.78f
+        private const val EXTERNAL_CROSSFADE_MS = 1200L
+        private const val IDLE_SLEEP_BLOCKS = 65 // ~1.5s of silence -> sleep AudioTrack
+
+        const val AUDIO_CREDITS_TEXT =
+            "交响史诗混合引擎支持 CC0 / CC-BY 开源音色包（assets/audio/bgm 与 assets/audio/sfx），" +
+                "缺失外置音色时自动无缝回退至 44.1kHz 仙侠融合实时合成引擎。"
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, t ->
+        runCatching { Log.w(TAG, "Audio coroutine exception: ${t.message}") }
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
     private val mixerLock = Any()
+    private val voicesLock = Any()
+    private val extBgmLock = Any()
 
     @Volatile
     private var isBackgrounded: Boolean = false
@@ -80,13 +87,22 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     private var focusPaused: Boolean = false
 
     @Volatile
+    private var currentAudioTrack: AudioTrack? = null
+
+    @Volatile
     var isMuted: Boolean = false
         set(value) {
             field = value
             if (value) {
-                activeVoices.clear()
+                synchronized(voicesLock) { activeVoices.clear() }
                 stopMixer()
+                stopExternalBgm()
+                abandonAudioFocus()
             } else if (!isBackgrounded) {
+                focusPaused = false
+                if (audioStyle == AudioStyle.SYMPHONIC_CINEMATIC && isBgmEnabled) {
+                    syncExternalBgmForMood(targetMood)
+                }
                 ensureMixerRunning()
             }
         }
@@ -95,13 +111,21 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     var isBgmEnabled: Boolean = true
         set(value) {
             field = value
-            if (!isMuted && !isBackgrounded) ensureMixerRunning()
+            if (!value) {
+                stopExternalBgm()
+            } else if (!isMuted && !isBackgrounded) {
+                if (audioStyle == AudioStyle.SYMPHONIC_CINEMATIC) {
+                    syncExternalBgmForMood(targetMood)
+                }
+                ensureMixerRunning()
+            }
         }
 
     @Volatile
     var bgmVolume: Float = 0.75f
         set(value) {
             field = value.coerceIn(0f, 1f)
+            updateExternalBgmVolume()
         }
 
     @Volatile
@@ -111,7 +135,16 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         }
 
     @Volatile
-    var audioStyle: AudioStyle = AudioStyle.XIANXIA_HYBRID
+    var audioStyle: AudioStyle = AudioStyle.SYMPHONIC_CINEMATIC
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value == AudioStyle.SYMPHONIC_CINEMATIC && isBgmEnabled && !isMuted && !isBackgrounded) {
+                syncExternalBgmForMood(targetMood)
+            } else {
+                stopExternalBgm()
+            }
+        }
 
     @Volatile
     private var currentMood: BgmMood = BgmMood.TITLE_PEACE
@@ -119,8 +152,7 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     @Volatile
     private var targetMood: BgmMood = BgmMood.TITLE_PEACE
 
-    @Volatile
-    private var pendingMoodRequest: BgmMood? = null
+    private val pendingMoodRequest = AtomicReference<BgmMood?>(null)
 
     @Volatile
     private var moodCrossfade: Float = 1f // 1f = fully on targetMood
@@ -132,7 +164,10 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     var combatTensionLowHp: Boolean = false
 
     @Volatile
-    private var duckLevel: Float = 1f // smoothly ducks BGM when high-impact SFX plays
+    private var duckLevel: Float = 1f
+
+    @Volatile
+    private var pendingDuckTarget: Float = 1f
 
     @Volatile
     private var mixerJob: Job? = null
@@ -147,14 +182,38 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         val totalFrames: Int get() = stereoPcm.size / 2
     }
 
-    private val activeVoices = CopyOnWriteArrayList<PlayingSfx>()
+    private val activeVoices = ArrayList<PlayingSfx>(MAX_CONCURRENT_SFX + 2)
 
-    // Optional res/raw CC0 WAV/OGG override layer (zero overhead if no raw files exist)
+    // Optional res/raw & assets/audio/sfx OGG SoundPool override layer (active in SYMPHONIC_CINEMATIC)
     private val rawResCache = ConcurrentHashMap<String, Int>()
+    private val assetSfxCache = ConcurrentHashMap<String, List<String>>()
     private val soundPoolIds = ConcurrentHashMap<String, Int>()
     private val loadedSoundIds = ConcurrentHashMap.newKeySet<Int>()
     @Volatile
     private var soundPool: SoundPool? = null
+
+    // Dual MediaPlayer A/B crossfade decks for assets/audio/bgm/*.ogg
+    private var extDeckA: MediaPlayer? = null
+    private var extDeckB: MediaPlayer? = null
+    private var extUsingA: Boolean = true
+    private var extFadeJob: Job? = null
+    private var extDuckJob: Job? = null
+    @Volatile
+    private var extDuckGain: Float = 1f
+    @Volatile
+    private var isExternalBgmActive: Boolean = false
+    @Volatile
+    private var currentExternalMood: BgmMood? = null
+
+    val hasExternalSymphonicAssets: Boolean by lazy {
+        val ctx = context ?: return@lazy false
+        runCatching {
+            val bgmList = ctx.assets.list("audio/bgm").orEmpty()
+            val sfxList = ctx.assets.list("audio/sfx").orEmpty()
+            bgmList.any { it.endsWith(".ogg", ignoreCase = true) } ||
+                sfxList.any { it.endsWith(".ogg", ignoreCase = true) }
+        }.getOrDefault(false)
+    }
 
     // Android AudioFocus state
     private var audioManager: AudioManager? = null
@@ -165,14 +224,22 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 focusPaused = true
                 stopMixer()
+                pauseExternalBgm()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 focusDucked = true
+                updateExternalBgmVolume()
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 focusPaused = false
                 focusDucked = false
-                if (!isMuted && !isBackgrounded) ensureMixerRunning()
+                updateExternalBgmVolume()
+                if (!isMuted && !isBackgrounded) {
+                    if (audioStyle == AudioStyle.SYMPHONIC_CINEMATIC && isBgmEnabled) {
+                        resumeExternalBgmOrSync()
+                    }
+                    ensureMixerRunning()
+                }
             }
         }
     }
@@ -190,8 +257,11 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     // =========================================================================
 
     fun setBgmMood(mood: BgmMood) {
-        if (mood != targetMood && mood != pendingMoodRequest) {
-            pendingMoodRequest = mood
+        if (mood != targetMood && mood != pendingMoodRequest.get()) {
+            pendingMoodRequest.set(mood)
+        }
+        if (audioStyle == AudioStyle.SYMPHONIC_CINEMATIC && isBgmEnabled && !isMuted && !isBackgrounded) {
+            syncExternalBgmForMood(mood)
         }
     }
 
@@ -200,10 +270,18 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         combatTensionLowHp = lowHp
     }
 
+    fun onBecomingNoisy() {
+        focusPaused = true
+        synchronized(voicesLock) { activeVoices.clear() }
+        stopMixer()
+        pauseExternalBgm()
+    }
+
     fun onAppBackground() {
         isBackgrounded = true
-        activeVoices.clear()
+        synchronized(voicesLock) { activeVoices.clear() }
         stopMixer()
+        pauseExternalBgm()
         abandonAudioFocus()
     }
 
@@ -211,37 +289,216 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         isBackgrounded = false
         focusPaused = false
         if (!isMuted) {
+            if (audioStyle == AudioStyle.SYMPHONIC_CINEMATIC && isBgmEnabled) {
+                resumeExternalBgmOrSync()
+            }
             ensureMixerRunning()
         }
     }
 
     fun startBgm() {
         if (!isMuted && !isBackgrounded) {
+            if (audioStyle == AudioStyle.SYMPHONIC_CINEMATIC && isBgmEnabled) {
+                syncExternalBgmForMood(targetMood)
+            }
             ensureMixerRunning()
         }
     }
 
     fun stopBgm() {
-        // BGM silence is handled live inside the persistent mixer via isBgmEnabled;
-        // if fully muted or backgrounded, stop the mixer track completely.
         if (isMuted || isBackgrounded) {
             stopMixer()
+            stopExternalBgm()
         }
     }
 
     fun release() {
-        activeVoices.clear()
+        synchronized(voicesLock) { activeVoices.clear() }
         stopMixer()
+        stopExternalBgm()
         abandonAudioFocus()
         runCatching { soundPool?.release() }
         soundPool = null
         scope.cancel()
     }
 
-    private fun requestAudioFocus() {
-        val am = audioManager ?: return
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    private fun moodToAssetPath(mood: BgmMood): String = when (mood) {
+        BgmMood.TITLE_PEACE -> "audio/bgm/bgm_title.ogg"
+        BgmMood.EXPLORE -> "audio/bgm/bgm_explore.ogg"
+        BgmMood.COMBAT -> "audio/bgm/bgm_combat.ogg"
+        BgmMood.BOSS_EPIC -> "audio/bgm/bgm_boss.ogg"
+    }
+
+    private fun effectiveExternalBgmVol(): Float {
+        if (isMuted || !isBgmEnabled || isBackgrounded || focusPaused) return 0f
+        return (bgmVolume * EXTERNAL_BGM_BUS_TRIM * extDuckGain * (if (focusDucked) 0.25f else 1f))
+            .coerceIn(0f, 1f)
+    }
+
+    private fun updateExternalBgmVolume() {
+        synchronized(extBgmLock) {
+            if (!isExternalBgmActive) return
+            val vol = effectiveExternalBgmVol()
+            val activePlayer = if (extUsingA) extDeckA else extDeckB
+            runCatching { activePlayer?.setVolume(vol, vol) }
+        }
+    }
+
+    private fun triggerExternalDuck() {
+        if (!isExternalBgmActive) return
+        extDuckGain = 0.55f
+        updateExternalBgmVolume()
+        extDuckJob?.cancel()
+        extDuckJob = scope.launch {
+            val steps = 10
+            for (i in 1..steps) {
+                delay(40L)
+                extDuckGain = 0.55f + 0.45f * (i.toFloat() / steps)
+                updateExternalBgmVolume()
+            }
+            extDuckGain = 1f
+            updateExternalBgmVolume()
+        }
+    }
+
+    private fun syncExternalBgmForMood(mood: BgmMood) {
+        val ctx = context ?: return
+        if (audioStyle != AudioStyle.SYMPHONIC_CINEMATIC || isMuted || !isBgmEnabled || isBackgrounded || focusPaused) {
+            return
+        }
+        synchronized(extBgmLock) {
+            if (isExternalBgmActive && currentExternalMood == mood) {
+                val activePlayer = if (extUsingA) extDeckA else extDeckB
+                if (activePlayer != null && !activePlayer.isPlaying) {
+                    runCatching {
+                        val v = effectiveExternalBgmVol()
+                        activePlayer.setVolume(v, v)
+                        activePlayer.start()
+                    }
+                }
+                return
+            }
+        }
+        val assetPath = moodToAssetPath(mood)
+        val afd = runCatching { ctx.assets.openFd(assetPath) }.getOrNull()
+        if (afd == null) {
+            // No external asset bundled for this mood -> gracefully fall back to Xianxia synth
+            stopExternalBgm()
+            return
+        }
+        if (!requestAudioFocus()) {
+            runCatching { afd.close() }
+            return
+        }
+        val nextPlayer = runCatching {
+            MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                isLooping = true
+                setVolume(0f, 0f)
+                prepare()
+            }
+        }.getOrNull()
+        runCatching { afd.close() }
+        if (nextPlayer == null) {
+            stopExternalBgm()
+            return
+        }
+
+        val oldPlayer: MediaPlayer?
+        synchronized(extBgmLock) {
+            extFadeJob?.cancel()
+            oldPlayer = if (extUsingA) extDeckA else extDeckB
+            if (extUsingA) {
+                extDeckB?.let { runCatching { it.stop(); it.release() } }
+                extDeckB = nextPlayer
+            } else {
+                extDeckA?.let { runCatching { it.stop(); it.release() } }
+                extDeckA = nextPlayer
+            }
+            extUsingA = !extUsingA
+            currentExternalMood = mood
+            isExternalBgmActive = true
+        }
+
+        runCatching { nextPlayer.start() }
+        extFadeJob = scope.launch {
+            val steps = 20
+            val stepDelay = EXTERNAL_CROSSFADE_MS / steps
+            for (i in 1..steps) {
+                val t = i.toFloat() / steps
+                val targetVol = effectiveExternalBgmVol()
+                runCatching { nextPlayer.setVolume(targetVol * t, targetVol * t) }
+                oldPlayer?.let { p ->
+                    runCatching { p.setVolume(targetVol * (1f - t), targetVol * (1f - t)) }
+                }
+                delay(stepDelay)
+            }
+            oldPlayer?.let { p ->
+                runCatching {
+                    if (p.isPlaying) p.stop()
+                    p.release()
+                }
+                synchronized(extBgmLock) {
+                    if (extDeckA === p) extDeckA = null
+                    if (extDeckB === p) extDeckB = null
+                }
+            }
+        }
+    }
+
+    private fun pauseExternalBgm() {
+        synchronized(extBgmLock) {
+            extFadeJob?.cancel()
+            runCatching { if (extDeckA?.isPlaying == true) extDeckA?.pause() }
+            runCatching { if (extDeckB?.isPlaying == true) extDeckB?.pause() }
+        }
+    }
+
+    private fun resumeExternalBgmOrSync() {
+        val activePlayer = synchronized(extBgmLock) {
+            if (!isExternalBgmActive) null else if (extUsingA) extDeckA else extDeckB
+        }
+        if (activePlayer != null) {
+            if (requestAudioFocus()) {
+                runCatching {
+                    val v = effectiveExternalBgmVol()
+                    activePlayer.setVolume(v, v)
+                    activePlayer.start()
+                }
+            }
+        } else {
+            syncExternalBgmForMood(targetMood)
+        }
+    }
+
+    private fun stopExternalBgm() {
+        synchronized(extBgmLock) {
+            extFadeJob?.cancel()
+            extFadeJob = null
+            extDuckJob?.cancel()
+            extDuckJob = null
+            isExternalBgmActive = false
+            currentExternalMood = null
+            extDeckA?.let { runCatching { if (it.isPlaying) it.stop(); it.release() } }
+            extDeckB?.let { runCatching { if (it.isPlaying) it.stop(); it.release() } }
+            extDeckA = null
+            extDeckB = null
+        }
+    }
+
+    private fun requestAudioFocus(): Boolean {
+        val am = audioManager ?: return true
+        return runCatching {
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                (focusRequestObj as? AudioFocusRequest)?.let { old ->
+                    runCatching { am.abandonAudioFocusRequest(old) }
+                }
                 val attrs = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -261,7 +518,14 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                     AudioManager.AUDIOFOCUS_GAIN
                 )
             }
-        }
+            if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                focusPaused = false
+                true
+            } else {
+                focusPaused = (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+                result != AudioManager.AUDIOFOCUS_REQUEST_FAILED
+            }
+        }.getOrDefault(true)
     }
 
     private fun abandonAudioFocus() {
@@ -280,8 +544,11 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     private fun ensureMixerRunning() {
         synchronized(mixerLock) {
             if (isMuted || isBackgrounded || focusPaused) return
+            val hasVoices = synchronized(voicesLock) { activeVoices.isNotEmpty() }
+            val needsSynthBgm = isBgmEnabled && !isExternalBgmActive
+            if (!needsSynthBgm && !hasVoices) return
             if (mixerJob?.isActive == true) return
-            requestAudioFocus()
+            if (!requestAudioFocus()) return
             mixerJob = scope.launch {
                 runPersistentMixerLoop()
             }
@@ -292,6 +559,15 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         synchronized(mixerLock) {
             mixerJob?.cancel()
             mixerJob = null
+            currentAudioTrack?.let { t ->
+                runCatching {
+                    if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        t.pause()
+                        t.flush()
+                        t.stop()
+                    }
+                }
+            }
         }
     }
 
@@ -352,6 +628,7 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
 
         while (kotlinx.coroutines.currentCoroutineContext().isActive && !isMuted && !isBackgrounded && !focusPaused) {
             var track: AudioTrack? = null
+            var shouldSleepIdle = false
             try {
                 track = buildStereoStreamTrack()
                 if (track == null) {
@@ -363,10 +640,24 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                     delay(350L)
                     continue
                 }
+                currentAudioTrack = track
                 consecutiveFailures = 0
                 track.play()
+                var idleBlocks = 0
 
                 while (kotlinx.coroutines.currentCoroutineContext().isActive && !isMuted && !isBackgrounded && !focusPaused) {
+                    val hasVoices = synchronized(voicesLock) { activeVoices.isNotEmpty() }
+                    val needsSynthBgm = isBgmEnabled && !isExternalBgmActive
+                    if (!needsSynthBgm && !hasVoices) {
+                        idleBlocks++
+                        if (idleBlocks >= IDLE_SLEEP_BLOCKS) {
+                            shouldSleepIdle = true
+                            break
+                        }
+                    } else {
+                        idleBlocks = 0
+                    }
+
                     mixOneBlock(floatBlock, MIX_BLOCK_FRAMES)
                     for (i in pcmBlock.indices) {
                         pcmBlock[i] = (floatBlock[i] * Short.MAX_VALUE)
@@ -374,11 +665,28 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                             .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                             .toShort()
                     }
-                    val written = track.write(pcmBlock, 0, pcmBlock.size)
-                    if (written < 0) {
-                        runCatching { Log.w(TAG, "AudioTrack write error ($written), rebuilding stream...") }
-                        break
+                    var offset = 0
+                    var writeErr = false
+                    var zeroCount = 0
+                    while (offset < pcmBlock.size && kotlinx.coroutines.currentCoroutineContext().isActive && !isMuted && !isBackgrounded && !focusPaused) {
+                        val written = track.write(pcmBlock, offset, pcmBlock.size - offset)
+                        if (written < 0) {
+                            runCatching { Log.w(TAG, "AudioTrack write error ($written), rebuilding stream...") }
+                            writeErr = true
+                            break
+                        }
+                        if (written == 0) {
+                            zeroCount++
+                            if (zeroCount > 24) {
+                                writeErr = true
+                                break
+                            }
+                            delay(5L)
+                            continue
+                        }
+                        offset += written
                     }
+                    if (writeErr) break
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -386,12 +694,22 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                 runCatching { Log.w(TAG, "Mixer loop exception: ${t.message}") }
                 delay(250L)
             } finally {
+                if (currentAudioTrack === track) currentAudioTrack = null
                 track?.let { t ->
                     if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
                         runCatching { t.pause(); t.flush(); t.stop() }
                     }
                     runCatching { t.release() }
                 }
+            }
+            if (shouldSleepIdle) {
+                val myJob = kotlinx.coroutines.currentCoroutineContext()[Job]
+                synchronized(mixerLock) {
+                    if (mixerJob === myJob) {
+                        mixerJob = null
+                    }
+                }
+                return
             }
             if (kotlinx.coroutines.currentCoroutineContext().isActive && !isMuted && !isBackgrounded && !focusPaused) {
                 delay(200L)
@@ -628,6 +946,20 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                     Voice(0.32f, 0.70f, 1567.98f, 1572f, Wave.FM_BELL, 0.32f, fmRatio = 2.0f, fmDepth = 0.9f)
                 )
             )
+            RingTier.GOD_RING -> playLayered(
+                durationSec = 1.28f,
+                echoMix = 0.52f,
+                duckBgm = true,
+                voices = listOf(
+                    Voice(0.00f, 1.05f, 55.00f, 55.00f, Wave.SINE, 0.64f, attack = 0.015f),
+                    Voice(0.00f, 0.84f, 293.66f, 295.0f, Wave.FM_BELL, 0.46f, fmRatio = 2.0f, fmDepth = 1.6f, pan = -0.22f),
+                    Voice(0.06f, 0.80f, 440.00f, 442.0f, Wave.FM_BELL, 0.42f, fmRatio = 2.5f, fmDepth = 1.4f, pan = 0.22f),
+                    Voice(0.13f, 0.78f, 587.33f, 590.0f, Wave.FM_BELL, 0.44f, fmRatio = 3.0f, fmDepth = 1.4f),
+                    Voice(0.22f, 0.76f, 880.00f, 884.0f, Wave.PLUCK_STRING, 0.36f, pan = -0.18f),
+                    Voice(0.30f, 0.80f, 1174.66f, 1180.0f, Wave.BREATH_FLUTE, 0.34f, pan = 0.18f),
+                    Voice(0.38f, 0.82f, 1567.98f, 1574.0f, Wave.FM_BELL, 0.36f, fmRatio = 2.0f, fmDepth = 0.9f)
+                )
+            )
         }
     }
 
@@ -639,6 +971,7 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             RingTier.TEN_THOUSAND_YEAR -> 220f
             RingTier.HUNDRED_THOUSAND_YEAR -> 330f
             RingTier.MILLION_YEAR -> 440f
+            RingTier.GOD_RING -> 587.33f
         }
         playLayered(
             durationSec = 0.80f,
@@ -654,6 +987,20 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         )
     }
 
+    fun playSuperArtifactCast() = playLayered(
+        durationSec = 1.15f,
+        echoMix = 0.46f,
+        cueKey = "super_artifact_cast",
+        duckBgm = true,
+        voices = listOf(
+            Voice(0.00f, 0.65f, 82.41f, 38f, Wave.SINE, 0.70f, attack = 0.005f, expSweep = true),
+            Voice(0.02f, 0.38f, 520f, 2800f, Wave.BP_NOISE, 0.34f, cutoff = 0.36f),
+            Voice(0.05f, 0.72f, 440f, 880f, Wave.FM_BELL, 0.46f, fmRatio = 2.5f, fmDepth = 2.2f, pan = -0.22f),
+            Voice(0.12f, 0.76f, 659.25f, 1318.5f, Wave.FM_BELL, 0.44f, fmRatio = 3.0f, fmDepth = 1.8f, pan = 0.22f),
+            Voice(0.20f, 0.80f, 1567.98f, 1574f, Wave.PLUCK_STRING, 0.36f)
+        )
+    )
+
     fun playRingSkillCast(tier: RingTier, element: ElementType, isCrit: Boolean) {
         val voices = mutableListOf<Voice>()
         val ringPitch = when (tier) {
@@ -663,6 +1010,7 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             RingTier.TEN_THOUSAND_YEAR -> 246f
             RingTier.HUNDRED_THOUSAND_YEAR -> 330f
             RingTier.MILLION_YEAR -> 523f
+            RingTier.GOD_RING -> 659.25f
         }
         // Stage 1: Tier-scaled Spirit Ring Ignition Chime
         voices += Voice(0.00f, 0.18f, ringPitch * 0.78f, ringPitch * 1.48f, Wave.FM_BELL, 0.36f, fmRatio = 3.1f, fmDepth = 1.6f, pan = -0.18f, decayRate = 4.2f)
@@ -882,20 +1230,25 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         }
     }
 
-    fun playRingAbsorbSuccess(tier: RingTier) = playLayered(
-        durationSec = 1.10f,
-        echoMix = 0.44f,
-        duckBgm = true,
-        voices = listOf(
-            Voice(0.00f, 0.34f, 220f, 880f, Wave.SINE, 0.34f, attack = 0.02f),
-            Voice(0.00f, 0.32f, 400f, 2600f, Wave.LP_NOISE, 0.18f, cutoff = 0.24f),
-            Voice(0.26f, 0.70f, 130.81f, 130.81f, Wave.SINE, 0.52f, attack = 0.01f),
-            Voice(0.26f, 0.68f, 523.25f, 525f, Wave.FM_BELL, 0.44f, fmRatio = 2.0f, fmDepth = 1.4f),
-            Voice(0.34f, 0.64f, 659.25f, 661f, Wave.FM_BELL, 0.40f, fmRatio = 2.0f, fmDepth = 1.2f),
-            Voice(0.42f, 0.62f, 783.99f, 786f, Wave.FM_BELL, 0.40f, fmRatio = 2.5f, fmDepth = 1.1f),
-            Voice(0.50f, 0.58f, if (tier.ordinal >= RingTier.HUNDRED_THOUSAND_YEAR.ordinal) 1567.98f else 1046.5f, 1050f, Wave.FM_BELL, 0.46f, fmRatio = 2.0f, fmDepth = 1.0f)
+    fun playRingAbsorbSuccess(tier: RingTier) {
+        val isHighTier = tier.ordinal >= RingTier.HUNDRED_THOUSAND_YEAR.ordinal
+        val climaxStart = if (isHighTier) 1567.98f else 1046.5f
+        val climaxEnd = if (isHighTier) 1572.0f else 1050.0f
+        playLayered(
+            durationSec = 1.10f,
+            echoMix = 0.44f,
+            duckBgm = true,
+            voices = listOf(
+                Voice(0.00f, 0.34f, 220f, 880f, Wave.SINE, 0.34f, attack = 0.02f),
+                Voice(0.00f, 0.32f, 400f, 2600f, Wave.LP_NOISE, 0.18f, cutoff = 0.24f),
+                Voice(0.26f, 0.70f, 130.81f, 130.81f, Wave.SINE, 0.52f, attack = 0.01f),
+                Voice(0.26f, 0.68f, 523.25f, 525f, Wave.FM_BELL, 0.44f, fmRatio = 2.0f, fmDepth = 1.4f),
+                Voice(0.34f, 0.64f, 659.25f, 661f, Wave.FM_BELL, 0.40f, fmRatio = 2.0f, fmDepth = 1.2f),
+                Voice(0.42f, 0.62f, 783.99f, 786f, Wave.FM_BELL, 0.40f, fmRatio = 2.5f, fmDepth = 1.1f),
+                Voice(0.50f, 0.58f, climaxStart, climaxEnd, Wave.FM_BELL, 0.46f, fmRatio = 2.0f, fmDepth = 1.0f)
+            )
         )
-    )
+    }
 
     fun playRingAbsorbFail() = playLayered(
         durationSec = 0.72f,
@@ -1404,20 +1757,26 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
     private var fadingDeck = BgmDeckState()
     private val bgmReverb = StereoBgmReverb()
 
-    internal fun activeSfxCount(): Int = activeVoices.size
+    internal fun activeSfxCount(): Int = synchronized(voicesLock) { activeVoices.size }
 
     internal fun mixOneBlock(outInterleaved: FloatArray, frames: Int) {
-        val requested = pendingMoodRequest
+        val requested = pendingMoodRequest.getAndSet(null)
         if (requested != null && requested != targetMood) {
             currentMood = targetMood
             targetMood = requested
             fadingDeck = activeDeck
             activeDeck = BgmDeckState()
             moodCrossfade = 0f
-            pendingMoodRequest = null
         }
 
-        val bgmGain = if (isBgmEnabled && !isMuted) bgmVolume * (if (focusDucked) 0.25f else 1f) else 0f
+        val reqDuck = pendingDuckTarget
+        if (reqDuck < 0.999f) {
+            duckLevel = minOf(duckLevel, reqDuck)
+            pendingDuckTarget = 1f
+        }
+
+        val synthBgmActive = isBgmEnabled && !isMuted && !isExternalBgmActive
+        val bgmGain = if (synthBgmActive) bgmVolume * (if (focusDucked) 0.25f else 1f) else 0f
         val sfxGainMaster = if (!isMuted) sfxVolume * (if (focusDucked) 0.50f else 1f) else 0f
         val style = audioStyle
         val tension = (if (combatTensionEnraged) 0.6f else 0f) + (if (combatTensionLowHp) 0.4f else 0f)
@@ -1457,34 +1816,34 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             outInterleaved[f * 2 + 1] = mixR
         }
 
-        // Mix active SFX voices into the stereo block and recycle finished ones
-        if (activeVoices.isNotEmpty()) {
-            var anyFinished = false
-            for (voice in activeVoices) {
-                val startCursor = voice.frameCursor
-                val remaining = voice.totalFrames - startCursor
-                if (remaining <= 0) {
-                    anyFinished = true
-                    continue
+        // Mix active SFX voices into the stereo block under voicesLock to prevent concurrent OOB
+        synchronized(voicesLock) {
+            if (activeVoices.isNotEmpty()) {
+                val it = activeVoices.iterator()
+                while (it.hasNext()) {
+                    val voice = it.next()
+                    val startCursor = voice.frameCursor
+                    val remaining = voice.totalFrames - startCursor
+                    if (remaining <= 0) {
+                        it.remove()
+                        continue
+                    }
+                    val count = remaining.coerceAtMost(frames)
+                    val g = voice.gain * sfxGainMaster
+                    val src = voice.stereoPcm
+                    var srcIdx = startCursor * 2
+                    var dstIdx = 0
+                    for (i in 0 until count) {
+                        outInterleaved[dstIdx] += src[srcIdx] * g
+                        outInterleaved[dstIdx + 1] += src[srcIdx + 1] * g
+                        srcIdx += 2
+                        dstIdx += 2
+                    }
+                    voice.frameCursor = startCursor + count
+                    if (voice.frameCursor >= voice.totalFrames) {
+                        it.remove()
+                    }
                 }
-                val count = remaining.coerceAtMost(frames)
-                val g = voice.gain * sfxGainMaster
-                val src = voice.stereoPcm
-                var srcIdx = startCursor * 2
-                var dstIdx = 0
-                for (i in 0 until count) {
-                    outInterleaved[dstIdx] += src[srcIdx] * g
-                    outInterleaved[dstIdx + 1] += src[srcIdx + 1] * g
-                    srcIdx += 2
-                    dstIdx += 2
-                }
-                voice.frameCursor = startCursor + count
-                if (voice.frameCursor >= voice.totalFrames) {
-                    anyFinished = true
-                }
-            }
-            if (anyFinished) {
-                activeVoices.removeAll { it.frameCursor >= it.totalFrames }
             }
         }
 
@@ -1677,26 +2036,28 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         deck.prevNoise = whiteNoise
         deck.hpState += 0.35 * (hpNoise - deck.hpState)
 
-        // Dynamic tension 16th-note ostinato accent (for Boss Enrage / Low HP)
+        // Dynamic tension 16th-note ostinato accent (for Boss Enrage / Low HP) with anti-click fade
         var tensionPulse = 0.0
         if (tension > 0.05f && (mood == BgmMood.COMBAT || mood == BgmMood.BOSS_EPIC)) {
             val subStep = (beatPos * 4f).toInt().coerceIn(0, 3)
             val subPos = (beatPos * 4f) - subStep
             val subMult = if (subStep % 2 == 0) 2.0 else 3.0
             deck.arpPhase = (deck.arpPhase + TWO_PI * (bassF * subMult) / SAMPLE_RATE) % TWO_PI
-            val subEnv = exp(-subPos * 7.5)
+            val subAtt = if (subPos < 0.06f) (subPos / 0.06f).toDouble() else 1.0
+            val subRel = if (subPos > 0.88f) ((1f - subPos) / 0.12f).toDouble() else 1.0
+            val subEnv = subAtt * exp(-subPos * 7.5) * subRel
             tensionPulse = sin(deck.arpPhase) * subEnv * 0.14 * tension.toDouble()
         }
 
         if (style == AudioStyle.RETRO_8BIT) {
             // Authentic 4-channel Chiptune: Triangle Bass + 25% Pulse 1 Lead + 50% Pulse 2 Harmony + LFSR Drum Kit
             val triVal = 1.0 - 4.0 * abs(((deck.padPhase1 / TWO_PI) % 1.0) - 0.5)
-            val bassSig = triVal * 0.19
+            val bassSig = triVal * 0.18
 
             deck.leadPhase = (deck.leadPhase + noteF / SAMPLE_RATE) % 1.0
             val p1 = if (deck.leadPhase < 0.25) 1.0 else -1.0
             val p1Env = (1.0 - exp(-tNote * 130.0)) * exp(-tNote * 5.0) * fadeOut
-            val p1Sig = p1 * p1Env * 0.18
+            val p1Sig = p1 * p1Env * 0.16
 
             var p2SigL = 0.0
             var p2SigR = 0.0
@@ -1704,28 +2065,32 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                 deck.flutePhase = (deck.flutePhase + counterF / SAMPLE_RATE) % 1.0
                 val p2 = if (deck.flutePhase < 0.50) 1.0 else -1.0
                 val p2Env = (1.0 - exp(-tNote * 45.0)) * exp(-tNote * 2.4) * fadeOut
-                p2SigL = p2 * p2Env * 0.085
-                p2SigR = p2 * p2Env * 0.115
+                p2SigL = p2 * p2Env * 0.08
+                p2SigR = p2 * p2Env * 0.105
             } else {
-                // Subtle delayed fifth harmony on beat 0/2
                 deck.harmPhase = (deck.harmPhase + (noteF * 0.75) / SAMPLE_RATE) % 1.0
                 val h = if (deck.harmPhase < 0.50) 1.0 else -1.0
-                val hEnv = exp(-tNote * 7.0) * fadeOut
-                p2SigL = h * hEnv * 0.06
-                p2SigR = h * hEnv * 0.04
+                val hEnv = (1.0 - exp(-tNote * 90.0)) * exp(-tNote * 7.0) * fadeOut
+                p2SigL = h * hEnv * 0.055
+                p2SigR = h * hEnv * 0.038
             }
 
             var chipDrum = 0.0
             if (mood == BgmMood.COMBAT || mood == BgmMood.BOSS_EPIC) {
                 val isKick = (step64 % 2 == 0) || (mood == BgmMood.BOSS_EPIC && step64 % 4 == 3)
                 if (isKick && tNote < 0.12) {
-                    chipDrum += sin(TWO_PI * (55.0 + 95.0 * exp(-tNote * 40.0)) * tNote) * exp(-tNote * 26.0) * 0.22
+                    // Analytical phase integral of 55 + 95*exp(-40*t) for true downward pitch sweep
+                    val kickPhase = TWO_PI * (55.0 * tNote + (95.0 / 40.0) * (1.0 - exp(-40.0 * tNote)))
+                    val kickTail = if (tNote > 0.10) ((0.12 - tNote) / 0.02) else 1.0
+                    chipDrum += sin(kickPhase) * exp(-tNote * 26.0) * kickTail * 0.22
                 }
                 if (step64 % 4 == 2 && tNote < 0.09) {
-                    chipDrum += deck.hpState * exp(-tNote * 32.0) * 0.14
+                    val snrTail = if (tNote > 0.075) ((0.09 - tNote) / 0.015) else 1.0
+                    chipDrum += deck.hpState * exp(-tNote * 32.0) * snrTail * 0.14
                 }
                 if (beatPos in 0.50f..0.62f) {
-                    chipDrum += deck.hpState * exp(-(beatPos - 0.50f) * 38.0) * 0.07
+                    val hatTail = if (beatPos > 0.60f) ((0.62f - beatPos) / 0.02f).toDouble() else 1.0
+                    chipDrum += deck.hpState * exp(-(beatPos - 0.50f) * 38.0) * hatTail * 0.07
                 }
             } else if (mood == BgmMood.EXPLORE && step64 % 2 == 1 && tNote < 0.05) {
                 chipDrum += deck.hpState * exp(-tNote * 48.0) * 0.04
@@ -1737,9 +2102,9 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             return outL.toFloat() to outR.toFloat()
         }
 
-        // === XIANXIA_HYBRID: Multi-Voice Stereo Orchestration ===
-        // 1. Warm Stereo Fifth + Ninth String Pad with gentle breathing LFO
-        val breathLfo = 0.90 + 0.10 * sin(bgmGlobalFrame * 0.00018)
+        // === XIANXIA_HYBRID / SYMPHONIC_CINEMATIC fallback: Multi-Voice Stereo Orchestration ===
+        // 1. Warm Stereo Fifth + Ninth String Pad with pure frame-parameter LFO
+        val breathLfo = 0.90 + 0.10 * sin(frame * 0.00018)
         val padL = (sin(deck.padPhase1) * 0.52 + sin(deck.padPhase2) * 0.28 + sin(deck.padPhase3) * 0.12) * 0.16 * breathLfo
         val padR = (sin(deck.padPhase1 + 0.38) * 0.52 + sin(deck.padPhase2 - 0.28) * 0.28 + sin(deck.padPhase3 + 0.22) * 0.12) * 0.16 * breathLfo
 
@@ -1791,28 +2156,33 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
             BgmMood.COMBAT, BgmMood.BOSS_EPIC -> {
                 val isKickBeat = (step64 % 2 == 0) || (mood == BgmMood.BOSS_EPIC && step64 % 4 == 3)
                 if (isKickBeat && tNote < 0.18) {
-                    val kickEnv = exp(-tNote * 22.0)
-                    val kickFreq = 50.0 + 82.0 * exp(-tNote * 36.0)
-                    val k = sin(TWO_PI * kickFreq * tNote) * kickEnv * (if (mood == BgmMood.BOSS_EPIC) 0.28 else 0.20)
+                    val kickEnv = exp(-tNote * 22.0) * (if (tNote > 0.16) ((0.18 - tNote) / 0.02) else 1.0)
+                    val kickPhase = TWO_PI * (50.0 * tNote + (82.0 / 36.0) * (1.0 - exp(-36.0 * tNote)))
+                    val k = sin(kickPhase) * kickEnv * (if (mood == BgmMood.BOSS_EPIC) 0.28 else 0.20)
                     drumL += k
                     drumR += k
                 }
                 // Crisp rim/snare on backbeats
                 if (step64 % 4 == 2 && tNote < 0.10) {
-                    val rim = (deck.hpState * 0.65 + sin(TWO_PI * 210.0 * tNote) * 0.35) * exp(-tNote * 34.0) * 0.12
+                    val rimTail = if (tNote > 0.085) ((0.10 - tNote) / 0.015) else 1.0
+                    val rim = (deck.hpState * 0.65 + sin(TWO_PI * 210.0 * tNote) * 0.35) * exp(-tNote * 34.0) * rimTail * 0.12
                     drumL += rim * 1.12
                     drumR += rim * 0.88
                 }
                 // Subtle 8th-note metallic hi-hat texture
                 if (beatPos in 0.50f..0.64f) {
                     val ht = (beatPos - 0.50f) * beatDurSec.toDouble()
-                    val hat = deck.hpState * exp(-ht * 55.0) * (if (mood == BgmMood.BOSS_EPIC) 0.065 else 0.042)
+                    val hatTail = if (beatPos > 0.61f) ((0.64f - beatPos) / 0.03f).toDouble() else 1.0
+                    val hat = deck.hpState * exp(-ht * 55.0) * hatTail * (if (mood == BgmMood.BOSS_EPIC) 0.065 else 0.042)
                     drumL += hat * 0.80
                     drumR += hat * 1.20
                 }
-                // Ceremonial gong shimmer at start of B-section (step 32)
+                // Ceremonial gong shimmer at start of B-section (step 32) with smooth 30ms fade-out
                 if (mood == BgmMood.BOSS_EPIC && step64 == 32 && tNote < 0.22) {
-                    val gong = (sin(TWO_PI * 146.83 * tNote) * 0.5 + sin(TWO_PI * 214.0 * tNote) * 0.3 + deck.hpState * 0.2) * exp(-tNote * 6.5) * 0.14
+                    val gongAtt = (1.0 - exp(-tNote * 180.0))
+                    val gongTail = if (tNote > 0.18) ((0.22 - tNote) / 0.04) else 1.0
+                    val gong = (sin(TWO_PI * 146.83 * tNote) * 0.5 + sin(TWO_PI * 214.0 * tNote) * 0.3 + deck.hpState * 0.2) *
+                        gongAtt * exp(-tNote * 6.5) * gongTail * 0.14
                     drumL += gong
                     drumR += gong
                 }
@@ -1874,17 +2244,10 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
         val volume: Float = 0.50f
     )
 
-    private fun tryPlayRawAsset(cueKey: String): Boolean {
-        val ctx = context ?: return false
-        if (isMuted || isBackgrounded) return true
-        val resId = rawResCache.getOrPut(cueKey) {
-            runCatching { ctx.resources.getIdentifier("sfx_$cueKey", "raw", ctx.packageName) }.getOrDefault(0)
-        }
-        if (resId == 0) return false
-
-        val sp = soundPool ?: synchronized(this) {
+    private fun getOrCreateSoundPool(): SoundPool {
+        return soundPool ?: synchronized(this) {
             soundPool ?: SoundPool.Builder()
-                .setMaxStreams(8)
+                .setMaxStreams(10)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -1899,11 +2262,50 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                     soundPool = pool
                 }
         }
+    }
 
+    private fun tryPlayRawAsset(cueKey: String): Boolean {
+        if (audioStyle != AudioStyle.SYMPHONIC_CINEMATIC) return false
+        val ctx = context ?: return false
+        if (isMuted || isBackgrounded) return true
+
+        // 1. Check assets/audio/sfx/<cueKey>[_01..03].ogg multi-variant bank
+        val variants = assetSfxCache.getOrPut(cueKey) {
+            val all = runCatching { ctx.assets.list("audio/sfx").orEmpty() }.getOrDefault(emptyArray())
+            val matched = all.filter { fname ->
+                val lower = fname.lowercase()
+                lower.endsWith(".ogg") && (lower == "sfx_$cueKey.ogg" || lower == "$cueKey.ogg" ||
+                    lower.startsWith("sfx_${cueKey}_") || lower.startsWith("${cueKey}_"))
+            }.map { "audio/sfx/$it" }
+            matched
+        }
+        if (variants.isNotEmpty()) {
+            val chosenPath = variants[Random.nextInt(variants.size)]
+            val sp = getOrCreateSoundPool()
+            val soundId = soundPoolIds.getOrPut(chosenPath) {
+                runCatching {
+                    ctx.assets.openFd(chosenPath).use { afd -> sp.load(afd, 1) }
+                }.getOrDefault(0)
+            }
+            if (soundId > 0 && soundId in loadedSoundIds) {
+                val rate = 0.95f + Random.nextFloat() * 0.10f
+                val vol = (sfxVolume * EXTERNAL_SFX_BUS_TRIM * (if (focusDucked) 0.50f else 1f)).coerceIn(0f, 1f)
+                sp.play(soundId, vol, vol, 1, 0, rate)
+                return true
+            }
+        }
+
+        // 2. Check optional res/raw/sfx_<cueKey>
+        val resId = rawResCache.getOrPut(cueKey) {
+            runCatching { ctx.resources.getIdentifier("sfx_$cueKey", "raw", ctx.packageName) }.getOrDefault(0)
+        }
+        if (resId == 0) return false
+
+        val sp = getOrCreateSoundPool()
         val soundId = soundPoolIds.getOrPut(cueKey) { sp.load(ctx, resId, 1) }
-        if (soundId !in loadedSoundIds) return false // fallback to synth on very first play while loading
-        val rate = 0.94f + Random.nextFloat() * 0.12f
-        val vol = sfxVolume * (if (focusDucked) 0.50f else 1f)
+        if (soundId !in loadedSoundIds) return false
+        val rate = 0.95f + Random.nextFloat() * 0.10f
+        val vol = (sfxVolume * EXTERNAL_SFX_BUS_TRIM * (if (focusDucked) 0.50f else 1f)).coerceIn(0f, 1f)
         sp.play(soundId, vol, vol, 1, 0, rate)
         return true
     }
@@ -1919,14 +2321,17 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
 
     private fun enqueueStereoBuffer(stereoPcm: FloatArray, gain: Float = 1f, duckBgm: Boolean = false) {
         if (isMuted || isBackgrounded) return
-        ensureMixerRunning()
         if (duckBgm) {
-            duckLevel = 0.65f
+            pendingDuckTarget = minOf(pendingDuckTarget, 0.55f)
+            triggerExternalDuck()
         }
-        if (activeVoices.size >= MAX_CONCURRENT_SFX) {
-            activeVoices.removeAt(0)
+        synchronized(voicesLock) {
+            while (activeVoices.size >= MAX_CONCURRENT_SFX) {
+                activeVoices.removeAt(0)
+            }
+            activeVoices.add(PlayingSfx(stereoPcm, gain))
         }
-        activeVoices.add(PlayingSfx(stereoPcm, gain))
+        ensureMixerRunning()
     }
 
     private fun submitJsfxr(
@@ -2073,6 +2478,8 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
 
             val sFreq = v.startFreq.coerceAtLeast(24f)
             val eFreq = v.endFreq.coerceAtLeast(24f)
+            val retroGainScale = if (style == AudioStyle.RETRO_8BIT && effectiveWave == Wave.SQUARE) 0.76f else 1f
+            val releaseSamples = (0.006f * SAMPLE_RATE).toInt().coerceAtMost(len / 3).coerceAtLeast(1)
 
             for (idx in startIdx until endIdx) {
                 val localI = idx - startIdx
@@ -2088,11 +2495,15 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                 val curFreq = sweepF * pitchScale * vibMod
 
                 val attEnv = if (localI < attackSamples) localI.toFloat() / attackSamples else 1f
+                val relRemain = (endIdx - idx)
+                val relEnv = if (relRemain < releaseSamples) relRemain.toFloat() / releaseSamples else 1f
                 val decEnv = exp((-t * v.decayRate).toDouble()).toFloat()
-                val env = attEnv * decEnv * (1f - (t * t * t * 0.22f))
+                val env = attEnv * decEnv * relEnv * (1f - (t * t * t * 0.22f))
 
                 val dtPhase = curFreq.toDouble() / SAMPLE_RATE
                 phase += dtPhase
+
+                val dynCutoff = (v.cutoff * (curFreq / sFreq).coerceIn(0.22f, 2.8f)).coerceIn(0.03f, 0.92f)
 
                 val raw = when (effectiveWave) {
                     Wave.SINE -> sin(TWO_PI * phase).toFloat()
@@ -2109,7 +2520,6 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                         sin(TWO_PI * phase + modIndex * sin(TWO_PI * modPhase)).toFloat()
                     }
                     Wave.PLUCK_STRING -> {
-                        // Brightness decays faster than body resonance, simulating plucked strings
                         val bright = (1f - t).coerceAtLeast(0f)
                         val h1 = sin(TWO_PI * phase).toFloat() * 0.62f
                         val h2 = sin(TWO_PI * phase * 2.0).toFloat() * 0.26f * (0.3f + 0.7f * bright)
@@ -2128,7 +2538,7 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                         val bit = ((lfsr shr 0) xor (lfsr shr 2) xor (lfsr shr 3) xor (lfsr shr 5)) and 1
                         lfsr = (lfsr shr 1) or (bit shl 15)
                         val white = if ((lfsr and 1) == 1) 1f else -1f
-                        lpState += v.cutoff * (white - lpState)
+                        lpState += dynCutoff * (white - lpState)
                         lpState
                     }
                     Wave.BP_NOISE -> {
@@ -2137,7 +2547,7 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                         val white = if ((lfsr and 1) == 1) 1f else -1f
                         val hp = white - prevWhite * 0.85f
                         prevWhite = white
-                        hpState += v.cutoff * (hp - hpState)
+                        hpState += dynCutoff * (hp - hpState)
                         hpState
                     }
                     Wave.BITCRUSH_NOISE -> {
@@ -2146,14 +2556,14 @@ class ChiptuneAudioEngine(private val context: Context? = null) {
                             val bit = ((lfsr shr 0) xor (lfsr shr 2) xor (lfsr shr 3) xor (lfsr shr 5)) and 1
                             lfsr = (lfsr shr 1) or (bit shl 15)
                             val white = if ((lfsr and 1) == 1) 1f else -1f
-                            lpState += v.cutoff * (white - lpState)
-                            heldNoise = floor(lpState * 6f) / 6f
+                            lpState += dynCutoff * (white - lpState)
+                            heldNoise = round(lpState * 6f) / 6f
                         }
                         heldNoise
                     }
                 }
 
-                val sig = raw * v.volume * env
+                val sig = raw * v.volume * retroGainScale * env
                 mixL[idx] += sig * vGainL
                 mixR[idx] += sig * vGainR
             }

@@ -55,10 +55,17 @@ class EndlessAndGodhoodTest {
 
         val godPlayer = EndlessAndGodhoodEngine.activateGodhoodForPlayer(rogue.copy(level = 100, ascendedGodKing = true))
         assertTrue(godPlayer.godhood.unlocked)
-        assertNotNull(godPlayer.godhood.secondaryPosition)
+        assertTrue(godPlayer.godhood.primaryLocked)
+        assertNull(godPlayer.godhood.secondaryPosition)
+        assertFalse(godPlayer.godhood.secondaryLocked)
+        assertNotNull(godPlayer.godhood.divineArmor)
         assertNotNull(godPlayer.godhood.superArtifact)
         assertEquals(50, godPlayer.godhood.divinePower)
         assertTrue(godPlayer.godhood.divineSense >= 100)
+        val godRing = godPlayer.activeRings.firstOrNull { it.isGodRing }
+        assertNotNull("Expected 10th innate God Ring on ascension", godRing)
+        assertEquals(9, godRing!!.slotIndex)
+        assertEquals(RingTier.GOD_RING, godRing.tier)
     }
 
     @Test
@@ -88,9 +95,32 @@ class EndlessAndGodhoodTest {
 
     @Test
     fun testDivinePositionSwapCooldownAndDomain() {
-        val g0 = EndlessAndGodhoodEngine.activateGodhoodForPlayer(
+        val baseGodPlayer = EndlessAndGodhoodEngine.activateGodhoodForPlayer(
             EndlessAndGodhoodEngine.createRoguelikeStartPlayer("blue_silver_grass").copy(level = 100)
-        ).godhood
+        )
+        // Before Dual-God Trial, swapping must be blocked
+        assertNull(EndlessAndGodhoodEngine.swapGodPosition(baseGodPlayer.godhood))
+
+        // Reach TIER_1_MAIN_GOD, lock single secondary target, and clear Dual-God Trial
+        val mainGodPlayer = baseGodPlayer.copy(
+            godhood = baseGodPlayer.godhood.copy(divineRank = DivineRank.TIER_1_MAIN_GOD)
+        )
+        assertTrue(mainGodPlayer.godhood.canChallengeDualGodTrial)
+        val lockedGodhood = EndlessAndGodhoodEngine.lockDualGodTarget(mainGodPlayer.godhood, GodPosition.ASURA_GOD)
+        assertEquals(GodPosition.ASURA_GOD, lockedGodhood.pendingDualGodTarget)
+        // Locking a second time must not overwrite the locked target
+        val reLockAttempt = EndlessAndGodhoodEngine.lockDualGodTarget(lockedGodhood, GodPosition.DESTRUCTION_GOD)
+        assertEquals(GodPosition.ASURA_GOD, reLockAttempt.pendingDualGodTarget)
+
+        val dualGodPlayer = EndlessAndGodhoodEngine.completeDualGodTrial(
+            mainGodPlayer.copy(godhood = lockedGodhood),
+            GodPosition.ASURA_GOD
+        )
+        val g0 = dualGodPlayer.godhood
+        assertTrue(g0.secondaryLocked)
+        assertEquals(GodPosition.ASURA_GOD, g0.secondaryPosition)
+        assertEquals(DivineArmor.ASURA_ARMOR, g0.secondaryDivineArmor)
+
         val swapped = EndlessAndGodhoodEngine.swapGodPosition(g0)
         assertNotNull(swapped)
         assertEquals(g0.secondaryPosition, swapped!!.primaryPosition)
@@ -104,6 +134,34 @@ class EndlessAndGodhoodTest {
         assertEquals(15, domainExpanded!!.divinePower)
         assertEquals(4, domainExpanded.domainTurnsLeft)
         assertEquals(swapped.primaryPosition, domainExpanded.activeDomainPosition)
+    }
+
+    @Test
+    fun testAllSixDivineArmorsAndSuperArtifactActiveSkills() {
+        val base = EndlessAndGodhoodEngine.createRoguelikeStartPlayer("blue_silver_grass").copy(level = 100)
+        val baseStats = CombatEngine.computeDerivedStats(base, ReincarnationTalents())
+        for (pos in GodPosition.entries) {
+            val armor = DivineArmor.forPosition(pos)
+            assertEquals(pos, armor.godPosition)
+            val godP = EndlessAndGodhoodEngine.activateGodhoodForPlayer(base, forcedPrimary = pos)
+            val godStats = CombatEngine.computeDerivedStats(godP, ReincarnationTalents())
+            assertTrue("Expected Divine Armor + Godhood to raise HP or ATK for $pos", godStats.maxHp > baseStats.maxHp || godStats.atk > baseStats.atk)
+
+            val art = godP.godhood.superArtifact
+            assertNotNull(art)
+            assertEquals(40, art!!.activeDivineCost)
+            assertEquals(3, art.activeCooldown)
+            val (dmg, _) = EndlessAndGodhoodEngine.calculateSuperArtifactActiveSkillDamage(
+                atk = godStats.atk,
+                artifact = art,
+                enemyDef = 220,
+                critChance = godStats.critChance,
+                critMult = godStats.critMultiplier,
+                skillDmgBonus = godStats.skillDmgBonus,
+                divineRank = godP.godhood.divineRank
+            )
+            assertTrue("Expected positive SuperArtifact active skill damage for $art", dmg > 100)
+        }
     }
 
     @Test

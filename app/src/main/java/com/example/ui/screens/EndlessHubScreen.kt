@@ -207,7 +207,7 @@ fun EndlessHubScreen(
                                 (player.godhood.secondaryPosition?.let { " / 副：${it.displayName}" } ?: "") +
                                 (player.godhood.superArtifact?.let { " · ${it.displayName}" } ?: "")
                         } else {
-                            "神祇战阵：百级成就或十层赐福晋升开启双神位 · 暗器×${player.hiddenWeapons}"
+                            "神祇战阵：百级成就或十层赐福晋升神位 · 主神启双神考核 · 暗器×${player.hiddenWeapons}"
                         }
                         Text(
                             text = godText,
@@ -413,7 +413,7 @@ fun EndlessHubScreen(
 
             // Ring Sublimation Section (when Godhood unlocked and 100k+ rings present)
             val eligibleRings = player.activeRings.withIndex().filter {
-                it.value.years in 100_000 until 1_000_000
+                !it.value.isGodRing && it.value.years in 100_000 until 1_000_000
             }
             if (player.godhood.unlocked && eligibleRings.isNotEmpty()) {
                 PixelPanel(borderColor = DungeonGold, backgroundColor = DungeonStoneDark) {

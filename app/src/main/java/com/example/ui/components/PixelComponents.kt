@@ -8,8 +8,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -472,14 +474,22 @@ fun LiveRingConfigStrip(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val ultraDense = rings.size >= 10
     val dense = rings.size >= 8
     val pipSize = when {
+        ultraDense -> 13.5.dp
         compact && dense -> 15.dp
         compact -> 16.dp
         dense -> 16.dp
         else -> 18.dp
     }
-    val gap = if (dense) 2.5.dp else if (compact) 3.dp else 4.dp
+    val gap = when {
+        ultraDense -> 2.dp
+        dense -> 2.5.dp
+        compact -> 3.dp
+        else -> 4.dp
+    }
+    val maxCap = if (rings.size > 9 || rings.any { it.isGodRing || it.tier == RingTier.GOD_RING }) 10 else 9
 
     Row(
         modifier = modifier,
@@ -487,7 +497,7 @@ fun LiveRingConfigStrip(
         horizontalArrangement = Arrangement.spacedBy(gap)
     ) {
         Text(
-            text = "环阵(${rings.size}/9)",
+            text = "环阵(${rings.size}/$maxCap)",
             color = ParchmentMuted,
             fontSize = 9.sp,
             fontFamily = PixelMonoFont,
@@ -507,18 +517,22 @@ fun LiveRingConfigStrip(
             rings.forEach { ring ->
                 val isShattered = ring.slotIndex in shatteredSlots
                 val tier = ring.tier
+                val isGod = tier == RingTier.GOD_RING || ring.isGodRing
                 val borderCol = when {
                     isShattered -> Color(0xFF6E3342)
+                    isGod -> RingDivineGold
                     tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFFFFB020)
                     else -> tier.primaryColor
                 }
                 val fillCol = when {
                     isShattered -> Color(0xFF1F1118)
+                    isGod -> Color(0xFF4A2E0A)
                     tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFF151228)
                     else -> tier.primaryColor.copy(alpha = 0.28f)
                 }
                 val textCol = when {
                     isShattered -> DangerRed.copy(alpha = 0.7f)
+                    isGod -> Color(0xFFFFF4C2)
                     tier == RingTier.TEN_THOUSAND_YEAR -> Color(0xFFFFD67A)
                     else -> tier.glowColor
                 }
@@ -527,13 +541,13 @@ fun LiveRingConfigStrip(
                         .size(pipSize)
                         .clip(CircleShape)
                         .background(fillCol)
-                        .border(if (tier.isDoubleGear && !isShattered) 1.4.dp else 1.1.dp, borderCol, CircleShape),
+                        .border(if ((tier.isDoubleGear || isGod) && !isShattered) 1.5.dp else 1.1.dp, borderCol, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (isShattered) "×" else tier.shortName,
                         color = textCol,
-                        fontSize = if (dense) 8.sp else 9.sp,
+                        fontSize = if (ultraDense) 7.5.sp else if (dense) 8.sp else 9.sp,
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = PixelMonoFont,
                         softWrap = false,
@@ -890,7 +904,10 @@ fun AudioSettingsDialog(
             Text("声律玉匣 · 音效与配乐设置", style = MaterialTheme.typography.titleLarge)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -943,16 +960,18 @@ fun AudioSettingsDialog(
                     )
                 )
 
-                Text("音色引擎风格：", fontFamily = PixelMonoFont, fontSize = 11.sp, color = ParchmentMuted)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("音色引擎风格（三档可切换）：", fontFamily = PixelMonoFont, fontSize = 11.sp, color = ParchmentMuted)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AudioStyle.entries.forEach { style ->
                         val selected = style == audioStyle
                         PixelButton(
                             text = style.displayName,
                             onClick = { onAudioStyleChange(style) },
-                            modifier = Modifier.weight(1f),
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth(),
                             containerColor = if (selected) DungeonGoldDeep else DungeonStoneDark,
-                            borderColor = if (selected) DungeonGoldBright else DungeonBorderDim
+                            borderColor = if (selected) DungeonGoldBright else DungeonBorderDim,
+                            testTag = "audio_style_${style.name}"
                         )
                     }
                 }
@@ -962,6 +981,7 @@ fun AudioSettingsDialog(
                     PixelButton(
                         text = "普攻",
                         onClick = { onTestCue("ATTACK") },
+                        compact = true,
                         modifier = Modifier.weight(1f),
                         containerColor = DungeonStoneDark,
                         borderColor = DungeonGold
@@ -969,6 +989,7 @@ fun AudioSettingsDialog(
                     PixelButton(
                         text = "炸环",
                         onClick = { onTestCue("SHATTER") },
+                        compact = true,
                         modifier = Modifier.weight(1f),
                         containerColor = Color(0xFF5A1628),
                         borderColor = RingCrimson
@@ -976,9 +997,26 @@ fun AudioSettingsDialog(
                     PixelButton(
                         text = "神环",
                         onClick = { onTestCue("MILLION") },
+                        compact = true,
                         modifier = Modifier.weight(1f),
                         containerColor = DungeonStoneDark,
                         borderColor = DungeonGoldBright
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(DungeonAbyss)
+                        .border(1.dp, DungeonBorderDim.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = com.example.audio.ChiptuneAudioEngine.AUDIO_CREDITS_TEXT,
+                        color = ParchmentMuted,
+                        fontSize = 9.5.sp,
+                        fontFamily = PixelMonoFont
                     )
                 }
             }

@@ -15,7 +15,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
+import com.example.model.DivineArmor
 import com.example.model.ElementType
 import com.example.model.RingTier
 import com.example.model.SpiritRing
@@ -48,6 +50,7 @@ object SerratedGearRenderer {
     private val scratchOuterPath = Path()
     private val scratchInnerPath = Path()
     private val scratchTertiaryPath = Path()
+    internal val scratchGemPath = Path()
 
     fun buildSerratedGearPathInto(
         path: Path,
@@ -126,8 +129,10 @@ object SerratedGearRenderer {
         alphaScale: Float = 1f,
         isDetailed: Boolean = true,
         pass: RingPass = RingPass.FULL,
-        strokeScale: Float = 1f
+        strokeScale: Float = 1f,
+        secondaryColor: Color? = null
     ) {
+        if (size.width <= 1f || size.height <= 1f || radiusX <= 1f || radiusY <= 1f) return
         when (pass) {
             RingPass.FULL -> drawCleanRing(
                 center = center,
@@ -142,7 +147,8 @@ object SerratedGearRenderer {
                 alphaScale = alphaScale,
                 isDetailed = isDetailed,
                 isBackHalf = false,
-                strokeScale = strokeScale
+                strokeScale = strokeScale,
+                secondaryColor = secondaryColor
             )
             RingPass.BACK_HALF -> clipRect(0f, 0f, size.width, center.y) {
                 drawCleanRing(
@@ -158,7 +164,8 @@ object SerratedGearRenderer {
                     alphaScale = alphaScale * 0.62f,
                     isDetailed = isDetailed,
                     isBackHalf = true,
-                    strokeScale = strokeScale
+                    strokeScale = strokeScale,
+                    secondaryColor = secondaryColor
                 )
             }
             RingPass.FRONT_HALF -> clipRect(0f, center.y, size.width, size.height) {
@@ -175,7 +182,8 @@ object SerratedGearRenderer {
                     alphaScale = alphaScale,
                     isDetailed = isDetailed,
                     isBackHalf = false,
-                    strokeScale = strokeScale
+                    strokeScale = strokeScale,
+                    secondaryColor = secondaryColor
                 )
             }
         }
@@ -194,22 +202,23 @@ object SerratedGearRenderer {
         alphaScale: Float,
         isDetailed: Boolean,
         isBackHalf: Boolean,
-        strokeScale: Float = 1f
+        strokeScale: Float = 1f,
+        secondaryColor: Color? = null
     ) {
         val isBlackRing = (tier == RingTier.TEN_THOUSAND_YEAR)
         val isRedRing = (tier == RingTier.HUNDRED_THOUSAND_YEAR)
-        val isGoldRing = (tier == RingTier.MILLION_YEAR)
+        val isMillionRing = (tier == RingTier.MILLION_YEAR)
+        val isGodRing = (tier == RingTier.GOD_RING)
 
         val dir = if (ringIndex % 2 == 0) 1f else -1f
         val spinMult = if (isCastFlaring) (1f + castBoost * 3.0f) else 1f
-        val speedFactor = (tier.baseSpinSpeed / 40f).coerceIn(0.6f, 2.3f)
+        val speedFactor = (tier.baseSpinSpeed / 40f).coerceIn(0.6f, 2.6f)
         val rotDeg = (timeSec * 22f * speedFactor * spinMult * dir) + ringIndex * 43f
         val rotRad = Math.toRadians(rotDeg.toDouble()).toFloat()
 
         val scale = if (isCastFlaring) (1f + castBoost * 0.08f) else 1f
         val rx = radiusX * scale
         val ry = radiusY * scale
-        val aspect = (ry / rx).coerceIn(0.22f, 1f)
 
         val neonCol = when (tier) {
             RingTier.TEN_YEAR -> Color(0xFFDDE8FF)
@@ -218,11 +227,13 @@ object SerratedGearRenderer {
             RingTier.TEN_THOUSAND_YEAR -> Color(0xFF141024)
             RingTier.HUNDRED_THOUSAND_YEAR -> Color(0xFFFF3855)
             RingTier.MILLION_YEAR -> RingDivineGold
+            RingTier.GOD_RING -> Color(0xFFFFE57F)
         }
         val bevelCol = when (tier) {
-            RingTier.TEN_THOUSAND_YEAR -> Color(0xFF8B6EC9) // Obsidian silver-violet specular bevel
+            RingTier.TEN_THOUSAND_YEAR -> Color(0xFF8B6EC9)
             RingTier.HUNDRED_THOUSAND_YEAR -> Color(0xFF7A041B)
-            RingTier.MILLION_YEAR -> Color(0xFF8F4500)
+            RingTier.MILLION_YEAR -> Color(0xFF9C5400)
+            RingTier.GOD_RING -> secondaryColor ?: Color(0xFF80D8FF)
             else -> tier.edgeColor
         }
         val coreCol = when (tier) {
@@ -230,13 +241,14 @@ object SerratedGearRenderer {
             RingTier.HUNDRED_YEAR -> Color(0xFFFFFBE0)
             RingTier.THOUSAND_YEAR -> Color(0xFFFFD9FF)
             RingTier.HUNDRED_THOUSAND_YEAR -> Color(0xFFFFD6DF)
-            RingTier.MILLION_YEAR -> Color(0xFFFFE7A3)
+            RingTier.MILLION_YEAR -> Color(0xFFFFF0B8)
+            RingTier.GOD_RING -> Color(0xFFFFFFFF)
             else -> Color(0xFFFFFFFF)
         }
 
         val depthBright = if (isBackHalf) 0.78f else 1.0f
-        val baseWireW = (rx * 0.022f).coerceIn(1.1f * density, 2.6f * density)
-        val bandW = (baseWireW * tier.bandWidthMult * strokeScale).coerceIn(0.85f * density, 4.2f * density)
+        val baseWireW = (rx * 0.022f).coerceIn(1.1f * density, 2.7f * density)
+        val bandW = (baseWireW * tier.bandWidthMult * strokeScale).coerceIn(0.85f * density, 4.8f * density)
         val blend = if (isBlackRing) BlendMode.SrcOver else BlendMode.Plus
 
         val ringRectTopLeft = Offset(center.x - rx, center.y - ry)
@@ -376,27 +388,46 @@ object SerratedGearRenderer {
         }
 
         // =====================================================================
-        // LAYER 5: TIER-SPECIFIC STRUCTURAL GEOMETRY (ZERO CLUTTER)
-        //   White = smooth translucent jade | Yellow = subtle warm wave
-        //   Purple = crystal sawtooth       | Black  = Obsidian-Iron razor teeth
-        //   Red   = Blood-Jade + inner gold rail | Gold = Sovereign dual rails + 4 seals
+        // LAYER 5: 7-TIER STRUCTURAL GEOMETRY ESCALATION
+        //   White(0) = smooth + 2 pearls | Yellow(14) = warm wave teeth
+        //   Purple(18) = sharp teeth + 4 nodes | Black(22) = obsidian barbs + inner rail
+        //   Red(28/20) = crimson counter-rotating dual gear + 4 blood-jade crystals
+        //   Million(34/24) = platinum-gold dual gear + outer rail + 6 star sigils
+        //   GodRing(42/28) = 3-layer celestial star-crown + 8 sacred seals + dual-god halo
         // =====================================================================
         val toothCount = tier.toothCount
-        if (!isWhiteRing) {
-            val depthRatio = when {
-                isYellowRing -> 0.032f
-                isBlackRing -> 0.064f
-                else -> 0.054f
+        if (isWhiteRing) {
+            // 10-Year White Ring: pure smooth ring + 2 gentle orbiting spirit pearls
+            for (k in 0 until 2) {
+                val a = rotRad * 0.8f + k * PI.toFloat()
+                val px = center.x + cos(a) * rx
+                val py = center.y + sin(a) * ry
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.82f * alphaScale * depthBright),
+                    radius = (bandW * 0.9f).coerceIn(1.6f, 3.6f),
+                    center = Offset(px, py),
+                    blendMode = BlendMode.Plus
+                )
+            }
+        } else if (toothCount > 0) {
+            val depthRatio = when (tier) {
+                RingTier.HUNDRED_YEAR -> 0.034f
+                RingTier.THOUSAND_YEAR -> 0.048f
+                RingTier.TEN_THOUSAND_YEAR -> 0.068f
+                RingTier.HUNDRED_THOUSAND_YEAR -> 0.058f
+                RingTier.MILLION_YEAR -> 0.062f
+                RingTier.GOD_RING -> 0.072f
+                else -> 0.04f
             }
             buildSerratedGearPathInto(
                 path = scratchOuterPath,
                 center = center,
-                outerRadiusX = rx * 1.024f,
-                outerRadiusY = ry * 1.024f,
+                outerRadiusX = rx * (if (isGodRing) 1.045f else 1.024f),
+                outerRadiusY = ry * (if (isGodRing) 1.045f else 1.024f),
                 toothDepthRatio = depthRatio,
                 toothCount = toothCount,
                 rotationRad = rotRad,
-                sawtoothSkew = if (isYellowRing) 0.08f * dir else 0.22f * dir
+                sawtoothSkew = if (isYellowRing) 0.08f * dir else 0.24f * dir
             )
             if (isBlackRing) {
                 drawPath(
@@ -412,29 +443,52 @@ object SerratedGearRenderer {
             } else {
                 drawPath(
                     path = scratchOuterPath,
-                    color = neonCol.copy(alpha = (0.42f + castBoost * 0.22f) * alphaScale * depthBright),
+                    color = neonCol.copy(alpha = (0.44f + castBoost * 0.22f) * alphaScale * depthBright),
                     style = Stroke(width = bandW * 1.04f, join = StrokeJoin.Miter),
                     blendMode = BlendMode.Plus
                 )
                 drawPath(
                     path = scratchOuterPath,
-                    color = coreCol.copy(alpha = 0.84f * alphaScale * depthBright),
+                    color = coreCol.copy(alpha = 0.86f * alphaScale * depthBright),
                     style = Stroke(width = (bandW * 0.42f).coerceAtLeast(0.85f), join = StrokeJoin.Miter),
                     blendMode = BlendMode.Plus
                 )
             }
         }
 
-        // Blood-Jade inner crimson-gold filament rail (100k Red) & Sovereign inner gear (1M Gold)
-        if ((isRedRing || isGoldRing) && rx > 16f * density) {
+        // Thousand-Year Purple Ring: 4 crystal cardinal nodes
+        if (tier == RingTier.THOUSAND_YEAR && rx > 14f * density) {
+            val nodeR = (bandW * 0.95f).coerceIn(1.8f, 4.0f)
+            for (k in 0 until 4) {
+                val a = rotRad * 0.9f + k * (PI.toFloat() * 0.5f)
+                drawCircle(
+                    color = Color(0xFFFFD9FF).copy(alpha = 0.86f * alphaScale * depthBright),
+                    radius = nodeR,
+                    center = Offset(center.x + cos(a) * rx, center.y + sin(a) * ry),
+                    blendMode = BlendMode.Plus
+                )
+            }
+        }
+
+        // 100k Red (20 inner), 1M Gold (24 inner), and 10th God Ring (28 inner): counter-rotating inner gear
+        if ((isRedRing || isMillionRing || isGodRing) && rx > 14f * density) {
             val innerRx = rx * 0.875f
             val innerRy = ry * 0.875f
+            val innerToothCount = when {
+                isGodRing -> 28
+                isMillionRing -> 24
+                else -> 20
+            }
+            val innerRailCol = when {
+                isGodRing -> secondaryColor ?: Color(0xFF80F4FF)
+                isMillionRing -> Color(0xFFFFF5B8)
+                else -> Color(0xFFFFD180)
+            }
             drawOval(
-                color = (if (isRedRing) Color(0xFFFFD180) else Color(0xFFFFF5B8))
-                    .copy(alpha = 0.64f * alphaScale * depthBright),
+                color = innerRailCol.copy(alpha = 0.68f * alphaScale * depthBright),
                 topLeft = Offset(center.x - innerRx, center.y - innerRy),
                 size = Size(innerRx * 2f, innerRy * 2f),
-                style = Stroke(width = (bandW * 0.34f).coerceAtLeast(0.85f)),
+                style = Stroke(width = (bandW * 0.36f).coerceAtLeast(0.85f)),
                 blendMode = BlendMode.Plus
             )
             buildSerratedGearPathInto(
@@ -442,33 +496,54 @@ object SerratedGearRenderer {
                 center = center,
                 outerRadiusX = rx * 0.91f,
                 outerRadiusY = ry * 0.91f,
-                toothDepthRatio = 0.052f,
-                toothCount = (toothCount * 3) / 4,
-                rotationRad = -rotRad * 1.20f,
+                toothDepthRatio = 0.054f,
+                toothCount = innerToothCount,
+                rotationRad = -rotRad * 1.24f,
                 sawtoothSkew = -0.22f * dir
             )
             drawPath(
                 path = scratchInnerPath,
-                color = neonCol.copy(alpha = 0.62f * alphaScale * depthBright),
+                color = (if (isGodRing && secondaryColor != null) secondaryColor else neonCol).copy(alpha = 0.68f * alphaScale * depthBright),
                 style = Stroke(width = (bandW * 0.48f).coerceAtLeast(0.9f), join = StrokeJoin.Miter),
                 blendMode = BlendMode.Plus
             )
         }
 
-        // God-King 1M Gold Ring: pure outer sacred rail + 4 crisp minimal diamond divine seals
-        if (isGoldRing && rx > 20f * density) {
-            val outerRailRx = rx * 1.078f
-            val outerRailRy = ry * 1.078f
-            drawOval(
-                color = Color(0xFFFFF8CC).copy(alpha = 0.58f * alphaScale * depthBright),
-                topLeft = Offset(center.x - outerRailRx, center.y - outerRailRy),
-                size = Size(outerRailRx * 2f, outerRailRy * 2f),
-                style = Stroke(width = (bandW * 0.32f).coerceAtLeast(0.85f)),
-                blendMode = BlendMode.Plus
-            )
-            val sealSize = (bandW * 1.05f).coerceIn(2.4f, 6.0f)
-            for (k in 0 until 4) {
-                val a = rotRad * 0.7f + k * (PI.toFloat() * 0.5f)
+        // Diamond seals: 4 on 100k Red, 6 on 1M Gold, 8 on 10th God Ring + outer sacred rail
+        if ((isRedRing || isMillionRing || isGodRing) && rx > 16f * density) {
+            if (isMillionRing || isGodRing) {
+                val outerRailRx = rx * (if (isGodRing) 1.115f else 1.075f)
+                val outerRailRy = ry * (if (isGodRing) 1.115f else 1.075f)
+                drawOval(
+                    color = (if (isGodRing) (secondaryColor ?: Color(0xFF9AF4FF)) else Color(0xFFFFF8CC))
+                        .copy(alpha = (if (isGodRing) 0.78f else 0.58f) * alphaScale * depthBright),
+                    topLeft = Offset(center.x - outerRailRx, center.y - outerRailRy),
+                    size = Size(outerRailRx * 2f, outerRailRy * 2f),
+                    style = Stroke(width = (bandW * (if (isGodRing) 0.44f else 0.32f)).coerceAtLeast(0.9f)),
+                    blendMode = BlendMode.Plus
+                )
+            }
+            if (isGodRing && secondaryColor != null) {
+                // Dual-God 10th God Ring: third outer halo tinted with Secondary God's divine color!
+                val dualRx = rx * 1.165f
+                val dualRy = ry * 1.165f
+                drawOval(
+                    color = secondaryColor.copy(alpha = 0.54f * alphaScale * depthBright),
+                    topLeft = Offset(center.x - dualRx, center.y - dualRy),
+                    size = Size(dualRx * 2f, dualRy * 2f),
+                    style = Stroke(width = (bandW * 0.78f).coerceAtLeast(1.4f)),
+                    blendMode = BlendMode.Plus
+                )
+            }
+            val sealCount = when {
+                isGodRing -> 8
+                isMillionRing -> 6
+                else -> 4
+            }
+            val sealSize = (bandW * (if (isGodRing) 1.25f else 1.02f)).coerceIn(2.2f, 6.8f)
+            val stepAngle = (2f * PI.toFloat()) / sealCount
+            for (k in 0 until sealCount) {
+                val a = rotRad * 0.75f + k * stepAngle
                 val sx = center.x + cos(a) * rx
                 val sy = center.y + sin(a) * ry
                 scratchTertiaryPath.reset()
@@ -477,9 +552,15 @@ object SerratedGearRenderer {
                 scratchTertiaryPath.lineTo(sx, sy + sealSize)
                 scratchTertiaryPath.lineTo(sx - sealSize * 0.75f, sy)
                 scratchTertiaryPath.close()
+                val sealColor = when {
+                    isGodRing && secondaryColor != null && k % 2 == 1 -> secondaryColor
+                    isGodRing -> Color(0xFFFFFFFF)
+                    isMillionRing -> Color(0xFFFFFCE0)
+                    else -> Color(0xFFFFB8C6)
+                }
                 drawPath(
                     path = scratchTertiaryPath,
-                    color = Color(0xFFFFFCE0).copy(alpha = 0.90f * alphaScale * depthBright),
+                    color = sealColor.copy(alpha = 0.92f * alphaScale * depthBright),
                     blendMode = BlendMode.Plus
                 )
             }
@@ -487,9 +568,9 @@ object SerratedGearRenderer {
     }
 
     /**
-     * Draws a cleanly spaced, tier-proportionally scaled stack of horizontal spirit rings.
-     * Preserves clear White < Yellow < Purple < Black < Red < Gold diameter & band differentiation
-     * while preventing 5-9 rings from tangling into each other.
+     * Draws a cleanly spaced, genuinely tier-proportionally scaled stack of up to 10 spirit rings.
+     * Preserves unmistakable 7-tier diameter & band escalation:
+     * White(0.62) < Yellow(0.74) < Purple(0.88) < Black(1.03) < Red(1.20) < Million(1.38) < GodRing(1.54).
      */
     fun DrawScope.drawRingStack(
         rings: List<SpiritRing>,
@@ -504,21 +585,20 @@ object SerratedGearRenderer {
         shatteredSlots: Set<Int> = emptySet(),
         pass: RingPass = RingPass.FULL
     ) {
-        if (rings.isEmpty()) return
+        if (rings.isEmpty() || size.width <= 1f || size.height <= 1f) return
 
         val count = rings.size
-        // For 6..9 rings, thin strokes, flatten perspective slightly, and soften front-half pass so
-        // rings form an elegant layered halo around the character's feet/lower body without obscuring hero/soul!
         val densityStrokeScale = when {
-            count >= 8 -> 0.62f
-            count >= 6 -> 0.72f
+            count >= 9 -> 0.60f
+            count >= 7 -> 0.68f
+            count >= 5 -> 0.80f
             else -> 1.0f
         }
         val effectiveHeight = totalStackHeight
         val effectiveTilt = tiltY.coerceIn(0.20f, 0.30f)
-        val passAlpha = if (pass == RingPass.FRONT_HALF && count >= 6) 0.72f else 1.0f
+        val passAlpha = if (pass == RingPass.FRONT_HALF && count >= 6) 0.74f else 1.0f
 
-        val weights = rings.map { 0.88f + it.tier.visualScale * 0.24f }
+        val weights = rings.map { 0.84f + it.tier.visualScale * 0.26f }
         val totalWeight = weights.sum().coerceAtLeast(0.1f)
         var accWeight = 0f
 
@@ -531,11 +611,12 @@ object SerratedGearRenderer {
                 val yPos = baseCenter.y - (t * effectiveHeight)
 
                 val slotFrac = if (count == 1) 0.45f else idx.toFloat() / (count - 1).toFloat()
-                // Natural spindle halo framing torso cleanly (zero inverted-cone flare)
-                val spindleFactor = 1.06f - kotlin.math.abs(slotFrac - 0.45f) * 0.24f
-                val tierScale = 0.94f + (ring.tier.visualScale - 0.80f) * 0.22f
-                val rx = (baseMid * spindleFactor * tierScale).coerceIn(minRadiusX * 0.86f, maxRadiusX * 1.04f)
+                val spindleFactor = 1.03f - kotlin.math.abs(slotFrac - 0.48f) * 0.14f
+                // True proportional 7-tier diameter scaling (0.62 -> 1.54 directly visible!)
+                val normalizedTierScale = (ring.tier.visualScale / 1.03f).coerceIn(0.60f, 1.52f)
+                val rx = (baseMid * spindleFactor * normalizedTierScale).coerceIn(minRadiusX * 0.62f, maxRadiusX * 1.32f)
                 val ry = rx * effectiveTilt
+                val dualGodColor = ring.secondaryGodPosition?.let { Color(it.accentHex) }
 
                 drawSerratedSpiritRing(
                     center = Offset(baseCenter.x, yPos),
@@ -548,9 +629,10 @@ object SerratedGearRenderer {
                     isCastFlaring = isFlaring,
                     castBoost = if (isFlaring) sin(castProgress * PI).toFloat() else 0f,
                     alphaScale = if (isFlaring) 1.0f else passAlpha,
-                    isDetailed = count <= 4,
+                    isDetailed = count <= 5 || ring.isGodRing,
                     pass = pass,
-                    strokeScale = if (isFlaring) 1.0f else densityStrokeScale
+                    strokeScale = if (isFlaring || ring.isGodRing) 1.0f else densityStrokeScale,
+                    secondaryColor = dualGodColor
                 )
             }
             accWeight += wFrac
@@ -577,13 +659,13 @@ fun MiniSerratedGearBadge(
     }
 
     Canvas(modifier = modifier.clipToBounds()) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         val timeSec = frameTime.longValue / 1_000_000_000f
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val scaleNorm = (0.76f + (tier.visualScale - 0.80f) * 0.40f).coerceIn(0.76f, 0.96f)
+        val scaleNorm = (0.68f + (tier.visualScale - 0.62f) * 0.34f).coerceIn(0.68f, 1.00f)
         val r = (size.minDimension * 0.42f * scaleNorm).coerceAtLeast(8f)
 
-        // Elemental core backdrop glow so different element skills are immediately distinguishable (Item 9)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(element.color.copy(alpha = 0.46f), Color.Transparent),
@@ -603,25 +685,23 @@ fun MiniSerratedGearBadge(
                 element = element,
                 timeSec = timeSec,
                 ringIndex = tier.ordinal,
-                isDetailed = false
+                isDetailed = tier == RingTier.GOD_RING
+            )
+            // Crisp inner elemental gem reusing scratchGemPath (zero per-frame allocation)
+            val gemR = (r * 0.34f).coerceAtLeast(3.5f)
+            scratchGemPath.reset()
+            scratchGemPath.moveTo(cx, cy - gemR)
+            scratchGemPath.lineTo(cx + gemR * 0.82f, cy)
+            scratchGemPath.lineTo(cx, cy + gemR)
+            scratchGemPath.lineTo(cx - gemR * 0.82f, cy)
+            scratchGemPath.close()
+            drawPath(path = scratchGemPath, color = element.color.copy(alpha = 0.95f))
+            drawCircle(
+                color = element.glowColor,
+                radius = (gemR * 0.42f).coerceAtLeast(1.8f),
+                center = Offset(cx, cy)
             )
         }
-
-        // Crisp inner elemental gem emblem distinguishing Fire/Ice/Thunder/Grass/Metal/Poison/Light/Dark/Wind/Earth
-        val gemR = (r * 0.34f).coerceAtLeast(3.5f)
-        val gemPath = Path().apply {
-            moveTo(cx, cy - gemR)
-            lineTo(cx + gemR * 0.82f, cy)
-            lineTo(cx, cy + gemR)
-            lineTo(cx - gemR * 0.82f, cy)
-            close()
-        }
-        drawPath(path = gemPath, color = element.color.copy(alpha = 0.95f))
-        drawCircle(
-            color = element.glowColor,
-            radius = (gemR * 0.42f).coerceAtLeast(1.8f),
-            center = Offset(cx, cy)
-        )
     }
 }
 
@@ -635,7 +715,8 @@ fun SerratedGearShowcaseCanvas(
     heroElement: ElementType? = null,
     heroSpriteKey: String? = null,
     isHeroEvolved: Boolean = false,
-    heroSoulId: String = ""
+    heroSoulId: String = "",
+    divineArmor: DivineArmor? = null
 ) {
     val engine = remember { HighFpsParticleEngine() }
     val frameNanos = remember { mutableLongStateOf(0L) }
@@ -674,10 +755,17 @@ fun SerratedGearShowcaseCanvas(
         }
     }
 
-    Canvas(modifier = modifier.clipToBounds()) {
+    Canvas(
+        modifier = modifier
+            .clipToBounds()
+            .onSizeChanged { sz ->
+                if (sz.width > 0 && sz.height > 0) {
+                    canvasSize.value = Size(sz.width.toFloat(), sz.height.toFloat())
+                }
+            }
+    ) {
         val tick = frameNanos.longValue
-        if (tick < 0L) return@Canvas
-        canvasSize.value = size
+        if (tick < 0L || size.width <= 1f || size.height <= 1f) return@Canvas
         engine.scaleFactor = (density / 2.6f).coerceIn(0.65f, 1.35f)
 
         val timeSec = elapsedSec.floatValue
@@ -778,7 +866,8 @@ fun SerratedGearShowcaseCanvas(
                         element = heroElement,
                         isEvolved = isHeroEvolved,
                         frameIndex = frameIdx,
-                        animPhase = timeSec * 0.5f
+                        animPhase = timeSec * 0.5f,
+                        divineArmor = divineArmor
                     )
                 }
                 with(SerratedGearRenderer) {

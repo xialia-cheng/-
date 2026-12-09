@@ -124,8 +124,9 @@ object GameEventsAndSkills {
             RingTier.TEN_THOUSAND_YEAR -> 18
             RingTier.HUNDRED_THOUSAND_YEAR -> 30
             RingTier.MILLION_YEAR -> 45
+            RingTier.GOD_RING -> 38
         }
-        val mp = (tier.baseMpCost + slotIndex * slotStep).let {
+        val mp = (tier.baseMpCost + slotIndex.coerceAtMost(9) * slotStep).let {
             if (isBonus) (it * 0.85f).toInt() else it
         }
 
@@ -135,7 +136,8 @@ object GameEventsAndSkills {
             RingTier.THOUSAND_YEAR -> "千机"
             RingTier.TEN_THOUSAND_YEAR -> "万劫"
             RingTier.HUNDRED_THOUSAND_YEAR -> "绝世"
-            RingTier.MILLION_YEAR -> "神赐"
+            RingTier.MILLION_YEAR -> "百万"
+            RingTier.GOD_RING -> "神赐"
         }
 
         val candidates = skillCatalog[element].orEmpty()
@@ -225,7 +227,8 @@ object GameEventsAndSkills {
     ): SpiritSkill {
         val tier = RingTier.fromYears(years)
         val tierTag = when (tier) {
-            RingTier.MILLION_YEAR -> "神赐"
+            RingTier.GOD_RING -> "神赐"
+            RingTier.MILLION_YEAR -> "百万年"
             RingTier.HUNDRED_THOUSAND_YEAR -> "十万年"
             RingTier.TEN_THOUSAND_YEAR -> "万年"
             RingTier.THOUSAND_YEAR -> "千年"
@@ -239,6 +242,7 @@ object GameEventsAndSkills {
             RingTier.TEN_THOUSAND_YEAR -> 18
             RingTier.HUNDRED_THOUSAND_YEAR -> 30
             RingTier.MILLION_YEAR -> 45
+            RingTier.GOD_RING -> 38
         }
         val mp = tier.baseMpCost + 6 * slotStep
         val avatarShield = when {
@@ -279,11 +283,13 @@ object GameEventsAndSkills {
             RingTier.TEN_THOUSAND_YEAR -> 18
             RingTier.HUNDRED_THOUSAND_YEAR -> 30
             RingTier.MILLION_YEAR -> 45
+            RingTier.GOD_RING -> 38
         }
-        val mp = (tier.baseMpCost + slotIndex * slotStep).let { if (isBonus) (it * 0.85f).toInt() else it }
+        val mp = (tier.baseMpCost + slotIndex.coerceAtMost(9) * slotStep).let { if (isBonus) (it * 0.85f).toInt() else it }
         if (skill.effectType == SkillEffectType.MARTIAL_SOUL_AVATAR) {
             val tierTag = when (tier) {
-                RingTier.MILLION_YEAR -> "神赐"
+                RingTier.GOD_RING -> "神赐"
+                RingTier.MILLION_YEAR -> "百万年"
                 RingTier.HUNDRED_THOUSAND_YEAR -> "十万年"
                 RingTier.TEN_THOUSAND_YEAR -> "万年"
                 RingTier.THOUSAND_YEAR -> "千年"
@@ -308,7 +314,8 @@ object GameEventsAndSkills {
             RingTier.THOUSAND_YEAR -> "千机"
             RingTier.TEN_THOUSAND_YEAR -> "万劫"
             RingTier.HUNDRED_THOUSAND_YEAR -> "绝世"
-            RingTier.MILLION_YEAR -> "神赐"
+            RingTier.MILLION_YEAR -> "百万"
+            RingTier.GOD_RING -> "神赐"
         }
         val nextName = if (isBonus || tier.ordinal >= RingTier.HUNDRED_THOUSAND_YEAR.ordinal) {
             skill.baseName
@@ -410,7 +417,8 @@ object GameEventsAndSkills {
 
         val negativePool = buildNegativeEvents(stageIndex)
         val positivePool = buildPositiveEvents(stageIndex, player)
-        val isNegative = Random.nextFloat() < (if (forceSudden) 0.65f else 0.50f)
+        val negChance = if (forceSudden) (player.difficulty.negEventWeight + 0.15f).coerceAtMost(0.75f) else player.difficulty.negEventWeight
+        val isNegative = Random.nextFloat() < negChance
         return pickUnseen(if (isNegative) negativePool else positivePool)
     }
 
@@ -696,7 +704,7 @@ object GameEventsAndSkills {
                 tone = EventTone.FORTUNE,
                 flavorQuote = "“打破血脉枷锁，方见真皇真神！”",
                 options = listOf(
-                    DungeonEventOption("evolve_now", "引动血脉共鸣（消耗80金魂币）", "武魂进化为终极形态，攻击/生命/防御永久+25%（魂力+12%）！"),
+                    DungeonEventOption("evolve_now", "引动血脉共鸣（消耗80金魂币）", "武魂进化为终极形态，攻击/生命永久+22%、防御+18%（魂力+12%）！"),
                     DungeonEventOption("absorb_shard", "只汲取外围星辉微光", "获得120金魂币并恢复40%生命")
                 )
             )
@@ -711,7 +719,7 @@ object GameEventsAndSkills {
                 tone = EventTone.FORTUNE,
                 flavorQuote = "“百年难遇之双生武魂，注定俯瞰大陆！”",
                 options = listOf(
-                    DungeonEventOption("awaken_twin", "觉醒第二武魂（昊天锤/六翼天使）", "解锁双生武魂切换与独立魂环槽，攻击+12%"),
+                    DungeonEventOption("awaken_twin", "觉醒第二武魂（昊天锤/六翼天使）", "解锁双生武魂切换与独立魂环槽，攻击+10%"),
                     DungeonEventOption("refine_main", "散去虚影反哺主武魂", "底蕴年限+2,600年，暴击率+6%")
                 )
             )

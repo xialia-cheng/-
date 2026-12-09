@@ -72,7 +72,7 @@ enum class GodPosition(
     SEA_GOD(
         displayName = "海神",
         domainName = "沧海神域",
-        domainDesc = "魂技神技耗蓝 -30% · 每回合回复 10% 魂力",
+        domainDesc = "魂技神技耗蓝 -30% · 每回合回复 6% 魂力并+4神力",
         element = ElementType.ICE,
         divineSkillName = "黄金十三戟 · 无定风波",
         divineSkillDesc = "沧海神力贯穿并强制冻结目标 1 回合",
@@ -137,15 +137,141 @@ enum class GodPosition(
     )
 }
 
+enum class DivineArmor(
+    val godPosition: GodPosition,
+    val displayName: String,
+    val passiveName: String,
+    val passiveDesc: String,
+    val hpPct: Float = 0f,
+    val atkPct: Float = 0f,
+    val defPct: Float = 0f,
+    val mpPct: Float = 0f,
+    val spdFlat: Int = 0,
+    val critBonus: Float = 0f,
+    val critDmgBonus: Float = 0f,
+    val armorPenBonus: Float = 0f,
+    val dmgReductionPct: Float = 0f,
+    val shieldBoostPct: Float = 0f,
+    val dotDmgBonus: Float = 0f,
+    val skillDmgBonus: Float = 0f,
+    val vampPct: Float = 0f,
+    val turnHpRegenPct: Float = 0f,
+    val primaryHex: Long,
+    val accentHex: Long,
+    val auraHex: Long
+) {
+    SEA_GOD_ARMOR(
+        godPosition = GodPosition.SEA_GOD,
+        displayName = "海神八翼鎏金神装",
+        passiveName = "海神之光",
+        passiveDesc = "开战及每3回合凝结18%瀚海神盾；免疫冰冻；盾碎反冲120%防御破盾波",
+        hpPct = 0.22f, defPct = 0.20f, mpPct = 0.25f, dmgReductionPct = 0.12f,
+        primaryHex = 0xFF1D6FA5, accentHex = 0xFFFFD864, auraHex = 0xFF4AD8FF
+    ),
+    ASURA_ARMOR(
+        godPosition = GodPosition.ASURA_GOD,
+        displayName = "修罗血狱魔纹神装",
+        passiveName = "修罗杀神铠",
+        passiveDesc = "HP<55%额外+20%攻；受击反震18%真伤(≤80%攻)；免疫眩晕与诅咒",
+        atkPct = 0.28f, critBonus = 0.12f, critDmgBonus = 0.35f, armorPenBonus = 0.18f,
+        primaryHex = 0xFF3A0D16, accentHex = 0xFFFF3855, auraHex = 0xFFFF6B81
+    ),
+    ANGEL_ARMOR(
+        godPosition = GodPosition.ANGEL_GOD,
+        displayName = "六翼炽金天使神装",
+        passiveName = "炽天使圣铠",
+        passiveDesc = "回合末净化1项异常并回6%血；每战1次圣光免死回45%血",
+        atkPct = 0.20f, defPct = 0.22f, hpPct = 0.18f, shieldBoostPct = 0.30f,
+        primaryHex = 0xFFF7F1DC, accentHex = 0xFFFFC947, auraHex = 0xFFFFEA99
+    ),
+    RAKSHASA_ARMOR(
+        godPosition = GodPosition.RAKSHASA_GOD,
+        displayName = "紫冥魔纹罗刹神装",
+        passiveName = "罗刹魔铠",
+        passiveDesc = "受击反叠2层剧毒并诅咒1T；目标每层剧毒使其承受全伤害+5%",
+        atkPct = 0.24f, spdFlat = 18, dotDmgBonus = 0.40f, vampPct = 0.12f,
+        primaryHex = 0xFF2B1242, accentHex = 0xFFC864FF, auraHex = 0xFF8CFF6A
+    ),
+    LIFE_ARMOR(
+        godPosition = GodPosition.LIFE_GOD,
+        displayName = "翡翠森罗生命神装",
+        passiveName = "生灵圣裳",
+        passiveDesc = "过量治疗80%转神木护盾(上限40%血)；免疫毒/灼；每战1次生命免死回50%血",
+        hpPct = 0.35f, defPct = 0.22f, turnHpRegenPct = 0.10f, dmgReductionPct = 0.15f,
+        primaryHex = 0xFF14593C, accentHex = 0xFF66F5A8, auraHex = 0xFFA6FFD0
+    ),
+    DESTRUCTION_ARMOR(
+        godPosition = GodPosition.DESTRUCTION_GOD,
+        displayName = "紫霄雷霆毁灭神装",
+        passiveName = "紫霄雷铠",
+        passiveDesc = "暴击落雷追加65%攻紫雷真伤；每2回合自动震碎敌方30%护盾",
+        atkPct = 0.26f, critBonus = 0.16f, critDmgBonus = 0.45f, skillDmgBonus = 0.25f,
+        primaryHex = 0xFF1D1138, accentHex = 0xFFA77BFF, auraHex = 0xFFD0B3FF
+    );
+
+    companion object {
+        fun forPosition(position: GodPosition): DivineArmor = entries.first { it.godPosition == position }
+    }
+}
+
 enum class SuperArtifact(
     val displayName: String,
     val desc: String,
-    val element: ElementType
+    val element: ElementType,
+    val activeSkillName: String,
+    val activeSkillDesc: String,
+    val activeDivineCost: Int = 40,
+    val activeCooldown: Int = 3,
+    val accentHex: Long
 ) {
-    SEA_GOD_TRIDENT("海神三叉戟", "每 2 次主动技触发器灵水戟追击并破甲", ElementType.ICE),
-    ASURA_DEMON_SWORD("修罗魔剑", "每 2 次主动技触发杀意剑气追击并诅咒降攻", ElementType.METAL),
-    ANGEL_HOLY_SWORD("天使圣剑", "每 2 次主动技触发圣炎剑弧并附护体圣盾", ElementType.LIGHT),
-    RAKSHASA_SCYTHE("罗刹魔镰", "每 2 次主动技触发魔镰叠毒并吸血回复", ElementType.POISON)
+    SEA_GOD_TRIDENT(
+        displayName = "海神三叉戟",
+        desc = "每2次主动技触发水戟追击破甲；可主动释放【一去不返】",
+        element = ElementType.ICE,
+        activeSkillName = "黄金十三戟 · 一去不返",
+        activeSkillDesc = "3.4x神伤 + 100%粉碎敌方全部护盾 + 2T定海易伤(+25%)",
+        accentHex = 0xFF3CC7FF
+    ),
+    ASURA_DEMON_SWORD(
+        displayName = "修罗魔剑",
+        desc = "每2次主动技触发杀意剑气诅咒；可主动释放【审判断狱】",
+        element = ElementType.METAL,
+        activeSkillName = "修罗血剑 · 审判断狱",
+        activeSkillDesc = "3.6x无视护盾与80%防御真伤斩，HP<40%斩杀+45% + 2T血狱诅咒",
+        accentHex = 0xFFFF4D66
+    ),
+    ANGEL_HOLY_SWORD(
+        displayName = "天使圣剑",
+        desc = "每2次主动技触发圣炎剑弧凝盾；可主动释放【太阳真火裁决】",
+        element = ElementType.LIGHT,
+        activeSkillName = "天使圣剑 · 太阳真火裁决",
+        activeSkillDesc = "3.2x圣炎巨剑劈斩 + 叠4层灼烧并立即引爆真伤 + 20%圣盾",
+        accentHex = 0xFFFFD864
+    ),
+    RAKSHASA_SCYTHE(
+        displayName = "罗刹魔镰",
+        desc = "每2次主动技触发魔镰叠毒吸血；可主动释放【噬魂九劫】",
+        element = ElementType.POISON,
+        activeSkillName = "罗刹魔镰 · 噬魂九劫",
+        activeSkillDesc = "2段合计3.3x魔镰收割 + 叠4层剧毒破甲2T + 吸25%血/回15%蓝",
+        accentHex = 0xFFC864FF
+    ),
+    LIFE_ANCIENT_TREE(
+        displayName = "生命古树",
+        desc = "每2次主动技触发古树灵脉回血；可主动释放【创生神佑】",
+        element = ElementType.GRASS,
+        activeSkillName = "生命古树 · 创生神佑",
+        activeSkillDesc = "2.7x古树镇压强制缠绕1T + 全净化 + 回32%生命与25%魂力",
+        accentHex = 0xFF56E896
+    ),
+    DESTRUCTION_SCEPTER(
+        displayName = "毁灭权杖",
+        desc = "每2次主动技触发紫雷轰击碎盾；可主动释放【紫霄神罚雷】",
+        element = ElementType.THUNDER,
+        activeSkillName = "毁灭权杖 · 紫霄神罚雷",
+        activeSkillDesc = "必暴3段合计3.5x天劫紫雷 + 85%震晕1T + 3T深度破甲",
+        accentHex = 0xFF9F7AFF
+    )
 }
 
 enum class DivineRank(
@@ -176,8 +302,11 @@ enum class DivineRank(
 data class GodhoodState(
     val unlocked: Boolean = false,
     val primaryPosition: GodPosition = GodPosition.SEA_GOD,
-    val secondaryPosition: GodPosition? = GodPosition.ASURA_GOD,
-    val unlockedPositions: Set<GodPosition> = setOf(GodPosition.SEA_GOD, GodPosition.ASURA_GOD),
+    val primaryLocked: Boolean = false,
+    val secondaryPosition: GodPosition? = null,
+    val secondaryLocked: Boolean = false,
+    val pendingDualGodTarget: GodPosition? = null,
+    val unlockedPositions: Set<GodPosition> = emptySet(),
     val divinePower: Int = 0,
     val divineSense: Int = 100,
     val positionExp: Int = 0,
@@ -185,14 +314,21 @@ data class GodhoodState(
     val domainTurnsLeft: Int = 0,
     val positionSwapCooldown: Int = 0,
     val divineSkillCooldown: Int = 0,
+    val artifactSkillCooldown: Int = 0,
     val superArtifact: SuperArtifact? = null,
     val artifactSkillCounter: Int = 0,
+    val divineArmor: DivineArmor? = null,
+    val secondaryDivineArmor: DivineArmor? = null,
     val divineRank: DivineRank = DivineRank.MORTAL,
     val clearedDivineBossIds: Set<String> = emptySet(),
     val claimedRankRewards: Set<String> = emptySet()
 ) {
     val divineResonanceLv: Int
         get() = (positionExp / 120).coerceIn(0, 10)
+
+    val canChallengeDualGodTrial: Boolean
+        get() = unlocked && !secondaryLocked && secondaryPosition == null &&
+            divineRank.ordinal >= DivineRank.TIER_1_MAIN_GOD.ordinal
 }
 
 data class EndlessRunState(

@@ -1,5 +1,9 @@
 package com.example.ui.vfx
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -19,6 +22,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -29,9 +35,8 @@ import com.example.data.GameData
 import com.example.engine.FloatingNumberEvent
 import com.example.engine.VfxBurstEvent
 import com.example.model.*
-import com.example.ui.components.HeroLiveStatusHud
 import com.example.ui.theme.*
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -59,6 +64,10 @@ fun PixelBattleStage(
     activeDomain: GodPosition? = null,
     heroAvatarTurns: Int = 0,
     enemyAvatarTurns: Int = 0,
+    luanPiFengStacks: Int = 0,
+    evasionBoostTurns: Int = 0,
+    endlessRun: EndlessRunState? = null,
+    divineArmor: DivineArmor? = null,
     modifier: Modifier = Modifier
 ) {
     val engine = remember { HighFpsParticleEngine() }
@@ -133,10 +142,19 @@ fun PixelBattleStage(
             .background(Color(0xFF141B36))
             .semantics { contentDescription = "像素战斗舞台与环绕人物的锯齿符文魂环高帧率粒子特效" }
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().clipToBounds()) {
+        val resolvedArmor = divineArmor ?: (if (player.godhood.unlocked) (player.godhood.divineArmor ?: DivineArmor.forPosition(player.godhood.primaryPosition)) else null)
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
+                .onSizeChanged { sz ->
+                    if (sz.width > 0 && sz.height > 0) {
+                        lastCanvasSize.value = Size(sz.width.toFloat(), sz.height.toFloat())
+                    }
+                }
+        ) {
             val unusedTick = frameTick.longValue
-            if (unusedTick < 0L) return@Canvas
-            lastCanvasSize.value = size
+            if (unusedTick < 0L || size.width <= 1f || size.height <= 1f) return@Canvas
             engine.scaleFactor = density / 2.2f
 
             val time = elapsedSec.floatValue
@@ -155,43 +173,9 @@ fun PixelBattleStage(
             // 1. Chapter-Specific Parallax Pixel Stage Backdrop
             drawChapterBackdrop(stageIndex.coerceIn(0, 6), w, h, floorY, time)
 
-            // 1.5 Restrained Background-Only Divine Domain Aura (never obscures foreground sprites/rings)
+            // 1.5 Bespoke 6-God Sustained Divine Domain Stage Backdrops (background layer only — zero sprite occlusion!)
             if (activeDomain != null) {
-                val domainTint = Color(activeDomain.domainTintHex)
-                val accent = Color(activeDomain.accentHex)
-                val pulse = 0.85f + 0.15f * sin(time * 2.1f)
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            domainTint.copy(alpha = 0.24f * pulse),
-                            domainTint.copy(alpha = 0.14f),
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = floorY * 1.05f
-                    ),
-                    topLeft = Offset.Zero,
-                    size = Size(w, floorY * 1.05f)
-                )
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, accent.copy(alpha = 0.42f * pulse), Color.Transparent)
-                    ),
-                    start = Offset(w * 0.08f, floorY),
-                    end = Offset(w * 0.92f, floorY),
-                    strokeWidth = 2f
-                )
-                for (i in 0 until 10) {
-                    val phase = (time * 0.18f + i * 0.37f) % 1f
-                    val mx = w * (0.08f + ((i * 89) % 84) / 100f) + sin(time * 1.4f + i) * 6f
-                    val my = floorY * (0.95f - phase * 0.82f)
-                    val ma = sin(phase * PI).toFloat().coerceIn(0f, 1f) * 0.36f
-                    drawCircle(
-                        color = accent.copy(alpha = ma),
-                        radius = 2.0f + (i % 2) * 1.0f,
-                        center = Offset(mx, my)
-                    )
-                }
+                drawDivineDomainBackdrop(activeDomain, w, h, floorY, time)
             }
 
             // Poised character coordinates + attack lunge arc
@@ -375,7 +359,7 @@ fun PixelBattleStage(
                     drawSerratedSpiritRing(
                         center = enemyRingCenter,
                         radiusX = enemyRx,
-                        radiusY = enemyRx * 0.24f,
+                        radiusY = enemyRx * 0.22f,
                         tier = enemyTier,
                         element = enemy.template.element,
                         timeSec = time * 0.9f,
@@ -386,7 +370,7 @@ fun PixelBattleStage(
                 }
             }
 
-            // 3. PASS B — 2-layer Lunge Afterimages + 32x32 4-frame Hero + 32x32 Human / 28x28 Beast Enemy
+            // 3. PASS B — 2-layer Lunge Afterimages + 32x32 4-frame Hero (+ Divine Armor) + 32x32 Human / 28x28 Beast Enemy
             val heroFrameIdx = floor(time * 4.5f).toInt() % 4
             val enemyFrameIdx = floor(time * 2.8f).toInt() % 2
 
@@ -398,7 +382,8 @@ fun PixelBattleStage(
                         element = soul.element,
                         isEvolved = player.isEvolved,
                         frameIndex = heroFrameIdx,
-                        alpha = 0.24f
+                        alpha = 0.24f,
+                        divineArmor = resolvedArmor
                     )
                     drawHeroSprite(
                         center = Offset(heroX - heroLungeX * 0.30f, heroCenterY),
@@ -406,7 +391,8 @@ fun PixelBattleStage(
                         element = soul.element,
                         isEvolved = player.isEvolved,
                         frameIndex = heroFrameIdx,
-                        alpha = 0.42f
+                        alpha = 0.42f,
+                        divineArmor = resolvedArmor
                     )
                 }
 
@@ -418,7 +404,8 @@ fun PixelBattleStage(
                     hitFlashWhite = engine.heroHitFlashTimer > 0f,
                     frameIndex = heroFrameIdx,
                     hasShield = player.shield > 0,
-                    animPhase = time * 0.6f
+                    animPhase = time * 0.6f,
+                    divineArmor = resolvedArmor
                 )
 
                 drawEnemySprite(
@@ -472,7 +459,7 @@ fun PixelBattleStage(
                     drawSerratedSpiritRing(
                         center = enemyRingCenter,
                         radiusX = enemyRx,
-                        radiusY = enemyRx * 0.20f,
+                        radiusY = enemyRx * 0.22f,
                         tier = enemyTier,
                         element = enemy.template.element,
                         timeSec = time * 0.9f,
@@ -511,26 +498,36 @@ fun PixelBattleStage(
             }
         }
 
-        // Floating Pixel Damage & Status Popups with staggered vertical lanes (below slim top bar)
+        // Floating Pixel Damage & Status Popups with keyed Animatable + graphicsLayer
         floatingNumbers.forEach { pop ->
-            val lane = ((pop.id % 3L).toInt() + 3) % 3
-            val laneTop = (38 + lane * 24).dp
-            val laneSidePad = (26 + (if (lane == 1) 16 else 0)).dp
-            FloatingDamagePopup(
-                event = pop,
-                modifier = Modifier
-                    .align(if (pop.isOnEnemy) Alignment.TopEnd else Alignment.TopStart)
-                    .padding(
-                        top = laneTop,
-                        start = if (!pop.isOnEnemy) laneSidePad else 0.dp,
-                        end = if (pop.isOnEnemy) laneSidePad else 0.dp
-                    )
-            )
+            key(pop.id) {
+                val lane = ((pop.id % 3L).toInt() + 3) % 3
+                val laneTop = (38 + lane * 24).dp
+                val laneSidePad = (26 + (if (lane == 1) 16 else 0)).dp
+                FloatingDamagePopup(
+                    event = pop,
+                    modifier = Modifier
+                        .align(if (pop.isOnEnemy) Alignment.TopEnd else Alignment.TopStart)
+                        .padding(
+                            top = laneTop,
+                            start = if (!pop.isOnEnemy) laneSidePad else 0.dp,
+                            end = if (pop.isOnEnemy) laneSidePad else 0.dp
+                        )
+                )
+            }
         }
 
-        // Slim Single-Line Top Stage Strip (Zero sprite/soul occlusion!)
-        val derivedAtk = remember(player, talents, shatterBuffTurns) {
-            com.example.engine.CombatEngine.computeDerivedStats(player, talents, shatterBuffTurns).atk
+        // Slim Single-Line Top Stage Strip (dynamically synchronized with Avatar/Endless/LuanPiFeng buffs!)
+        val derivedAtk = remember(player, talents, shatterBuffTurns, luanPiFengStacks, evasionBoostTurns, endlessRun, heroAvatarTurns) {
+            com.example.engine.CombatEngine.computeDerivedStats(
+                player = player,
+                talents = talents,
+                shatterBuffTurns = shatterBuffTurns,
+                luanPiFengStacks = luanPiFengStacks,
+                evasionBoostTurns = evasionBoostTurns,
+                endless = endlessRun?.takeIf { it.active },
+                avatarActive = heroAvatarTurns > 0
+            ).atk
         }
         val soulName = if (player.isEvolved) soul.evolvedName else soul.name
         Row(
@@ -786,35 +783,178 @@ private fun DrawScope.drawChapterBackdrop(
     }
 }
 
+/**
+ * Bespoke 6-God Sustained Divine Domain Stage Backdrops (restrained background layer only, zero sprite occlusion).
+ */
+private fun DrawScope.drawDivineDomainBackdrop(
+    domain: GodPosition,
+    w: Float,
+    h: Float,
+    floorY: Float,
+    time: Float
+) {
+    val domainTint = Color(domain.domainTintHex)
+    val accent = Color(domain.accentHex)
+    val pulse = 0.85f + 0.15f * sin(time * 2.1f)
+
+    // Atmospheric tint wash over sky
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                domainTint.copy(alpha = 0.30f * pulse),
+                domainTint.copy(alpha = 0.16f),
+                Color.Transparent
+            ),
+            startY = 0f,
+            endY = floorY * 1.05f
+        ),
+        topLeft = Offset.Zero,
+        size = Size(w, floorY * 1.05f)
+    )
+
+    // Bespoke domain architectural/elemental motif
+    when (domain) {
+        GodPosition.SEA_GOD -> {
+            // Luminous ocean swells along horizon + sacred golden trident constellation in sky
+            for (wave in 0..2) {
+                val wy = floorY - (wave * 7f) + sin(time * 2.2f + wave * 1.3f) * 3f
+                drawLine(
+                    brush = Brush.horizontalGradient(listOf(Color.Transparent, accent.copy(alpha = 0.36f), Color.Transparent)),
+                    start = Offset(w * 0.05f, wy),
+                    end = Offset(w * 0.95f, wy),
+                    strokeWidth = 2.0f,
+                    blendMode = BlendMode.Plus
+                )
+            }
+            val cx = w * 0.50f
+            val cy = floorY * 0.34f
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color(0x32FFE57F), Color.Transparent), Offset(cx, cy), w * 0.16f),
+                radius = w * 0.16f, center = Offset(cx, cy), blendMode = BlendMode.Plus
+            )
+            drawLine(Color(0x55FFE57F), Offset(cx, cy - 22f), Offset(cx, cy + 26f), strokeWidth = 2.4f, blendMode = BlendMode.Plus)
+            drawLine(Color(0x5542E5FF), Offset(cx - 14f, cy - 12f), Offset(cx - 14f, cy + 4f), strokeWidth = 2.0f, blendMode = BlendMode.Plus)
+            drawLine(Color(0x5542E5FF), Offset(cx + 14f, cy - 12f), Offset(cx + 14f, cy + 4f), strokeWidth = 2.0f, blendMode = BlendMode.Plus)
+        }
+        GodPosition.ASURA_GOD -> {
+            // Crimson Blood Moon + faint hovering murder-sword silhouettes in the distant sky
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color(0x42FF2A4D), Color(0x18FF2A4D), Color.Transparent), Offset(w * 0.50f, floorY * 0.30f), h * 0.22f),
+                radius = h * 0.22f, center = Offset(w * 0.50f, floorY * 0.30f), blendMode = BlendMode.Plus
+            )
+            for (s in 0..3) {
+                val sx = w * (0.16f + s * 0.22f)
+                val sy = floorY * 0.28f + sin(time * 2.0f + s) * 5f
+                drawLine(Color(0x45FF4260), Offset(sx, sy), Offset(sx, sy + 30f), strokeWidth = 2.4f, blendMode = BlendMode.Plus)
+                drawLine(Color(0x45FFD859), Offset(sx - 6f, sy + 20f), Offset(sx + 6f, sy + 20f), strokeWidth = 1.8f, blendMode = BlendMode.Plus)
+            }
+        }
+        GodPosition.ANGEL_GOD -> {
+            // Cathedral sunbeams angling down + warm golden halo arch
+            for (ray in 0..3) {
+                val rx = w * (0.20f + ray * 0.20f)
+                drawLine(
+                    color = Color(0x28FFF4B8),
+                    start = Offset(rx - 14f, 0f),
+                    end = Offset(rx + 20f, floorY),
+                    strokeWidth = 14f,
+                    blendMode = BlendMode.Plus
+                )
+            }
+            drawOval(
+                color = Color(0x38FFE57F),
+                topLeft = Offset(w * 0.32f, floorY * 0.14f),
+                size = Size(w * 0.36f, floorY * 0.42f),
+                style = Stroke(width = 1.8f),
+                blendMode = BlendMode.Plus
+            )
+        }
+        GodPosition.RAKSHASA_GOD -> {
+            // Abyssal violet magic circle on floor + floating spectral venom orbs
+            drawOval(
+                color = accent.copy(alpha = 0.28f * pulse),
+                topLeft = Offset(w * 0.14f, floorY - 6f),
+                size = Size(w * 0.72f, (h - floorY) * 0.65f),
+                style = Stroke(width = 2.2f),
+                blendMode = BlendMode.Plus
+            )
+            for (i in 0 until 8) {
+                val a = time * 0.6f + i * (PI.toFloat() * 0.25f)
+                val ox = w * 0.50f + cos(a) * w * 0.34f
+                val oy = floorY * 0.44f + sin(a * 1.4f) * floorY * 0.22f
+                drawCircle(Color(0x4872FF9A), radius = 3.2f, center = Offset(ox, oy), blendMode = BlendMode.Plus)
+            }
+        }
+        GodPosition.LIFE_GOD -> {
+            // Emerald World-Tree light canopy glow + rising jade vitality fireflies
+            drawOval(
+                brush = Brush.radialGradient(listOf(Color(0x344CE68A), Color.Transparent), Offset(w * 0.50f, floorY * 0.20f), w * 0.42f),
+                topLeft = Offset(w * 0.12f, 0f),
+                size = Size(w * 0.76f, floorY * 0.55f),
+                blendMode = BlendMode.Plus
+            )
+        }
+        GodPosition.DESTRUCTION_GOD -> {
+            // Deep-purple storm horizon + intermittent jagged distant violet thunderbolts
+            val boltFlash = ((sin(time * 7.5f) + 1f) * 0.5f).coerceIn(0f, 1f)
+            if (boltFlash > 0.65f) {
+                val bx = w * (0.28f + ((time.toInt() % 3) * 0.22f))
+                drawLine(Color(0x66D066FF), Offset(bx, 0f), Offset(bx - 12f, floorY * 0.45f), strokeWidth = 2.2f, blendMode = BlendMode.Plus)
+                drawLine(Color(0x66FFFFFF), Offset(bx - 12f, floorY * 0.45f), Offset(bx + 8f, floorY * 0.90f), strokeWidth = 1.6f, blendMode = BlendMode.Plus)
+            }
+        }
+    }
+
+    // Horizon energy line & rising ambient motes
+    drawLine(
+        brush = Brush.horizontalGradient(
+            colors = listOf(Color.Transparent, accent.copy(alpha = 0.45f * pulse), Color.Transparent)
+        ),
+        start = Offset(w * 0.08f, floorY),
+        end = Offset(w * 0.92f, floorY),
+        strokeWidth = 2f
+    )
+    for (i in 0 until 10) {
+        val phase = (time * 0.18f + i * 0.37f) % 1f
+        val mx = w * (0.08f + ((i * 89) % 84) / 100f) + sin(time * 1.4f + i) * 6f
+        val my = floorY * (0.95f - phase * 0.82f)
+        val ma = sin(phase * PI).toFloat().coerceIn(0f, 1f) * 0.38f
+        drawCircle(
+            color = accent.copy(alpha = ma),
+            radius = 2.1f + (i % 2) * 1.0f,
+            center = Offset(mx, my),
+            blendMode = BlendMode.Plus
+        )
+    }
+}
+
 @Composable
 private fun FloatingDamagePopup(
     event: FloatingNumberEvent,
     modifier: Modifier = Modifier
 ) {
-    val scale = remember(event.id) { androidx.compose.animation.core.Animatable(0.72f) }
-    var visible by remember(event.id) { mutableStateOf(true) }
-    var yOffset by remember(event.id) { mutableFloatStateOf(0f) }
+    val scale = remember(event.id) { Animatable(0.72f) }
+    val riseProgress = remember(event.id) { Animatable(0f) }
 
     LaunchedEffect(event.id) {
-        scale.animateTo(
-            targetValue = 1.0f,
-            animationSpec = androidx.compose.animation.core.spring(
-                dampingRatio = 0.52f,
-                stiffness = 480f
+        launch {
+            scale.animateTo(
+                targetValue = 1.0f,
+                animationSpec = spring(
+                    dampingRatio = 0.52f,
+                    stiffness = 480f
+                )
             )
+        }
+        riseProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 660, easing = FastOutSlowInEasing)
         )
     }
 
-    LaunchedEffect(event.id) {
-        val steps = 20
-        for (i in 0 until steps) {
-            yOffset = -i * 2.2f
-            delay(32L)
-        }
-        visible = false
-    }
-
-    if (visible) {
+    val p = riseProgress.value
+    if (p < 0.995f) {
+        val alpha = if (p > 0.72f) ((1f - p) / 0.28f).coerceIn(0f, 1f) else 1f
         Text(
             text = event.text,
             style = TextStyle(
@@ -828,9 +968,12 @@ private fun FloatingDamagePopup(
                     blurRadius = if (event.isCrit) 5f else 3f
                 )
             ),
-            modifier = modifier
-                .offset(y = yOffset.dp)
-                .scale(scale.value)
+            modifier = modifier.graphicsLayer {
+                translationY = -p * 44.dp.toPx()
+                scaleX = scale.value
+                scaleY = scale.value
+                this.alpha = alpha
+            }
         )
     }
 }

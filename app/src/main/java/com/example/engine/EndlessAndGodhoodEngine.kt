@@ -113,8 +113,8 @@ object EndlessAndGodhoodEngine {
 
     fun computeEndlessScore(floor: Int, player: PlayerState): Int {
         val safeFloor = floor.coerceAtLeast(1)
-        val count100k = player.activeRings.count { it.years in 100_000 until 1_000_000 }
-        val count1m = player.activeRings.count { it.years >= 1_000_000 }
+        val count100k = player.activeRings.count { !it.isGodRing && it.years in 100_000 until 1_000_000 }
+        val count1m = player.activeRings.count { !it.isGodRing && it.years >= 1_000_000 }
         val godBonus = if (player.godhood.unlocked) 1200 else 0
         return safeFloor * 1000 + player.level * 15 + count100k * 350 + count1m * 800 + godBonus
     }
@@ -124,7 +124,8 @@ object EndlessAndGodhoodEngine {
         if (rings.isEmpty()) return "0环·初醒"
         val groups = rings.groupingBy { it.tier }.eachCount()
         val parts = listOf(
-            RingTier.MILLION_YEAR to "神",
+            RingTier.GOD_RING to "神",
+            RingTier.MILLION_YEAR to "金",
             RingTier.HUNDRED_THOUSAND_YEAR to "红",
             RingTier.TEN_THOUSAND_YEAR to "黑",
             RingTier.THOUSAND_YEAR to "紫",
@@ -161,27 +162,9 @@ object EndlessAndGodhoodEngine {
                 skill = sk
             )
         }
-        val hpFormMult = when (soul.form) {
-            SoulForm.BEAST -> 1.08f
-            SoulForm.PLANT -> 1.05f
-            else -> 1.0f
-        }
-        val atkFormMult = when (soul.form) {
-            SoulForm.TOOL -> 1.08f
-            SoulForm.BEAST -> 1.05f
-            else -> 1.0f
-        }
-        val defFormMult = when (soul.form) {
-            SoulForm.TOOL -> 1.04f
-            SoulForm.BEAST -> 1.03f
-            else -> 1.0f
-        }
-        val mpFormMult = when (soul.form) {
-            SoulForm.PLANT, SoulForm.SPECIAL -> 1.10f
-            else -> 1.0f
-        }
-        val startHp = (soul.baseHp * 5.2f * hpFormMult).roundToInt().coerceAtLeast(920)
-        val startMp = (260f * mpFormMult).roundToInt()
+        // SoulForm multipliers are applied once inside CombatEngine.computeDerivedStats (no double stacking)
+        val startHp = (soul.baseHp * 5.2f).roundToInt().coerceAtLeast(920)
+        val startMp = 260
         val basePlayer = PlayerState(
             martialSoulId = soul.id,
             difficulty = GameDifficulty.NORMAL,
@@ -191,8 +174,8 @@ object EndlessAndGodhoodEngine {
             hp = startHp,
             maxMp = startMp,
             mp = startMp,
-            baseAtk = (soul.baseAtk * 3.1f * atkFormMult).roundToInt().coerceAtLeast(75),
-            baseDef = (soul.baseDef * 2.8f * defFormMult).roundToInt().coerceAtLeast(40),
+            baseAtk = (soul.baseAtk * 3.1f).roundToInt().coerceAtLeast(75),
+            baseDef = (soul.baseDef * 2.8f).roundToInt().coerceAtLeast(40),
             baseSpd = (soul.baseSpd + 6).coerceAtLeast(18),
             baseCrit = (soul.baseCrit + 0.04f).coerceIn(0.10f, 0.22f),
             gold = 220 + talents.startingGoldLv * 50,
@@ -206,40 +189,183 @@ object EndlessAndGodhoodEngine {
         return basePlayer.copy(hp = derived.maxHp, mp = derived.maxMp)
     }
 
+    /** Creates the 10th Innate God Ring (slotIndex = 9, isGodRing = true) bound to the player's primary GodPosition. */
+    fun createInnateGodRing(
+        primary: GodPosition,
+        secondary: GodPosition? = null
+    ): SpiritRing {
+        val (primarySkill, bonusSkill) = when (primary) {
+            GodPosition.SEA_GOD -> SpiritSkill(
+                id = "god_ring_sea_1", name = "神环·沧海镇魂潮",
+                description = "本命神环神技：唤起瀚海神潮贯穿敌阵，高概率冰封并削减护甲",
+                element = ElementType.ICE, multiplier = 1.62f, mpCost = 370,
+                effectType = SkillEffectType.FREEZE_STRIKE, hitCount = 1,
+                statusChance = 0.72f, armorPenPct = 0.28f, baseName = "沧海镇魂潮"
+            ) to SpiritSkill(
+                id = "god_ring_sea_2", name = "神环·瀚海神盾障",
+                description = "神环附技：凝聚神圣瀚海壁垒重击敌人并获26%神盾",
+                element = ElementType.ICE, multiplier = 1.44f, mpCost = 320,
+                effectType = SkillEffectType.SHIELD_SLAM, hitCount = 1,
+                shieldPct = 0.26f, armorPenPct = 0.20f, baseName = "瀚海神盾障"
+            )
+            GodPosition.ASURA_GOD -> SpiritSkill(
+                id = "god_ring_asura_1", name = "神环·修罗灭魂斩",
+                description = "本命神环神技：凝聚修罗杀意三连血斩，附带极高破甲",
+                element = ElementType.METAL, multiplier = 0.62f, mpCost = 390,
+                effectType = SkillEffectType.MULTI_HIT, hitCount = 3,
+                armorPenPct = 0.36f, baseName = "修罗灭魂斩"
+            ) to SpiritSkill(
+                id = "god_ring_asura_2", name = "神环·血狱断罪破",
+                description = "神环附技：重击并施加深度破甲与血狱诅咒",
+                element = ElementType.DARK, multiplier = 1.50f, mpCost = 330,
+                effectType = SkillEffectType.ARMOR_SHRED, hitCount = 1,
+                statusChance = 0.78f, armorPenPct = 0.30f, baseName = "血狱断罪破"
+            )
+            GodPosition.ANGEL_GOD -> SpiritSkill(
+                id = "god_ring_angel_1", name = "神环·炽阳圣炎劫",
+                description = "本命神环神技：神圣烈日焚世重击，叠加炽热灼烧并净化自身",
+                element = ElementType.LIGHT, multiplier = 1.58f, mpCost = 370,
+                effectType = SkillEffectType.HOLY_PURIFY_STRIKE, hitCount = 1,
+                statusChance = 0.72f, shieldPct = 0.22f, armorPenPct = 0.24f, baseName = "炽阳圣炎劫"
+            ) to SpiritSkill(
+                id = "god_ring_angel_2", name = "神环·六翼真火斩",
+                description = "神环附技：炽金圣焰斩击并附着高概率灼烧",
+                element = ElementType.FIRE, multiplier = 1.50f, mpCost = 320,
+                effectType = SkillEffectType.BURN_STRIKE, hitCount = 1,
+                statusChance = 0.78f, armorPenPct = 0.22f, baseName = "六翼真火斩"
+            )
+            GodPosition.RAKSHASA_GOD -> SpiritSkill(
+                id = "god_ring_rakshasa_1", name = "神环·紫冥噬魂毒",
+                description = "本命神环神技：罗刹神毒侵蚀灵魂并高额吸血",
+                element = ElementType.POISON, multiplier = 1.56f, mpCost = 370,
+                effectType = SkillEffectType.POISON_BLAST, hitCount = 1,
+                statusChance = 0.80f, healPct = 0.18f, armorPenPct = 0.26f, baseName = "紫冥噬魂毒"
+            ) to SpiritSkill(
+                id = "god_ring_rakshasa_2", name = "神环·怨念冥镰吸",
+                description = "神环附技：幽冥咒镰斩击并诅咒削弱目标攻击",
+                element = ElementType.DARK, multiplier = 1.46f, mpCost = 320,
+                effectType = SkillEffectType.CURSE_SIPHON, hitCount = 1,
+                statusChance = 0.76f, healPct = 0.16f, armorPenPct = 0.22f, baseName = "怨念冥镰吸"
+            )
+            GodPosition.LIFE_GOD -> SpiritSkill(
+                id = "god_ring_life_1", name = "神环·翡翠创生藤",
+                description = "本命神环神技：远古神木贯穿敌阵并汲取24%生命精华",
+                element = ElementType.GRASS, multiplier = 1.52f, mpCost = 360,
+                effectType = SkillEffectType.DRAIN_VAMP, hitCount = 1,
+                statusChance = 0.72f, healPct = 0.24f, armorPenPct = 0.20f, baseName = "翡翠创生藤"
+            ) to SpiritSkill(
+                id = "god_ring_life_2", name = "神环·森罗神木盾",
+                description = "神环附技：生命神木镇压敌人并凝结28%圣木护盾",
+                element = ElementType.GRASS, multiplier = 1.40f, mpCost = 310,
+                effectType = SkillEffectType.SHIELD_SLAM, hitCount = 1,
+                shieldPct = 0.28f, healPct = 0.14f, baseName = "森罗神木盾"
+            )
+            GodPosition.DESTRUCTION_GOD -> SpiritSkill(
+                id = "god_ring_dest_1", name = "神环·紫霄灭世雷",
+                description = "本命神环神技：毁灭神雷撕裂苍穹，高概率震晕并破甲",
+                element = ElementType.THUNDER, multiplier = 1.66f, mpCost = 390,
+                effectType = SkillEffectType.STUN_THUNDER, hitCount = 1,
+                statusChance = 0.72f, armorPenPct = 0.34f, baseName = "紫霄灭世雷"
+            ) to SpiritSkill(
+                id = "god_ring_dest_2", name = "神环·九雷断界破",
+                description = "神环附技：双段毁灭雷链贯穿护甲并施加破甲",
+                element = ElementType.THUNDER, multiplier = 0.84f, mpCost = 335,
+                effectType = SkillEffectType.MULTI_HIT, hitCount = 2,
+                statusChance = 0.65f, armorPenPct = 0.30f, baseName = "九雷断界破"
+            )
+        }
+        return SpiritRing(
+            id = "innate_god_ring_${primary.name}",
+            slotIndex = 9,
+            years = 10_000_000,
+            element = primary.element,
+            secondaryElement = secondary?.element,
+            sourceBeast = "${primary.displayName}·本命神环",
+            skill = primarySkill,
+            bonusSkill = bonusSkill,
+            isGodRing = true,
+            godPosition = primary,
+            secondaryGodPosition = secondary
+        )
+    }
+
+    /**
+     * Activates Godhood with strictly locked single Primary GodPosition, canonical DivineArmor,
+     * SuperArtifact, and the 10th Innate God Ring (does NOT auto-grant a 2nd GodPosition!).
+     * Preserves existing unlocked godhood state if already unlocked (prevents overwrite bugs).
+     */
     fun activateGodhoodForPlayer(
         player: PlayerState,
-        talents: ReincarnationTalents = ReincarnationTalents()
+        @Suppress("UNUSED_PARAMETER") talents: ReincarnationTalents = ReincarnationTalents(),
+        forcedPrimary: GodPosition? = null
     ): PlayerState {
-        val primary = when (player.godTrialPath) {
-            GodTrialPath.SEA_GOD -> GodPosition.SEA_GOD
-            GodTrialPath.ASURA_GOD -> GodPosition.ASURA_GOD
-            GodTrialPath.ANGEL_GOD -> GodPosition.ANGEL_GOD
-            GodTrialPath.RAKSHASA_GOD -> GodPosition.RAKSHASA_GOD
-            null -> GodPosition.SEA_GOD
+        if (player.godhood.unlocked && forcedPrimary == null) {
+            val g = player.godhood
+            val ensuredPrimary = g.primaryPosition
+            val ensuredArmor = g.divineArmor ?: DivineArmor.forPosition(ensuredPrimary)
+            val ensuredSecArmor = g.secondaryPosition?.let { DivineArmor.forPosition(it) }
+            val ensuredArtifact = g.superArtifact ?: artifactForPosition(ensuredPrimary)
+            val ensuredRings = ensureInnateGodRing(player.rings, ensuredPrimary, g.secondaryPosition)
+            return player.copy(
+                rings = ensuredRings,
+                godhood = g.copy(
+                    primaryLocked = true,
+                    unlockedPositions = setOfNotNull(ensuredPrimary, g.secondaryPosition),
+                    divineArmor = ensuredArmor,
+                    secondaryDivineArmor = ensuredSecArmor,
+                    superArtifact = ensuredArtifact,
+                    divineRank = if (g.divineRank == DivineRank.MORTAL) DivineRank.TIER_3_GOD else g.divineRank
+                )
+            )
         }
-        val secondary = if (primary == GodPosition.ASURA_GOD) GodPosition.SEA_GOD else GodPosition.ASURA_GOD
-        val unlockedSet = if (talents.totalGodAscensions >= 1) {
-            GodPosition.entries.toSet()
-        } else {
-            setOf(primary, secondary, GodPosition.ANGEL_GOD, GodPosition.LIFE_GOD, GodPosition.DESTRUCTION_GOD, GodPosition.RAKSHASA_GOD)
-        }
+        val primary = forcedPrimary ?: player.godTrialPath?.toGodPosition() ?: GodPosition.SEA_GOD
         val artifact = artifactForPosition(primary)
-        val sense = 120 + player.level + player.activeRings.count { it.years >= 100_000 } * 15
+        val armor = DivineArmor.forPosition(primary)
+        val sense = 120 + player.level + player.activeRings.count { !it.isGodRing && it.years >= 100_000 } * 15
         val existingRank = player.godhood.divineRank
         val god = GodhoodState(
             unlocked = true,
             primaryPosition = primary,
-            secondaryPosition = secondary,
-            unlockedPositions = unlockedSet,
+            primaryLocked = true,
+            secondaryPosition = null,
+            secondaryLocked = false,
+            pendingDualGodTarget = null,
+            unlockedPositions = setOf(primary),
             divinePower = 50,
-            divineSense = sense,
+            divineSense = max(sense, player.godhood.divineSense),
             positionExp = player.godhood.positionExp,
             superArtifact = artifact,
+            divineArmor = armor,
+            secondaryDivineArmor = null,
             divineRank = if (existingRank == DivineRank.MORTAL) DivineRank.TIER_3_GOD else existingRank,
             clearedDivineBossIds = player.godhood.clearedDivineBossIds,
             claimedRankRewards = player.godhood.claimedRankRewards
         )
-        return player.copy(godhood = god)
+        val updatedRings = ensureInnateGodRing(player.rings, primary, null)
+        return player.copy(rings = updatedRings, godhood = god)
+    }
+
+    fun ensureInnateGodRing(
+        rings: List<SpiritRing>,
+        primary: GodPosition,
+        secondary: GodPosition?
+    ): List<SpiritRing> {
+        val existingIdx = rings.indexOfFirst { it.isGodRing }
+        return if (existingIdx >= 0) {
+            rings.mapIndexed { idx, r ->
+                if (idx == existingIdx) {
+                    r.copy(
+                        slotIndex = 9,
+                        isGodRing = true,
+                        godPosition = r.godPosition ?: primary,
+                        secondaryGodPosition = secondary ?: r.secondaryGodPosition,
+                        secondaryElement = secondary?.element ?: r.secondaryElement
+                    )
+                } else r
+            }
+        } else {
+            rings + createInnateGodRing(primary, secondary)
+        }
     }
 
     fun artifactForPosition(position: GodPosition): SuperArtifact = when (position) {
@@ -247,8 +373,73 @@ object EndlessAndGodhoodEngine {
         GodPosition.ASURA_GOD -> SuperArtifact.ASURA_DEMON_SWORD
         GodPosition.ANGEL_GOD -> SuperArtifact.ANGEL_HOLY_SWORD
         GodPosition.RAKSHASA_GOD -> SuperArtifact.RAKSHASA_SCYTHE
-        GodPosition.LIFE_GOD -> SuperArtifact.SEA_GOD_TRIDENT
-        GodPosition.DESTRUCTION_GOD -> SuperArtifact.ASURA_DEMON_SWORD
+        GodPosition.LIFE_GOD -> SuperArtifact.LIFE_ANCIENT_TREE
+        GodPosition.DESTRUCTION_GOD -> SuperArtifact.DESTRUCTION_SCEPTER
+    }
+
+    fun lockDualGodTarget(g: GodhoodState, target: GodPosition): GodhoodState {
+        if (!g.canChallengeDualGodTrial || target == g.primaryPosition) return g
+        if (g.pendingDualGodTarget != null) return g // Already locked for this run!
+        return g.copy(pendingDualGodTarget = target)
+    }
+
+    fun completeDualGodTrial(player: PlayerState, secondGod: GodPosition): PlayerState {
+        val g = player.godhood
+        if (!g.unlocked || secondGod == g.primaryPosition) return player
+        val nextGodhood = g.copy(
+            secondaryPosition = secondGod,
+            secondaryLocked = true,
+            pendingDualGodTarget = secondGod,
+            unlockedPositions = setOf(g.primaryPosition, secondGod),
+            secondaryDivineArmor = DivineArmor.forPosition(secondGod),
+            divineSense = g.divineSense + 40,
+            positionExp = g.positionExp + 180
+        )
+        val upgradedRings = ensureInnateGodRing(player.rings, g.primaryPosition, secondGod)
+        return player.copy(rings = upgradedRings, godhood = nextGodhood)
+    }
+
+    /** Creates the two-phase "双神同堂 · 终极对战考核" Boss fusing Primary + Target Secondary God wills. */
+    fun createDualGodTrialBoss(primary: GodPosition, secondary: GodPosition): EnemyTemplate {
+        val mechanicForGod = { pos: GodPosition ->
+            when (pos) {
+                GodPosition.SEA_GOD -> "TIDAL_PRESSURE"
+                GodPosition.ASURA_GOD -> "ASURA_SHIELD_SUNDER"
+                GodPosition.ANGEL_GOD -> "SOLAR_PURGE"
+                GodPosition.RAKSHASA_GOD -> "LIFE_DESTRUCTION_CYCLE"
+                GodPosition.LIFE_GOD -> "LIFE_DESTRUCTION_CYCLE"
+                GodPosition.DESTRUCTION_GOD -> "THUNDER_OVERCHARGE"
+            }
+        }
+        val spriteKey = when (secondary) {
+            GodPosition.SEA_GOD -> "whale"
+            GodPosition.ASURA_GOD -> "story_bibi_dong"
+            GodPosition.ANGEL_GOD -> "story_qian_renxue"
+            GodPosition.RAKSHASA_GOD -> "empress"
+            GodPosition.LIFE_GOD -> "human_slaughter_contra"
+            GodPosition.DESTRUCTION_GOD -> "dragon"
+        }
+        return EnemyTemplate(
+            id = "dual_god_trial_${primary.name}_${secondary.name}",
+            name = "双神同堂 · ${secondary.displayName}试炼真身",
+            stageIndex = 6,
+            isElite = true,
+            isBoss = true,
+            element = secondary.element,
+            secondaryElement = primary.element,
+            baseYears = 1_350_000,
+            hpScale = 14.5f,
+            atkScale = 2.02f,
+            defScale = 1.42f,
+            spdBase = 41,
+            spriteKey = spriteKey,
+            specialSkillName = "${primary.displayName}×${secondary.displayName}·双神裁决",
+            introQuote = "“欲以凡躯同掌【${primary.displayName}】与【${secondary.displayName}】双神位？先接下吾双神意志融合之劫！”",
+            fixedLevel = 106,
+            divineBossMechanic = mechanicForGod(secondary),
+            dualGodPrimary = primary,
+            dualGodSecondary = secondary
+        )
     }
 
     fun gainDivinePower(current: Int, delta: Int, bonus: Int = 0): Int =
@@ -279,7 +470,8 @@ object EndlessAndGodhoodEngine {
         critMult: Float,
         skillDmgBonus: Float = 0f,
         divineRank: DivineRank = DivineRank.TIER_3_GOD,
-        resonanceLv: Int = 0
+        resonanceLv: Int = 0,
+        enemyLevel: Int = 100
     ): Pair<Int, Boolean> {
         val mult = when (position) {
             GodPosition.ASURA_GOD -> 4.30f
@@ -290,7 +482,8 @@ object EndlessAndGodhoodEngine {
         }
         val pen = if (position == GodPosition.ASURA_GOD || position == GodPosition.DESTRUCTION_GOD) 0.75f else 0.50f
         val effDef = (enemyDef * (1f - pen)).coerceAtLeast(0f)
-        val mitigation = 100f / (100f + effDef)
+        val armorK = max(110f, atk * 0.42f + enemyLevel * 6.5f)
+        val mitigation = (armorK / (armorK + effDef)).coerceIn(0.20f, 1.0f)
         val isCrit = Random.nextFloat() < (critChance + if (position == GodPosition.DESTRUCTION_GOD) 0.25f else 0.12f)
         val appliedCrit = if (isCrit) critMult + 0.25f else 1f
         val trueShare = if (position == GodPosition.ASURA_GOD) 0.45f else 0.25f
@@ -306,34 +499,79 @@ object EndlessAndGodhoodEngine {
         artifact: SuperArtifact,
         enemyDef: Int,
         skillDmgBonus: Float = 0f,
-        divineRank: DivineRank = DivineRank.TIER_3_GOD
+        divineRank: DivineRank = DivineRank.TIER_3_GOD,
+        enemyLevel: Int = 100
     ): Int {
         val mult = when (artifact) {
             SuperArtifact.ASURA_DEMON_SWORD -> 1.25f
+            SuperArtifact.DESTRUCTION_SCEPTER -> 1.22f
             SuperArtifact.SEA_GOD_TRIDENT -> 1.15f
-            SuperArtifact.ANGEL_HOLY_SWORD -> 1.10f
             SuperArtifact.RAKSHASA_SCYTHE -> 1.12f
+            SuperArtifact.ANGEL_HOLY_SWORD -> 1.10f
+            SuperArtifact.LIFE_ANCIENT_TREE -> 1.02f
         }
         val effDef = (enemyDef * 0.55f).coerceAtLeast(0f)
-        val mitigation = 100f / (100f + effDef)
+        val armorK = max(110f, atk * 0.42f + enemyLevel * 6.5f)
+        val mitigation = (armorK / (armorK + effDef)).coerceIn(0.18f, 1.0f)
         val scale = (1f + divineRank.statBonusPct * 0.30f) * (1f + skillDmgBonus.coerceIn(0f, 1.5f) * 0.35f)
         return max(12, (atk * mult * scale * (0.72f * mitigation + 0.28f)).roundToInt())
     }
 
+    /** Active Super Artifact skill damage calculation (40 Divine Power, 3T CD). */
+    fun calculateSuperArtifactActiveSkillDamage(
+        atk: Int,
+        artifact: SuperArtifact,
+        enemyDef: Int,
+        critChance: Float,
+        critMult: Float,
+        skillDmgBonus: Float = 0f,
+        divineRank: DivineRank = DivineRank.TIER_3_GOD,
+        enemyLevel: Int = 100,
+        enemyHpRatio: Float = 1f
+    ): Pair<Int, Boolean> {
+        val baseMult = when (artifact) {
+            SuperArtifact.SEA_GOD_TRIDENT -> 3.40f
+            SuperArtifact.ASURA_DEMON_SWORD -> if (enemyHpRatio < 0.40f) 3.60f * 1.45f else 3.60f
+            SuperArtifact.ANGEL_HOLY_SWORD -> 3.20f
+            SuperArtifact.RAKSHASA_SCYTHE -> 3.30f
+            SuperArtifact.LIFE_ANCIENT_TREE -> 2.70f
+            SuperArtifact.DESTRUCTION_SCEPTER -> 3.50f
+        }
+        val pen = when (artifact) {
+            SuperArtifact.ASURA_DEMON_SWORD -> 0.80f
+            SuperArtifact.DESTRUCTION_SCEPTER -> 0.65f
+            else -> 0.50f
+        }
+        val effDef = (enemyDef * (1f - pen)).coerceAtLeast(0f)
+        val armorK = max(110f, atk * 0.42f + enemyLevel * 6.5f)
+        val mitigation = (armorK / (armorK + effDef)).coerceIn(0.22f, 1.0f)
+        val guaranteedCrit = artifact == SuperArtifact.DESTRUCTION_SCEPTER
+        val isCrit = guaranteedCrit || Random.nextFloat() < (critChance + 0.15f)
+        val appliedCrit = if (isCrit) critMult + 0.20f else 1f
+        val trueShare = if (artifact == SuperArtifact.ASURA_DEMON_SWORD) 0.50f else 0.28f
+        val scale = (1f + divineRank.statBonusPct * 0.35f) * (1f + skillDmgBonus.coerceIn(0f, 1.5f) * 0.42f)
+        val raw = atk * baseMult * appliedCrit * scale
+        val dmg = max(25, (raw * (1f - trueShare) * mitigation + raw * trueShare).roundToInt())
+        return dmg to isCrit
+    }
+
     fun swapGodPosition(g: GodhoodState): GodhoodState? {
-        if (!g.unlocked || g.positionSwapCooldown > 0) return null
+        if (!g.unlocked || !g.secondaryLocked || g.positionSwapCooldown > 0) return null
         val sec = g.secondaryPosition ?: return null
         return g.copy(
             primaryPosition = sec,
             secondaryPosition = g.primaryPosition,
             positionSwapCooldown = 2,
-            superArtifact = artifactForPosition(sec)
+            superArtifact = artifactForPosition(sec),
+            divineArmor = DivineArmor.forPosition(sec),
+            secondaryDivineArmor = DivineArmor.forPosition(g.primaryPosition)
         )
     }
 
     fun selectSecondaryGodPosition(g: GodhoodState, chosen: GodPosition): GodhoodState {
-        if (chosen == g.primaryPosition || chosen !in g.unlockedPositions) return g
-        return g.copy(secondaryPosition = chosen)
+        // Locked by Dual-God Trial: cannot freely switch to un-earned god positions
+        if (!g.secondaryLocked || chosen == g.primaryPosition || chosen !in g.unlockedPositions) return g
+        return g.copy(secondaryPosition = chosen, secondaryDivineArmor = DivineArmor.forPosition(chosen))
     }
 
     fun expandDivineDomain(g: GodhoodState): GodhoodState? {
@@ -351,7 +589,7 @@ object EndlessAndGodhoodEngine {
         val list = player.activeRings.toMutableList()
         if (ringIndex !in list.indices) return null
         val target = list[ringIndex]
-        if (target.years < 100_000 || target.years >= 1_000_000) return null
+        if (target.isGodRing || target.years < 100_000 || target.years >= 1_000_000) return null
         val heritageCost = if (player.godhood.divineRank.sublimationHalfCost) 2_500 else 5_000
         if (player.heritageYears < heritageCost) return null
 
@@ -364,14 +602,14 @@ object EndlessAndGodhoodEngine {
         )
         list[ringIndex] = promoted
         val updatedPlayer = (if (player.usingTwinSoul && player.twinSoulId != null) {
-            player.copy(twinRings = list)
+            player.copy(twinRings = list.filter { !it.isGodRing })
         } else {
             player.copy(rings = list)
         }).copy(
             heritageYears = player.heritageYears - heritageCost,
             godhood = player.godhood.copy(divineSense = player.godhood.divineSense + 15)
         )
-        return updatedPlayer to "第${ringIndex + 1}环凝神升华为【百万年璀璨神环】！双魂技与神识+15同步觉醒！"
+        return updatedPlayer to "第${ringIndex + 1}环凝神升华为【百万年魂环】！双魂技与神识+15同步觉醒！"
     }
 
     fun autoCondenseEndlessBreakthroughRing(player: PlayerState, floor: Int): Pair<PlayerState, SpiritRing?> {

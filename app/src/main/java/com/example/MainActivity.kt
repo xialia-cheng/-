@@ -1,5 +1,9 @@
 package com.example
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.media.AudioManager
 import android.os.Bundle
@@ -8,8 +12,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -22,7 +33,7 @@ import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AudioSettingsDialog
 import com.example.ui.components.SaveCodeDialog
 import com.example.ui.screens.*
-import com.example.ui.theme.DouluoPixelTheme
+import com.example.ui.theme.*
 import com.example.viewmodel.GameViewModel
 
 class MainActivity : ComponentActivity() {
@@ -46,7 +57,15 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showSaveDialog by rememberSaveable { mutableStateOf(false) }
     var showAudioDialog by rememberSaveable { mutableStateOf(false) }
+    var showCombatExitDialog by rememberSaveable { mutableStateOf(false) }
+    var showRingDiscardConfirm by rememberSaveable { mutableStateOf(false) }
     val mapScrollPositions = remember { mutableStateMapOf<Int, Int>() }
+    val context = LocalContext.current
+
+    LaunchedEffect(state.screen) {
+        if (state.screen != GameScreen.COMBAT) showCombatExitDialog = false
+        if (state.screen != GameScreen.RING_ABSORB) showRingDiscardConfirm = false
+    }
 
     LaunchedEffect(state.hasSavedRun, state.endlessRun.active) {
         if (!state.hasSavedRun || state.endlessRun.active) {
@@ -70,6 +89,28 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(context, viewModel) {
+        val noisyReceiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                    viewModel.onAudioBecomingNoisy()
+                }
+            }
+        }
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        runCatching {
+            ContextCompat.registerReceiver(
+                context,
+                noisyReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+        onDispose {
+            runCatching { context.unregisterReceiver(noisyReceiver) }
+        }
     }
 
     when (state.screen) {
@@ -144,24 +185,29 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             )
         }
 
-        GameScreen.COMBAT -> CombatScreen(
-            state = state,
-            onBasicAttack = viewModel::playerBasicAttack,
-            onCastInnateSkill = viewModel::playerCastInnateSkill,
-            onCastRingSkill = viewModel::playerCastRingSkill,
-            onUseSignatureArt = viewModel::playerUseSignatureArt,
-            onUsePotion = viewModel::playerUsePotion,
-            onToggleMute = viewModel::toggleMute,
-            onToggleBgm = viewModel::toggleBgm,
-            onOpenAudioSettings = { showAudioDialog = true },
-            onCastDivineSkill = viewModel::playerCastDivineSkill,
-            onExpandDivineDomain = viewModel::playerExpandDivineDomain,
-            onSwapGodPosition = viewModel::playerSwapGodPosition,
-            onUseHiddenWeapon = viewModel::playerUseHiddenWeapon,
-            onToggleCombatSpeed = viewModel::toggleCombatSpeed
-        )
+        GameScreen.COMBAT -> {
+            BackHandler { showCombatExitDialog = true }
+            CombatScreen(
+                state = state,
+                onBasicAttack = viewModel::playerBasicAttack,
+                onCastInnateSkill = viewModel::playerCastInnateSkill,
+                onCastRingSkill = viewModel::playerCastRingSkill,
+                onUseSignatureArt = viewModel::playerUseSignatureArt,
+                onUsePotion = viewModel::playerUsePotion,
+                onToggleMute = viewModel::toggleMute,
+                onToggleBgm = viewModel::toggleBgm,
+                onOpenAudioSettings = { showAudioDialog = true },
+                onCastDivineSkill = viewModel::playerCastDivineSkill,
+                onCastSuperArtifactSkill = viewModel::playerCastSuperArtifactSkill,
+                onExpandDivineDomain = viewModel::playerExpandDivineDomain,
+                onSwapGodPosition = viewModel::playerSwapGodPosition,
+                onUseHiddenWeapon = viewModel::playerUseHiddenWeapon,
+                onToggleCombatSpeed = viewModel::toggleCombatSpeed
+            )
+        }
 
         GameScreen.RING_ABSORB -> {
+            BackHandler { showRingDiscardConfirm = true }
             val drop = state.pendingRingDrop
             if (drop != null) {
                 RingAbsorbScreen(
@@ -180,6 +226,11 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
         }
 
         GameScreen.EVENT -> {
+            BackHandler {
+                if (state.eventOutcomeText != null) {
+                    viewModel.closeEventToHub()
+                }
+            }
             val evt = state.activeEvent
             if (evt != null) {
                 EventScreen(
@@ -198,17 +249,23 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             }
         }
 
-        GameScreen.CAMPFIRE -> CampfireScreen(
-            player = state.player,
-            talents = state.talents,
-            onSelectAction = viewModel::campfireAction
-        )
+        GameScreen.CAMPFIRE -> {
+            BackHandler { /* Require selecting a campfire rest action to avoid losing node reward */ }
+            CampfireScreen(
+                player = state.player,
+                talents = state.talents,
+                onSelectAction = viewModel::campfireAction
+            )
+        }
 
-        GameScreen.SPIRIT_SPRING -> SpiritSpringScreen(
-            player = state.player,
-            talents = state.talents,
-            onSelectAction = viewModel::spiritSpringAction
-        )
+        GameScreen.SPIRIT_SPRING -> {
+            BackHandler { /* Require selecting a spirit spring action to avoid losing node reward */ }
+            SpiritSpringScreen(
+                player = state.player,
+                talents = state.talents,
+                onSelectAction = viewModel::spiritSpringAction
+            )
+        }
 
         GameScreen.HUNTING_GROUND -> {
             BackHandler { viewModel.leaveHuntingGround() }
@@ -246,7 +303,9 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             BackHandler { viewModel.goToScreen(GameScreen.DUNGEON_HUB) }
             DivineRealmScreen(
                 state = state,
-                onSelectGodPositions = viewModel::selectGodPositions,
+                onLockDualGodTarget = viewModel::lockDualGodTarget,
+                onStartDualGodTrial = viewModel::startDualGodTrialBattle,
+                onSwapGodPosition = viewModel::playerSwapGodPosition,
                 onChallengeBoss = viewModel::challengeDivineBoss,
                 onSublimateRing = viewModel::sublimateRingToMillion,
                 onGodKingReincarnate = viewModel::finalizeGodKingReincarnation,
@@ -300,11 +359,14 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
             )
         }
 
-        GameScreen.ENDLESS_BLESSING -> EndlessBlessingScreen(
-            currentFloor = state.endlessRun.currentFloor,
-            choices = state.endlessRun.pendingBlessingChoices,
-            onSelectBlessing = viewModel::selectEndlessBlessing
-        )
+        GameScreen.ENDLESS_BLESSING -> {
+            BackHandler { /* Require selecting one Abyss Blessing before continuing */ }
+            EndlessBlessingScreen(
+                currentFloor = state.endlessRun.currentFloor,
+                choices = state.endlessRun.pendingBlessingChoices,
+                onSelectBlessing = viewModel::selectEndlessBlessing
+            )
+        }
 
         GameScreen.LEADERBOARD -> {
             BackHandler { viewModel.returnFromLeaderboard() }
@@ -325,6 +387,70 @@ fun DouluoGodKingApp(viewModel: GameViewModel = viewModel()) {
                 onBack = viewModel::returnFromLeaderboard
             )
         }
+    }
+
+    if (showCombatExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showCombatExitDialog = false },
+            containerColor = DungeonStoneDark,
+            titleContentColor = DungeonGoldBright,
+            textContentColor = ParchmentWhite,
+            title = { Text("撤离当前战斗？", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "确认放弃本场战斗并返回主标题吗？当前战斗回合进度不会保留（本地自动存档仍保留在战前节点）。",
+                    color = ParchmentSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCombatExitDialog = false
+                        viewModel.goToScreen(GameScreen.TITLE)
+                    }
+                ) {
+                    Text("返回主标题", color = DangerRedBright, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCombatExitDialog = false }) {
+                    Text("继续战斗", color = HpGreen, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
+                }
+            }
+        )
+    }
+
+    if (showRingDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRingDiscardConfirm = false },
+            containerColor = DungeonStoneDark,
+            titleContentColor = DungeonGoldBright,
+            textContentColor = ParchmentWhite,
+            title = { Text("放弃吸收当前魂环？", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "确认放弃本次凝结的魂环吗？放弃后将转化为 +8% 魂环底蕴并返回地牢。",
+                    color = ParchmentSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRingDiscardConfirm = false
+                        viewModel.discardPendingRing()
+                    }
+                ) {
+                    Text("确认放弃", color = DangerRedBright, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRingDiscardConfirm = false }) {
+                    Text("继续吸收", color = HpGreen, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
+                }
+            }
+        )
     }
 
     if (showSaveDialog) {

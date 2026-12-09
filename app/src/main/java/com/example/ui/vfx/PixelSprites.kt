@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.example.model.DivineArmor
 import com.example.model.ElementType
 import kotlin.math.PI
 import kotlin.math.cos
@@ -855,11 +856,33 @@ object PixelSprites {
         frameIndex: Int = if (capeFrameAlt) 1 else 0,
         hasShield: Boolean = false,
         animPhase: Float = 0f,
-        alpha: Float = 1f
+        alpha: Float = 1f,
+        divineArmor: DivineArmor? = null
     ) {
-        val accent = if (isEvolved) Color(0xFFFFD859) else element.color
-        val glow = if (isEvolved) Color(0xFFFFF8CC) else element.glowColor
+        val accent = when {
+            divineArmor != null -> Color(divineArmor.primaryHex)
+            isEvolved -> Color(0xFFFFD859)
+            else -> element.color
+        }
+        val glow = when {
+            divineArmor != null -> Color(divineArmor.accentHex)
+            isEvolved -> Color(0xFFFFF8CC)
+            else -> element.glowColor
+        }
         val unit = pixelSize * 0.80f
+
+        // Back-layer Divine Armor wings / halo / sacred cloak behind hero
+        if (divineArmor != null && !hitFlashWhite) {
+            with(PixelDivineArmorRenderer) {
+                drawDivineArmorBackLayer(
+                    armor = divineArmor,
+                    center = center,
+                    unit = unit,
+                    animPhase = animPhase,
+                    alpha = alpha
+                )
+            }
+        }
 
         // Soft rim aura behind hero
         drawCircle(
@@ -880,8 +903,16 @@ object PixelSprites {
             else -> HERO_FRAME_0
         }
 
-        val cloakMid = if (isEvolved) Color(0xFF7A2842) else Color(0xFF3E245E)
-        val cloakDark = if (isEvolved) Color(0xFF471225) else Color(0xFF211238)
+        val cloakMid = when {
+            divineArmor != null -> Color(divineArmor.primaryHex).copy(alpha = 0.88f)
+            isEvolved -> Color(0xFF7A2842)
+            else -> Color(0xFF3E245E)
+        }
+        val cloakDark = when {
+            divineArmor != null -> Color(divineArmor.primaryHex).copy(alpha = 0.45f)
+            isEvolved -> Color(0xFF471225)
+            else -> Color(0xFF211238)
+        }
 
         drawMatrix(
             matrix = heroMatrix,
@@ -900,8 +931,18 @@ object PixelSprites {
             globalAlpha = alpha
         )
 
-        // Evolved golden pixel diadem crown above hair
-        if (isEvolved && !hitFlashWhite) {
+        // Front-layer Divine Armor crown, pauldrons & breastplate OR evolved diadem crown
+        if (divineArmor != null && !hitFlashWhite) {
+            with(PixelDivineArmorRenderer) {
+                drawDivineArmorFrontLayer(
+                    armor = divineArmor,
+                    center = center,
+                    unit = unit,
+                    animPhase = animPhase,
+                    alpha = alpha
+                )
+            }
+        } else if (isEvolved && !hitFlashWhite) {
             val crownY = center.y - 15.2f * unit
             val cpx = unit * 1.05f
             listOf(-3, -1, 1, 3).forEachIndexed { idx, dx ->

@@ -7,8 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -55,16 +57,32 @@ fun TitleScreen(
     onQuickSave: () -> Unit = {},
     onOpenSaveDialog: () -> Unit
 ) {
-    // Showcase distinct proportional ring tiers & craftsmanship (100y -> 100k, togglable 1M God Ring!)
-    var showMillionTier by remember { mutableStateOf(false) }
-    val demoRings = remember(showMillionTier) {
+    // Showcase distinct proportional 7-tier rings: 0=常规四环, 1=百万年魂环, 2=第十神环+海神神装
+    var showcaseStage by remember { mutableIntStateOf(0) }
+    val demoRings = remember(showcaseStage) {
         buildList {
             add(SpiritRing("d1", 0, 400, ElementType.GRASS, null, "百年", GameData.generateSkillForElement(ElementType.GRASS, 400, 0)))
             add(SpiritRing("d2", 1, 5000, ElementType.THUNDER, null, "千年", GameData.generateSkillForElement(ElementType.THUNDER, 5000, 1)))
             add(SpiritRing("d3", 2, 30000, ElementType.DARK, null, "万年", GameData.generateSkillForElement(ElementType.DARK, 30000, 2)))
             add(SpiritRing("d4", 3, 120000, ElementType.FIRE, null, "十万年", GameData.generateSkillForElement(ElementType.FIRE, 120000, 3)))
-            if (showMillionTier) {
-                add(SpiritRing("d5", 4, 1000000, ElementType.LIGHT, null, "百万年", GameData.generateSkillForElement(ElementType.LIGHT, 1000000, 4)))
+            if (showcaseStage >= 1) {
+                add(SpiritRing("d5", 4, 1_000_000, ElementType.LIGHT, null, "百万年", GameData.generateSkillForElement(ElementType.LIGHT, 1_000_000, 4)))
+            }
+            if (showcaseStage >= 2) {
+                add(
+                    SpiritRing(
+                        id = "d6_god",
+                        slotIndex = 9,
+                        years = 1_500_000,
+                        element = ElementType.ICE,
+                        secondaryElement = ElementType.METAL,
+                        sourceBeast = "海神神赐",
+                        skill = GameData.generateSkillForElement(ElementType.ICE, 1_500_000, 9),
+                        isGodRing = true,
+                        godPosition = GodPosition.SEA_GOD,
+                        secondaryGodPosition = GodPosition.ASURA_GOD
+                    )
+                )
             }
         }
     }
@@ -74,7 +92,8 @@ fun TitleScreen(
             RingTier.THOUSAND_YEAR,
             RingTier.TEN_THOUSAND_YEAR,
             RingTier.HUNDRED_THOUSAND_YEAR,
-            RingTier.MILLION_YEAR
+            RingTier.MILLION_YEAR,
+            RingTier.GOD_RING
         )
     }
 
@@ -150,11 +169,12 @@ fun TitleScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .widthIn(max = 560.dp)
-                .align(Alignment.Center)
-                .padding(horizontal = 20.dp, vertical = 62.dp),
+                .align(Alignment.TopCenter)
+                .padding(start = 20.dp, end = 20.dp, top = 66.dp, bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Refined Celestial Title Crest
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -224,8 +244,9 @@ fun TitleScreen(
                     showFlankSatellites = false,
                     heroElement = ElementType.THUNDER,
                     heroSpriteKey = "thunder",
-                    isHeroEvolved = showMillionTier,
-                    heroSoulId = "blue_lightning_dragon"
+                    isHeroEvolved = showcaseStage >= 1,
+                    heroSoulId = "blue_lightning_dragon",
+                    divineArmor = if (showcaseStage >= 2) DivineArmor.SEA_GOD_ARMOR else null
                 )
                 Box(
                     modifier = Modifier
@@ -233,16 +254,25 @@ fun TitleScreen(
                         .padding(8.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(Color(0xC80A0F24))
-                        .border(1.dp, if (showMillionTier) RingDivineGold else DungeonBorderDim, RoundedCornerShape(999.dp))
+                        .border(1.dp, if (showcaseStage > 0) RingDivineGold else DungeonBorderDim, RoundedCornerShape(999.dp))
                         .clickable {
-                            showMillionTier = !showMillionTier
-                            onPreviewRingSound(if (showMillionTier) RingTier.MILLION_YEAR else RingTier.HUNDRED_THOUSAND_YEAR)
+                            showcaseStage = (showcaseStage + 1) % 3
+                            val previewTier = when (showcaseStage) {
+                                2 -> RingTier.GOD_RING
+                                1 -> RingTier.MILLION_YEAR
+                                else -> RingTier.HUNDRED_THOUSAND_YEAR
+                            }
+                            onPreviewRingSound(previewTier)
                         }
                         .padding(horizontal = 9.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = if (showMillionTier) "✦ 已显化百万年神环" else "显化百万年神环",
-                        color = if (showMillionTier) RingDivineGlow else ParchmentSecondary,
+                        text = when (showcaseStage) {
+                            2 -> "✦ 第十神环 · 神装显圣"
+                            1 -> "✦ 百万年魂环显化"
+                            else -> "切换百万年/神环"
+                        },
+                        color = if (showcaseStage > 0) RingDivineGlow else ParchmentSecondary,
                         fontSize = 9.sp,
                         fontFamily = PixelMonoFont,
                         fontWeight = FontWeight.Bold

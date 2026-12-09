@@ -5,11 +5,12 @@ import com.example.BuildConfig
 import com.example.model.EndlessModeType
 import com.example.model.LeaderboardEntry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -35,6 +36,7 @@ class LeaderboardRepository(context: Context) {
     )
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val queueMutex = Mutex()
 
     fun isRemoteConfigured(): Boolean {
         return BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
@@ -45,6 +47,14 @@ class LeaderboardRepository(context: Context) {
         if (!existing.isNullOrBlank() && existing.length in 6..64) return existing
         val created = "dl-${UUID.randomUUID()}"
         prefs.edit().putString(KEY_PLAYER_ID, created).apply()
+        return created
+    }
+
+    fun getOrCreatePlayerSecret(): String {
+        val existing = prefs.getString(KEY_PLAYER_SECRET, null)
+        if (!existing.isNullOrBlank() && existing.length in 16..64) return existing
+        val created = UUID.randomUUID().toString()
+        prefs.edit().putString(KEY_PLAYER_SECRET, created).apply()
         return created
     }
 
@@ -87,6 +97,10 @@ class LeaderboardRepository(context: Context) {
             )
         }
         flushPendingQueue()
+        val myPlayerId = getOrCreatePlayerId()
+        val myPending = queueMutex.withLock {
+            loadPendingQueue().filter { it.boardType == boardType && it.playerId == myPlayerId }
+        }
         return withContext(Dispatchers.IO) {
             runCatching {
                 val base = BuildConfig.SUPABASE_URL.trimEnd('/')
@@ -113,7 +127,8 @@ class LeaderboardRepository(context: Context) {
                     if (code in 200..299) {
                         val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use(BufferedReader::readText)
                         val remote = parseEntriesJson(JSONArray(body), boardType)
-                        val merged = mergeAndSortTop50(local, remote)
+                        // Never resurrect deleted remote third-party entries from stale cache; only keep own pending record
+                        val merged = mergeAndSortTop50(myPending, remote)
                         saveCachedTop50(boardType, merged)
                         FetchResult(
                             entries = merged,
@@ -121,11 +136,11 @@ class LeaderboardRepository(context: Context) {
                             statusNote = "云端已同步 · 共 ${merged.size} 位魂师登榜"
                         )
                     } else {
-                        val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText).orEmpty()
+                        conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText)
                         FetchResult(
                             entries = local,
                             isOnline = false,
-                            statusNote = "云端响应异常($code)，已展示本地缓存" + if (err.isNotBlank()) "" else ""
+                            statusNote = "云端响应异常($code)，已展示本地缓存"
                         )
                     }
                 } finally {
@@ -157,19 +172,27 @@ class LeaderboardRepository(context: Context) {
         }
         saveNickname(cleanNick)
 
-        // Never overwrite player's own better local record on the same board
+        // Preserve player's own best record while allowing nickname updates
         val existingLocal = loadCachedTop50(sanitized.boardType)
-        val bestForSubmit = mergeAndSortTop50(existingLocal, listOf(sanitized))
-        saveCachedTop50(sanitized.boardType, bestForSubmit)
-        val targetEntry = bestForSubmit.firstOrNull {
+        val prevOwn = existingLocal.firstOrNull {
             it.playerId == sanitized.playerId && it.boardType == sanitized.boardType
-        } ?: sanitized
+        }
+        val targetEntry = if (prevOwn != null && !isBetterRecord(sanitized, prevOwn)) {
+            prevOwn.copy(nickname = cleanNick)
+        } else {
+            sanitized
+        }
+        val updatedLocal = mergeAndSortTop50(
+            existingLocal.filterNot { it.playerId == sanitized.playerId && it.boardType == sanitized.boardType },
+            listOf(targetEntry)
+        )
+        saveCachedTop50(sanitized.boardType, updatedLocal)
 
         if (!isRemoteConfigured()) {
             enqueuePending(targetEntry)
             return SubmitResult(
                 syncedOnline = false,
-                entries = bestForSubmit,
+                entries = updatedLocal,
                 message = "已保存至本地${sanitized.boardType.displayName}（离线模式）"
             )
         }
@@ -180,37 +203,89 @@ class LeaderboardRepository(context: Context) {
             val refreshed = fetchTop50(sanitized.boardType)
             SubmitResult(
                 syncedOnline = refreshed.isOnline,
-                entries = refreshed.entries.ifEmpty { bestForSubmit },
+                entries = refreshed.entries.ifEmpty { updatedLocal },
                 message = "已同步至云端${sanitized.boardType.displayName}！"
             )
         } else {
             enqueuePending(targetEntry)
             SubmitResult(
                 syncedOnline = false,
-                entries = bestForSubmit,
+                entries = updatedLocal,
                 message = "云端连接失败，已加入离线待传队列并保存本地榜单"
             )
         }
     }
 
-    suspend fun flushPendingQueue(): Boolean {
-        if (!isRemoteConfigured()) return false
+    suspend fun flushPendingQueue(): Boolean = queueMutex.withLock {
+        if (!isRemoteConfigured()) return@withLock false
         val queue = loadPendingQueue()
-        if (queue.isEmpty()) return true
+        if (queue.isEmpty()) return@withLock true
         val stillPending = mutableListOf<LeaderboardEntry>()
         for (item in queue) {
             val ok = uploadEntryRemote(item)
             if (!ok) stillPending += item
         }
         savePendingQueue(stillPending)
-        return stillPending.isEmpty()
+        stillPending.isEmpty()
     }
 
     private suspend fun uploadEntryRemote(entry: LeaderboardEntry): Boolean = withContext(Dispatchers.IO) {
         if (!isRemoteConfigured() || !validateEntry(entry)) return@withContext false
+        val base = BuildConfig.SUPABASE_URL.trimEnd('/')
+        val key = BuildConfig.SUPABASE_ANON_KEY.trim()
+        val secret = getOrCreatePlayerSecret()
+
+        // Prefer security-definer RPC that verifies per-device player_secret ownership
+        val rpcResult = runCatching {
+            val rpcUrl = "$base/rest/v1/rpc/submit_endless_score"
+            val conn = (URL(rpcUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 3500
+                readTimeout = 4500
+                setRequestProperty("apikey", key)
+                if (isLegacyJwtKey(key)) {
+                    setRequestProperty("Authorization", "Bearer $key")
+                }
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            try {
+                val resolvedSoulId = GameData.martialSouls.firstOrNull { it.name == entry.martialSoul }?.id ?: entry.martialSoul
+                val rpcBody = JSONObject().apply {
+                    put("p_player_id", entry.playerId)
+                    put("p_player_secret", secret)
+                    put("p_board_type", entry.boardType.name)
+                    put("p_nickname", sanitizeNickname(entry.nickname))
+                    put("p_martial_soul_id", resolvedSoulId)
+                    put("p_martial_soul_name", entry.martialSoul)
+                    put("p_max_floor", entry.maxFloor)
+                    put("p_score", entry.score)
+                    put("p_player_level", entry.level)
+                    put("p_ring_summary", entry.ringSummary)
+                    put("p_god_position", entry.godTitle.ifBlank { JSONObject.NULL })
+                    put("p_client_version", BuildConfig.VERSION_NAME.ifBlank { "11.0" })
+                }.toString()
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(rpcBody)
+                    writer.flush()
+                }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    1 // RPC succeeded
+                } else {
+                    conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText)
+                    if (code == 404 || code == 400) 0 else -1 // 0 = fallback to legacy REST upsert
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(-1)
+
+        if (rpcResult == 1) return@withContext true
+        if (rpcResult == -1) return@withContext false
+
+        // Fallback for deployments still on legacy schema without submit_endless_score RPC
         runCatching {
-            val base = BuildConfig.SUPABASE_URL.trimEnd('/')
-            val key = BuildConfig.SUPABASE_ANON_KEY.trim()
             val queryUrl = "$base/rest/v1/endless_leaderboard?player_id=eq.${URLEncoder.encode(entry.playerId, "UTF-8")}&board_type=eq.${URLEncoder.encode(entry.boardType.name, "UTF-8")}&select=player_id,board_type,nickname,martial_soul_name,god_position,player_level,max_floor,score,ring_summary,updated_at&limit=1"
             val getConn = (URL(queryUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -286,9 +361,12 @@ class LeaderboardRepository(context: Context) {
         prefs.edit().putString(KEY_PENDING_QUEUE, arr.toString()).apply()
     }
 
-    private fun enqueuePending(entry: LeaderboardEntry) {
+    private suspend fun enqueuePending(entry: LeaderboardEntry) = queueMutex.withLock {
         val existing = loadPendingQueue()
-        val merged = mergeAndSortTop50(existing, listOf(entry))
+        val merged = mergeAndSortTop50(
+            existing.filterNot { it.playerId == entry.playerId && it.boardType == entry.boardType },
+            listOf(entry)
+        )
         savePendingQueue(merged)
     }
 
@@ -300,6 +378,7 @@ class LeaderboardRepository(context: Context) {
     companion object {
         private const val PREFS_NAME = "douluo_endless_leaderboard_v10"
         private const val KEY_PLAYER_ID = "lb_player_id"
+        private const val KEY_PLAYER_SECRET = "lb_player_secret"
         private const val KEY_NICKNAME = "lb_nickname"
         private const val KEY_CACHE_CLIMB = "lb_cache_climb"
         private const val KEY_CACHE_APEX = "lb_cache_apex"

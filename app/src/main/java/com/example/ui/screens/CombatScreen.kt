@@ -36,6 +36,7 @@ import com.example.ui.vfx.PixelBattleStage
 import com.example.viewmodel.UiState
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CombatScreen(
     state: UiState,
@@ -48,6 +49,7 @@ fun CombatScreen(
     onToggleBgm: () -> Unit,
     onOpenAudioSettings: () -> Unit = {},
     onCastDivineSkill: () -> Unit = {},
+    onCastSuperArtifactSkill: () -> Unit = {},
     onExpandDivineDomain: () -> Unit = {},
     onSwapGodPosition: () -> Unit = {},
     onUseHiddenWeapon: () -> Unit = {},
@@ -253,6 +255,11 @@ fun CombatScreen(
         }
 
         // 2. High-FPS Pixel Battle Stage (reclaimed vertical budget: 0.35f)
+        val activeDivineArmor = remember(player.godhood.unlocked, player.godhood.divineArmor, player.godhood.primaryPosition) {
+            if (player.godhood.unlocked) {
+                player.godhood.divineArmor ?: DivineArmor.forPosition(player.godhood.primaryPosition)
+            } else null
+        }
         PixelBattleStage(
             player = player,
             enemy = enemy,
@@ -265,6 +272,10 @@ fun CombatScreen(
             activeDomain = player.godhood.activeDomainPosition,
             heroAvatarTurns = state.avatarTurns,
             enemyAvatarTurns = enemy.avatarTurns,
+            luanPiFengStacks = state.luanPiFengStacks,
+            evasionBoostTurns = state.evasionBoostTurns,
+            endlessRun = endlessOrNull,
+            divineArmor = activeDivineArmor,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(0.35f)
@@ -307,29 +318,10 @@ fun CombatScreen(
             }
             if (state.avatarTurns > 0 || player.godhood.unlocked || player.hiddenWeapons > 0) {
                 Spacer(Modifier.height(4.dp))
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (state.avatarTurns > 0) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF472C08))
-                                .border(1.dp, RingDivineGold, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "武魂真身+50% · ${state.avatarTurns}T",
-                                color = RingDivineGold,
-                                fontSize = 9.sp,
-                                fontFamily = PixelMonoFont,
-                                fontWeight = FontWeight.ExtraBold,
-                                softWrap = false
-                            )
-                        }
-                    }
                     if (player.godhood.unlocked) {
                         val g = player.godhood
                         val pos = g.primaryPosition
@@ -340,79 +332,136 @@ fun CombatScreen(
                             label = "神力[${pos.displayName}]" +
                                 (g.activeDomainPosition?.let { " · ${it.domainName}(${g.domainTurnsLeft}T)" } ?: ""),
                             height = 8.dp,
-                            modifier = Modifier.weight(1.1f)
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        val canDivineSkill = state.isPlayerTurn && g.divinePower >= pos.divineCost && g.divineSkillCooldown == 0
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (canDivineSkill) Color(0xFF5D4211) else DungeonAbyss)
-                                .border(1.dp, if (canDivineSkill) DungeonGoldBright else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                .clickable(enabled = canDivineSkill, onClick = onCastDivineSkill)
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = if (g.divineSkillCooldown > 0) "神技(${g.divineSkillCooldown}T)" else "神技·${pos.divineCost}",
-                                color = if (canDivineSkill) DungeonGoldBright else ParchmentMuted,
-                                fontSize = 9.sp,
-                                fontFamily = PixelMonoFont,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        val canDomain = state.isPlayerTurn && g.divinePower >= 60 && g.domainTurnsLeft == 0
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (canDomain) Color(0xFF282050) else DungeonAbyss)
-                                .border(1.dp, if (canDomain) Color(pos.accentHex) else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                .clickable(enabled = canDomain, onClick = onExpandDivineDomain)
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = if (g.domainTurnsLeft > 0) "域${g.domainTurnsLeft}T" else "神域·60",
-                                color = if (canDomain) ParchmentWhite else ParchmentMuted,
-                                fontSize = 9.sp,
-                                fontFamily = PixelMonoFont,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        g.secondaryPosition?.let { sec ->
-                            val canSwap = state.isPlayerTurn && g.positionSwapCooldown == 0
+                    }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (state.avatarTurns > 0) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(if (canSwap) Color(0xFF1F3854) else DungeonAbyss)
-                                    .border(1.dp, if (canSwap) MpAzure else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                    .clickable(enabled = canSwap, onClick = onSwapGodPosition)
-                                    .padding(horizontal = 5.dp, vertical = 3.dp)
+                                    .background(Color(0xFF472C08))
+                                    .border(1.dp, RingDivineGold, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = if (g.positionSwapCooldown > 0) "切${g.positionSwapCooldown}T" else "切${sec.displayName.take(2)}",
-                                    color = if (canSwap) MpAzure else ParchmentMuted,
+                                    text = "武魂真身+50% · ${state.avatarTurns}T",
+                                    color = RingDivineGold,
                                     fontSize = 9.sp,
                                     fontFamily = PixelMonoFont,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold,
+                                    softWrap = false
                                 )
                             }
                         }
-                    }
-                    if (player.hiddenWeapons > 0) {
-                        val canHw = state.isPlayerTurn
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (canHw) Color(0xFF421A26) else DungeonAbyss)
-                                .border(1.dp, if (canHw) DangerRedBright else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                                .clickable(enabled = canHw, onClick = onUseHiddenWeapon)
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "暗器×${player.hiddenWeapons}",
-                                color = if (canHw) DangerRedBright else ParchmentMuted,
-                                fontSize = 9.sp,
-                                fontFamily = PixelMonoFont,
-                                fontWeight = FontWeight.Bold
-                            )
+                        if (player.godhood.unlocked) {
+                            val g = player.godhood
+                            val pos = g.primaryPosition
+                            val canDivineSkill = state.isPlayerTurn && g.divinePower >= pos.divineCost && g.divineSkillCooldown == 0
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (canDivineSkill) Color(0xFF5D4211) else DungeonAbyss)
+                                    .border(1.dp, if (canDivineSkill) DungeonGoldBright else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                    .testTag("combat_divine_skill_btn")
+                                    .clickable(enabled = canDivineSkill, onClick = onCastDivineSkill)
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = if (g.divineSkillCooldown > 0) "神技(${g.divineSkillCooldown}T)" else "神技·${pos.divineCost}",
+                                    color = if (canDivineSkill) DungeonGoldBright else ParchmentMuted,
+                                    fontSize = 9.5.sp,
+                                    fontFamily = PixelMonoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    softWrap = false
+                                )
+                            }
+                            g.superArtifact?.let { art ->
+                                val canArtifact = state.isPlayerTurn && g.divinePower >= art.activeDivineCost && g.artifactSkillCooldown == 0
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (canArtifact) Color(0xFF3E194D) else DungeonAbyss)
+                                        .border(1.dp, if (canArtifact) art.element.glowColor else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                        .testTag("combat_artifact_skill_btn")
+                                        .clickable(enabled = canArtifact, onClick = onCastSuperArtifactSkill)
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = if (g.artifactSkillCooldown > 0) "神器(${g.artifactSkillCooldown}T)" else "神器技·${art.activeDivineCost}",
+                                        color = if (canArtifact) art.element.glowColor else ParchmentMuted,
+                                        fontSize = 9.5.sp,
+                                        fontFamily = PixelMonoFont,
+                                        fontWeight = FontWeight.Bold,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            val canDomain = state.isPlayerTurn && g.divinePower >= 60 && g.domainTurnsLeft == 0
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (canDomain) Color(0xFF282050) else DungeonAbyss)
+                                    .border(1.dp, if (canDomain) Color(pos.accentHex) else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                    .testTag("combat_divine_domain_btn")
+                                    .clickable(enabled = canDomain, onClick = onExpandDivineDomain)
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = if (g.domainTurnsLeft > 0) "神域${g.domainTurnsLeft}T" else "神域·60",
+                                    color = if (canDomain) ParchmentWhite else ParchmentMuted,
+                                    fontSize = 9.5.sp,
+                                    fontFamily = PixelMonoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    softWrap = false
+                                )
+                            }
+                            g.secondaryPosition?.let { sec ->
+                                val canSwap = state.isPlayerTurn && g.positionSwapCooldown == 0
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (canSwap) Color(0xFF1F3854) else DungeonAbyss)
+                                        .border(1.dp, if (canSwap) MpAzure else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                        .testTag("combat_swap_god_btn")
+                                        .clickable(enabled = canSwap, onClick = onSwapGodPosition)
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = if (g.positionSwapCooldown > 0) "换位${g.positionSwapCooldown}T" else "换·${sec.displayName.take(2)}",
+                                        color = if (canSwap) MpAzure else ParchmentMuted,
+                                        fontSize = 9.5.sp,
+                                        fontFamily = PixelMonoFont,
+                                        fontWeight = FontWeight.Bold,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                        if (player.hiddenWeapons > 0) {
+                            val canHw = state.isPlayerTurn
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (canHw) Color(0xFF421A26) else DungeonAbyss)
+                                    .border(1.dp, if (canHw) DangerRedBright else DungeonBorderDim.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                    .testTag("combat_hidden_weapon_btn")
+                                    .clickable(enabled = canHw, onClick = onUseHiddenWeapon)
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "暗器×${player.hiddenWeapons}",
+                                    color = if (canHw) DangerRedBright else ParchmentMuted,
+                                    fontSize = 9.5.sp,
+                                    fontFamily = PixelMonoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -654,7 +703,11 @@ fun CombatScreen(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = "第${ring.slotIndex + 1}技 · ${ring.skill.name}",
+                                    text = if (ring.isGodRing || ring.tier == RingTier.GOD_RING) {
+                                        "第十神环 · ${ring.skill.name}"
+                                    } else {
+                                        "第${ring.slotIndex + 1}技 · ${ring.skill.name}"
+                                    },
                                     color = if (canCast || (isAvatarSkill && state.avatarTurns > 0)) ring.tier.glowColor else ParchmentMuted,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
@@ -663,6 +716,9 @@ fun CombatScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
+                                if (ring.isGodRing || ring.tier == RingTier.GOD_RING) {
+                                    Text("神环", color = RingDivineGold, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PixelMonoFont)
+                                }
                                 ElementTag(ring.skill.element)
                                 if (isSameElem && !isAvatarSkill) {
                                     Text("+$affPct%", color = HpGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
@@ -748,7 +804,11 @@ fun CombatScreen(
                                 animated = true
                             )
                             Text(
-                                text = "第${ring.slotIndex + 1}环 · ${formatYears(ring.years)} · 双魂技",
+                                text = if (ring.isGodRing || ring.tier == RingTier.GOD_RING) {
+                                    "第十神环 · ${formatYears(ring.years)} · 双神技"
+                                } else {
+                                    "第${ring.slotIndex + 1}环 · ${formatYears(ring.years)} · 双魂技"
+                                },
                                 color = ring.tier.glowColor,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -883,16 +943,18 @@ fun CombatScreen(
 
         // 5. Core Combat Bottom Action Dock (Direct Cast — Zero Skill Popups, Zero Truncation!)
         val sigReady = if (soul.canShatterRings) {
-            state.isPlayerTurn && hasUnshatteredRing
+            state.isPlayerTurn && hasUnshatteredRing && state.shatterCooldown <= 0
         } else {
             state.isPlayerTurn && state.signatureArtCooldown <= 0 && player.mp >= sigMpCost
         }
         val sigLabel = when {
+            soul.canShatterRings && state.shatterCooldown > 0 -> "炸环(${state.shatterCooldown}T)"
             soul.canShatterRings -> "大须弥炸环"
             state.signatureArtCooldown > 0 -> "${soul.signatureArtName}(${state.signatureArtCooldown})"
             else -> soul.signatureArtName.ifBlank { "武魂秘技" }
         }
         val sigSubtitle = when {
+            soul.canShatterRings && state.shatterCooldown > 0 -> "冷却 ${state.shatterCooldown} 回合"
             soul.canShatterRings -> "耗1环 · 攻×1.85"
             state.signatureArtCooldown > 0 -> "冷却 ${state.signatureArtCooldown} 回合"
             else -> "消耗 ${sigMpCost}MP"

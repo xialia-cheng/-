@@ -48,7 +48,7 @@ object EndlessEventsCatalog {
             flavorQuote = "“八角玄冰、烈火杏娇——千年难逢双生齐熟！”",
             options = listOf(
                 DungeonEventOption("endless_02_single", "择一单服淬体", "安全提升攻击 +16 与生命上限 +40"),
-                DungeonEventOption("endless_02_both", "同时吞服炼金身", "永久【冰火双极】解锁，吸收安全上限 +200,000 年（+80%底蕴）")
+                DungeonEventOption("endless_02_both", "同时吞服炼金身", "永久解锁【冰火双极】，吸环安全上限 +80% 并状态全满")
             )
         ),
         DungeonEvent(
@@ -59,7 +59,7 @@ object EndlessEventsCatalog {
             tone = EventTone.MYSTERY,
             flavorQuote = "“花落有意，愿护宿主抵御一次致命生死劫。”",
             options = listOf(
-                DungeonEventOption("endless_03_bind", "献祭 10% 最大生命认主", "获得【致命免死 1 次并回满全状态】绝世护符！", isRisky = true),
+                DungeonEventOption("endless_03_bind", "献祭 10% 基础生命上限认主", "获得【致命免死 1 次并回春 65% 气血与 50% 魂力】护符！", isRisky = true),
                 DungeonEventOption("endless_03_admire", "静观花灵吐纳离去", "安全回满魂力并获 +600 年底蕴")
             )
         ),
@@ -110,7 +110,7 @@ object EndlessEventsCatalog {
             tone = EventTone.MYSTERY,
             flavorQuote = "“醉饮黄泉露，五层之内杀意无双。”",
             options = listOf(
-                DungeonEventOption("endless_07_drink", "一饮而尽汲取杀意", "未来 5 层攻击 +25%、攻击吸血，但防御 -20%", isRisky = true),
+                DungeonEventOption("endless_07_drink", "一饮而尽汲取杀意", "未来 5 层攻击 +25%、攻击吸血 10%，但防御 -20%", isRisky = true),
                 DungeonEventOption("endless_07_leave", "冷眼推开转身离去", "顺手搜得 +95 金魂币与 1 根恢复香肠")
             )
         ),
@@ -271,7 +271,7 @@ object EndlessEventsCatalog {
             tone = EventTone.AMBUSH,
             flavorQuote = "“帮本姑娘清掉那帮杂碎，我罩你走三层深渊！”",
             options = listOf(
-                DungeonEventOption("endless_20_escort", "6 回合内火速击溃海魂兽", "胜利后获小白助战 3 层（每回合追加海浪追击）+ 180金！", isRisky = true),
+                DungeonEventOption("endless_20_escort", "6 回合内火速击溃海魂兽", "胜利后获小白助战 5 层（每回合追加海浪追击）+ 180金！", isRisky = true),
                 DungeonEventOption("endless_20_cheer", "扔出烟雾牵制掩护撤离", "稳妥获得 +120 金魂币与 1 根恢复香肠")
             )
         ),
@@ -372,7 +372,7 @@ object EndlessEventsCatalog {
             flavorQuote = "“问世间情为何物，直教生死相许。”",
             options = listOf(
                 DungeonEventOption("endless_28_heart", "坚守本心通透无垢", "免疫接下来 3 层的所有深渊负面词缀并回复 30% 生命"),
-                DungeonEventOption("endless_28_burn", "燃烧潜能以情入剑", "永久攻击 +18%，但防御 -10%", isRisky = true)
+                DungeonEventOption("endless_28_burn", "燃烧潜能以情入剑", "本轮深渊法则攻击 +18%，防御 -10%", isRisky = true)
             )
         ),
         DungeonEvent(
@@ -465,7 +465,9 @@ object EndlessEventsCatalog {
         fun bumpAllRingsYears(flatAdd: Int): PlayerState {
             val activeSoul = GameData.soulById(p.activeSoulId)
             val used = mutableSetOf<String>()
-            val list = p.activeRings.map { r ->
+            val baseList = if (p.usingTwinSoul && p.twinSoulId != null) p.twinRings else p.rings
+            val list = baseList.map { r ->
+                if (r.isGodRing) return@map r
                 val ny = (r.years + flatAdd).coerceAtMost(1_500_000)
                 val refreshedSkill = if (r.slotIndex == 6) {
                     GameEventsAndSkills.createMartialSoulAvatarSkill(activeSoul.element, ny, activeSoul.name)
@@ -701,11 +703,23 @@ object EndlessEventsCatalog {
                 sound = "FORGE"
             }
             "endless_11_sacrifice" -> {
-                val nonRedIdx = p.activeRings.indexOfFirst { it.years < 100_000 }
+                val baseList = if (p.usingTwinSoul && p.twinSoulId != null) p.twinRings else p.rings
+                val nonRedIdx = baseList.indexOfFirst { !it.isGodRing && it.years < 100_000 }
                 if (nonRedIdx >= 0) {
-                    val cur = p.activeRings[nonRedIdx]
+                    val cur = baseList[nonRedIdx]
+                    val activeSoul = GameData.soulById(p.activeSoulId)
                     val halved = (cur.years * 0.50f).roundToInt().coerceAtLeast(100)
-                    val nextList = p.activeRings.toMutableList().apply { set(nonRedIdx, cur.copy(years = halved)) }
+                    val refreshedSkill = if (cur.slotIndex == 6) {
+                        GameEventsAndSkills.createMartialSoulAvatarSkill(activeSoul.element, halved, activeSoul.name)
+                    } else {
+                        GameEventsAndSkills.refreshSkillForRingYears(cur.skill, halved, cur.slotIndex, false)
+                    }
+                    val refreshedBonus = cur.bonusSkill?.let {
+                        GameEventsAndSkills.refreshSkillForRingYears(it, halved, cur.slotIndex, true)
+                    }
+                    val nextList = baseList.toMutableList().apply {
+                        set(nonRedIdx, cur.copy(years = halved, skill = refreshedSkill, bonusSkill = refreshedBonus))
+                    }
                     p = (if (p.usingTwinSoul && p.twinSoulId != null) p.copy(twinRings = nextList) else p.copy(rings = nextList))
                         .copy(godhood = p.godhood.copy(divinePower = EndlessAndGodhoodEngine.gainDivinePower(p.godhood.divinePower, 35)))
                     e = e.copy(asuraTempSwordFloors = 4)
@@ -714,7 +728,7 @@ object EndlessEventsCatalog {
                 } else {
                     p = p.copy(godhood = p.godhood.copy(divinePower = EndlessAndGodhoodEngine.gainDivinePower(p.godhood.divinePower, 25)))
                     e = e.copy(asuraTempSwordFloors = 2)
-                    outcome = "周身皆为神环免于献祭，获 2 层【修罗血剑意】暴伤+50% 与 +25 神力！"
+                    outcome = "周身皆为高阶神环免于献祭，获 2 层【修罗血剑意】暴伤+50% 与 +25 神力！"
                 }
             }
             "endless_11_kneel" -> {
@@ -834,22 +848,26 @@ object EndlessEventsCatalog {
                 outcome = "引雷入地避过重击（耗蓝 $mpLoss MP），收获 +140 修炼经验。"
             }
             "endless_17_sublimate" -> {
-                val candidateIdx = p.activeRings.indexOfFirst { it.years in 100_000 until 1_000_000 }
+                val baseList = if (p.usingTwinSoul && p.twinSoulId != null) p.twinRings else p.rings
+                val candidateIdx = baseList.indexOfFirst { !it.isGodRing && it.years in 100_000 until 1_000_000 }
                 val activeSoul = GameData.soulById(p.activeSoulId)
                 val promoted = if (candidateIdx >= 0 && Random.nextFloat() < 0.45f) {
-                    val oldR = p.activeRings[candidateIdx]
+                    val oldR = baseList[candidateIdx]
                     val millionSkill = if (oldR.slotIndex == 6) {
                         GameEventsAndSkills.createMartialSoulAvatarSkill(activeSoul.element, 1_000_000, activeSoul.name)
                     } else {
                         GameEventsAndSkills.refreshSkillForRingYears(oldR.skill, 1_000_000, oldR.slotIndex, false)
                     }
+                    val millionBonus = oldR.bonusSkill?.let {
+                        GameEventsAndSkills.refreshSkillForRingYears(it, 1_000_000, oldR.slotIndex, true)
+                    }
                     val millionR = GameEventsAndSkills.ensureDualSkillForRing(
-                        ring = oldR.copy(years = 1_000_000, skill = millionSkill),
+                        ring = oldR.copy(years = 1_000_000, skill = millionSkill, bonusSkill = millionBonus),
                         excludeBaseNames = p.ownedSkillBaseNames,
                         activeSoulElement = activeSoul.element,
                         activeSoulName = activeSoul.name
                     )
-                    val list = p.activeRings.toMutableList().apply { set(candidateIdx, millionR) }
+                    val list = baseList.toMutableList().apply { set(candidateIdx, millionR) }
                     p = (if (p.usingTwinSoul && p.twinSoulId != null) p.copy(twinRings = list) else p.copy(rings = list))
                     true
                 } else false
@@ -858,7 +876,7 @@ object EndlessEventsCatalog {
                     godhood = p.godhood.copy(divineSense = p.godhood.divineSense + 35, divinePower = EndlessAndGodhoodEngine.gainDivinePower(p.godhood.divinePower, 30))
                 )
                 outcome = if (promoted) {
-                    "造神奇迹降临！天梦冰蚕智慧献祭将你的十万年红环蜕变为【百万年璀璨神环】！神识+35！"
+                    "造神奇迹降临！天梦冰蚕智慧献祭将你的十万年红环蜕变为【百万年璀璨魂环】！神识+35！"
                 } else {
                     p = p.copy(heritageYears = p.heritageYears + 3_200)
                     "承接天梦冰蚕精神智慧！神识+35、暴击+4%、神力+30，获 +3,200 年深厚底蕴！"

@@ -14,9 +14,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -539,6 +541,46 @@ fun GodTrialSelectScreen(
     onStartTrial: (GodTrialPath) -> Unit
 ) {
     BackHandler(onBack = onBack)
+    var pendingLockPath by remember { mutableStateOf<GodTrialPath?>(null) }
+    val trialCompleted = player.godTrialStage >= 9 || player.ascendedGodKing
+
+    pendingLockPath?.let { chosen ->
+        val pos = chosen.toGodPosition()
+        val armor = DivineArmor.forPosition(pos)
+        AlertDialog(
+            onDismissRequest = { pendingLockPath = null },
+            containerColor = DungeonStoneDark,
+            titleContentColor = DungeonGoldBright,
+            textContentColor = ParchmentWhite,
+            title = { Text("开启【${chosen.displayName}】· 永久绑定主神位", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "确认以【${pos.displayName}】作为本局唯一初始主神位开启第1考吗？\n\n" +
+                        "• 锁定规则：开启第1考后，本局本命主神位将永久绑定为【${pos.displayName}】不可更改！\n" +
+                        "• 成神赐福：通关第9考后自动觉醒神装【${armor.displayName}】、专属超神器与第十神环。\n" +
+                        "• 双神之路：飞升神界晋升【一级主神】后，可通过「双神同堂 · 终极对战考核」再赢取第二神位！",
+                    color = ParchmentSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingLockPath = null
+                        onStartTrial(chosen)
+                    }
+                ) {
+                    Text("确认承接神考", color = DungeonGoldBright, fontWeight = FontWeight.Bold, fontFamily = PixelMonoFont)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLockPath = null }) {
+                    Text("重新选择", color = ParchmentSecondary, fontFamily = PixelMonoFont)
+                }
+            }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -549,17 +591,23 @@ fun GodTrialSelectScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = DungeonGoldBright, modifier = Modifier.size(22.dp))
-            Text("神界大门 · 四大神考九关试炼", style = MaterialTheme.typography.titleLarge, color = DungeonGoldBright)
+            Text("神界大门 · 六大神考九关试炼", style = MaterialTheme.typography.titleLarge, color = DungeonGoldBright)
         }
         Text(
-            text = "当前神考进度：${player.godTrialStage} / 9 关。通关第9考击败旧神即可晋升【至高神王】并结算轮回神格点！",
+            text = if (trialCompleted) {
+                "✦ 你已圆满通过神考九关并继承神位！请前往【神界征途】讨伐神界八大强敌与双神同堂考核。"
+            } else {
+                "当前神考进度：${player.godTrialStage} / 9 关。开启第1考将永久绑定本命主神位，通关第9考觉醒神装与第十神环！"
+            },
             style = MaterialTheme.typography.bodyMedium,
-            color = ParchmentMuted
+            color = if (trialCompleted) HpGreen else ParchmentMuted
         )
 
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(GodTrialPath.entries) { path ->
                 val lockedByOther = player.godTrialPath != null && player.godTrialPath != path
+                val armor = DivineArmor.forPosition(path.toGodPosition())
+                val enabled = !lockedByOther && !trialCompleted
                 PixelPanel(borderColor = if (lockedByOther) DungeonBorderDim.copy(alpha = 0.5f) else path.element.color) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -572,13 +620,33 @@ fun GodTrialSelectScreen(
                                 Text(path.displayName, style = MaterialTheme.typography.titleMedium, color = DungeonGoldBright)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text("继承神位：【${path.godTitle}】 · 掉落十万年至百万年神赐锯齿魂环", style = MaterialTheme.typography.bodyMedium, color = ParchmentMuted)
+                            Text(
+                                text = "继承【${path.godTitle}】 · 神装【${armor.displayName}】",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ParchmentWhite
+                            )
+                            Text(
+                                text = "神域：${path.toGodPosition().domainName} · 掉落十万年至百万年神赐锯齿环",
+                                color = ParchmentMuted,
+                                fontSize = 10.sp,
+                                fontFamily = PixelMonoFont
+                            )
                         }
                         Spacer(Modifier.width(8.dp))
                         PixelButton(
-                            text = "迎战第${(player.godTrialStage + 1).coerceAtMost(9)}考",
-                            onClick = { onStartTrial(path) },
-                            enabled = !lockedByOther,
+                            text = when {
+                                trialCompleted && !lockedByOther -> "已证神位"
+                                lockedByOther -> "已锁他神"
+                                else -> "迎战第${(player.godTrialStage + 1).coerceAtMost(9)}考"
+                            },
+                            onClick = {
+                                if (player.godTrialStage == 0 && player.godTrialPath == null) {
+                                    pendingLockPath = path
+                                } else {
+                                    onStartTrial(path)
+                                }
+                            },
+                            enabled = enabled,
                             containerColor = DungeonGoldDeep,
                             borderColor = path.element.color,
                             testTag = "god_trial_${path.name}"
@@ -606,6 +674,7 @@ fun EndRunScreen(
             .fillMaxSize()
             .background(TwilightScreenBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
